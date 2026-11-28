@@ -31,8 +31,8 @@ Select a key with the mouse or the arrow keys; Enter moves to the key panel. Eve
   that names its id: the panel says how many places use it. A key the layout only implies (a letter or digit,
   `space`, `gap`) gets its definition written with the first change.
 - **Long press**: the choices in order, the default choice (the radio button), move, remove, and add by key id or
-  character: a character that names no key is defined as a key that types it. **Multi-tap**: the same, without a
-  default. ✎ opens a listed key.
+  character. Here and in a row, a single character that names no key is defined as the key that types it.
+  **Multi-tap**: the same, without a default. ✎ opens a listed key.
 - **Flicks**: a path of directions and the key it types.
 - **Row**: its height (relative to the other rows), add a row above or below, move or remove it.
 - **Set…** and **Layer…** add or remove sets and layers.

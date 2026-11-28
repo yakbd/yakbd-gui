@@ -466,17 +466,8 @@ void KblDocument::setTouchKeyList(const QString &id, const QString &member, cons
     if (member != QLatin1String("longPressKeyIds") && member != QLatin1String("multiTapKeyIds"))
         return;
     std::vector<Edit> edits;
-    // A choice that is neither defined nor implied is defined with its id as output (an id like "å" types å).
     for (const QString &c : ids)
-        if (!touchKeyNode(c) && !c.isEmpty()) {
-            Edit e;
-            JPtr k = JNode::makeObject();
-            addMember(k, QStringLiteral("output"), JNode::makeString(c));
-            if (planSet(QStringLiteral("/keys/") + escapePointerToken(c), k, &e)) {
-                edits.push_back(e);
-                applyPlanned(edits); // the next definitions are planned on top of this one
-            }
-        }
+        defineCharacterKey(c, edits);
     keyEdits(id, [&](const JPtr &k) {
         setMember(k, member, ids.isEmpty() ? JPtr() : stringArray(ids));
         if (member == QLatin1String("longPressKeyIds") && !ids.contains(str(k, "longPressDefaultKeyId")))
@@ -576,13 +567,34 @@ static Edit arrayInsert(const QString &parent, int index, const JPtr &value)
     return e;
 }
 
+// A key id that is one character and names no key is defined as the key that types it (an id like "å" types å), so
+// that a list or row can be given characters. The definition is planned (and applied) into edits.
+void KblDocument::defineCharacterKey(const QString &id, std::vector<Edit> &edits)
+{
+    if (id.toUcs4().size() != 1 || touchKeyNode(id))
+        return;
+    JPtr k = JNode::makeObject();
+    addMember(k, QStringLiteral("output"), JNode::makeString(id));
+    Edit e;
+    if (planSet(QStringLiteral("/keys/") + escapePointerToken(id), k, &e)) {
+        edits.push_back(e);
+        applyPlanned(edits); // later edits are planned on top of this one
+    }
+}
+
 void KblDocument::placeTouchKey(int set, int layer, int row, int index, const QString &id)
 {
     const QString p = layerPtr(set, layer) + QStringLiteral("/rows/%1/%2").arg(row).arg(index);
     JPtr cur = node(p);
     if (!cur || id.isEmpty() || id.contains(QRegularExpression(QStringLiteral("[\\s,]"))) || cur->str == id)
         return;
-    setNode(p, JNode::makeString(id), tr("Place %1").arg(id));
+    std::vector<Edit> edits;
+    defineCharacterKey(id, edits);
+    Edit e;
+    if (planSet(p, JNode::makeString(id), &e))
+        edits.push_back(e);
+    rollBackPlanned(edits);
+    applyEdits(edits, tr("Place %1").arg(id));
 }
 
 void KblDocument::insertTouchKey(int set, int layer, int row, int index, const QString &id)
@@ -591,7 +603,10 @@ void KblDocument::insertTouchKey(int set, int layer, int row, int index, const Q
     JPtr arr = node(r);
     if (!arr || arr->type != JNode::Array || id.isEmpty() || id.contains(QRegularExpression(QStringLiteral("[\\s,]"))))
         return;
-    std::vector<Edit> edits{arrayInsert(r, std::clamp(index, 0, int(arr->items.size())), JNode::makeString(id))};
+    std::vector<Edit> edits;
+    defineCharacterKey(id, edits);
+    edits.push_back(arrayInsert(r, std::clamp(index, 0, int(arr->items.size())), JNode::makeString(id)));
+    rollBackPlanned(edits);
     applyEdits(edits, tr("Add key %1").arg(id));
 }
 

@@ -437,6 +437,14 @@ private slots:
         doc.setFlickSegments(QStringLiteral("e"), {});
         QVERIFY(!doc.exists(QStringLiteral("/flicks/e")));
         QVERIFY(!doc.exists(QStringLiteral("/keys/e/flickId")));
+        // A character that names no key, added to a row, is defined as the key that types it (one step); a longer id
+        // is placed as it is.
+        doc.insertTouchKey(0, 0, 0, 0, QStringLiteral("€"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/€/output")).toString(), QStringLiteral("€"));
+        doc.undo();
+        QVERIFY(!doc.exists(QStringLiteral("/keys/€")));
+        doc.insertTouchKey(0, 0, 0, 0, QStringLiteral("euroSign"));
+        QVERIFY(!doc.exists(QStringLiteral("/keys/euroSign")));
         QCOMPARE(doc.addTouchLayer(0, QStringLiteral("base")), QStringLiteral("The set has a layer “base” already"));
         QVERIFY(doc.addTouchLayer(0, QStringLiteral("emoji")).isEmpty());
         while (doc.canUndo())

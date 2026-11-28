@@ -320,12 +320,11 @@ private slots:
         for (int i = 0; i < 80 && !focusedIn("longPressKeyIdsAdd"); ++i)
             QTest::keyClick(win, Qt::Key_Tab);
         QVERIFY2(focusedIn("longPressKeyIdsAdd"), "Tab does not reach the long-press field");
-        QTest::keyClick(win, Qt::Key_O);
-        QTest::keyClick(win, Qt::Key_E);
+        QTest::keyClick(win, Qt::Key_Minus);
         QTest::keyClick(win, Qt::Key_Return);
-        const QStringList want{QStringLiteral("aRing"), QStringLiteral("aeLig"), QStringLiteral("oe")};
+        const QStringList want{QStringLiteral("aRing"), QStringLiteral("aeLig"), QStringLiteral("-")};
         QTRY_COMPARE(doc->touchKey(QStringLiteral("a")).value(QStringLiteral("longPress")).toStringList(), want);
-        QCOMPARE(doc->valueAt(QStringLiteral("/keys/oe/output")).toString(), QStringLiteral("oe"));
+        QCOMPARE(doc->valueAt(QStringLiteral("/keys/-/output")).toString(), QStringLiteral("-")); // a character names a key that types it
         QCOMPARE(doc->undoText(), QStringLiteral("Long press of a"));
         const QString out = tmp.filePath(QStringLiteral("edited.kbl.json"));
         QVERIFY(doc->saveAs(out));

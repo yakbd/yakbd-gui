@@ -172,6 +172,7 @@ private:
     bool changeKey(const QString &id, const std::function<void(const JPtr &)> &change, const QString &label);
     void applyPlanned(std::vector<Edit> &edits);
     void rollBackPlanned(std::vector<Edit> &edits);
+    void defineCharacterKey(const QString &id, std::vector<Edit> &edits);
 
     JDocument m_doc;
     QString m_path;
