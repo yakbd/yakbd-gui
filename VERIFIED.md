@@ -66,6 +66,19 @@ own verdict (a layout that does not build for a target passes when the editor re
 | the AppImage on KDE Plasma (X11) with `TARGETS_CLI`: the targets check, and the other desktop checks unchanged | `tools/desktop-check.sh`, rootless Docker | pass, 45 of 45 |
 | the tests with the pinned yakbd 0.1.0-preview.3 (no targets: Windows only, the old command lines; the target tests skip) | Linux run [46115161626](https://github.com/yakbd/yakbd-gui/actions/runs/46115161626) | pass |
 
+## Touch Layout page and the Android, iOS, ChromeOS and Keyman targets, format version 0.3 (development builds, 2026-11-28)
+
+With a yakbd built from yakbd-cli `main` (it has the five 0.3 targets; no release has them yet). The targets check
+adds the two 0.3 touch examples and the five targets; the on-screen targets build on stand-in runtimes
+(`tools/runtime-stubs.sh`), so these runs check the editor, not the keyboards they build.
+
+| check | where | result |
+|---|---|---|
+| all tests (also: the 0.3 version rule against the bundled schemas; touch views and edits; each new target's output kind, runtime and build; Derive from Hardware adds only touch and keys; the touch page by keyboard: arrow keys, Enter, Tab to the long-press list, a typed choice, save and reopen) and the targets check, Linux under Xvfb | Targets check run [46184604986](https://github.com/yakbd/yakbd-gui/actions/runs/46184604986), Ubuntu 22.04 container | pass, 200 of 200 cases |
+| the same on macOS, plus the desktop checks: Layout › Target lists the eight targets and ticks macOS when chosen | same run, `macos-15` | pass, 206 of 206 |
+| the AppImage on KDE Plasma (X11) with `TARGETS_CLI` and `TARGETS_RUNTIMES`: the targets check, and the other desktop checks unchanged | `tools/desktop-check.sh`, rootless Docker | pass, 200 of 200 |
+| the tests with the pinned yakbd 0.2.0-preview.1 (no 0.3 targets: their tests skip) | Linux run [46184568692](https://github.com/yakbd/yakbd-gui/actions/runs/46184568692) | pass |
+
 ## Linux
 
 | check | where | result |
