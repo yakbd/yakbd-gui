@@ -282,6 +282,130 @@ private slots:
             QCOMPARE(doc.bytes(), original);
         }
     }
+
+    // The 0.3 targets, with a yakbd that has them: what each build writes (a file or a folder), what it builds on
+    // (-runtime) and whether it has an installer come from the tool's own help; each builds the 0.3 example. Without
+    // a runtime the on-screen targets say so instead of running. Derive from Hardware adds only the touch layout.
+    void touchTargets()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("touch-onscreen-targets.kbl.json")));
+        ReportModel report;
+        Cli cli(&doc, &report, nullptr);
+        cli.locate();
+        QVariantMap info;
+        for (const QVariant &t : cli.targets())
+            info[t.toMap().value(QStringLiteral("name")).toString()] = t;
+        for (const char *t : {"android", "androidime", "ios", "chromeos", "keyman"})
+            if (!info.contains(QLatin1String(t)))
+                QSKIP(qPrintable(QStringLiteral("this yakbd has no %1 target").arg(QLatin1String(t))));
+        auto at = [&](const char *t, const char *k) { return info.value(QLatin1String(t)).toMap().value(QLatin1String(k)); };
+        QCOMPARE(at("android", "compileOutput").toString(), QStringLiteral("file"));
+        QCOMPARE(at("android", "compileSuffix").toString(), QStringLiteral(".apk"));
+        QCOMPARE(at("android", "installer").toBool(), false); // the APK is its own installer
+        QCOMPARE(at("androidime", "compileOutput").toString(), QStringLiteral("file"));
+        QCOMPARE(at("androidime", "runtime").toString(), QStringLiteral("file"));
+        QCOMPARE(at("ios", "compileOutput").toString(), QStringLiteral("folder"));
+        QCOMPARE(at("ios", "runtime").toString(), QStringLiteral("folder"));
+        QCOMPARE(at("chromeos", "compileOutput").toString(), QStringLiteral("folder"));
+        QCOMPARE(at("chromeos", "installerSuffix").toString(), QStringLiteral(".zip"));
+        QVERIFY(at("ios", "compileOwnFolder").toBool());
+        QVERIFY(!at("chromeos", "compileOwnFolder").toBool());
+        QCOMPARE(at("chromeos", "runtime").toString(), QString());
+        QCOMPARE(cli.deriveTarget(), QStringLiteral("androidime"));
+
+        QTemporaryDir tmp;
+        QList<QVariant> r;
+        for (const char *t : {"android", "androidime", "ios", "chromeos", "keyman"}) {
+            cli.setTarget(QLatin1String(t));
+            r = run(cli, [&] { return cli.validate(); });
+            QVERIFY2(r.value(1).toBool(), qPrintable(QLatin1String(t) + QStringLiteral(": ") + r.value(2).toString()));
+            QCOMPARE(cli.reportTarget(), QLatin1String(t));
+        }
+        // On-screen targets need a runtime; without one nothing runs.
+        cli.setTarget(QStringLiteral("androidime"));
+        QSignalSpy spy(&cli, &Cli::finished);
+        QVERIFY(!cli.compile(tmp.filePath(QStringLiteral("ime.apk"))));
+        QCOMPARE(spy.size(), 1);
+        QVERIFY(spy.first().value(2).toString().contains(QLatin1String("Preferences")));
+        // iOS on a runtime source folder of the runtime's shape (the tool copies it; nothing is compiled here).
+        const QString rt = tmp.filePath(QStringLiteral("ios-runtime"));
+        for (const auto &[name, text] : {std::pair{"yakbd-runtime.json", R"({"touchRuntime":[1],"target":"ios","version":"test","layoutPath":"Keyboard/layout.json"})"},
+                                         std::pair{"App/App.swift", "// app\n"},
+                                         std::pair{"Keyboard/KeyboardViewController.swift", "// keyboard\n"}}) {
+            QDir().mkpath(QFileInfo(rt + QLatin1Char('/') + QLatin1String(name)).path());
+            QFile f(rt + QLatin1Char('/') + QLatin1String(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        }
+        cli.setTarget(QStringLiteral("ios"));
+        cli.setRuntime(QStringLiteral("ios"), rt);
+        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("ios"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(cli.log().contains(QLatin1String("-runtime")));
+        // The project is a folder of its own, made inside the picked one: nothing there is overwritten.
+        QVERIFY(QFileInfo::exists(tmp.filePath(QStringLiteral("ios/touch-onscreen-targets-ios/yakbd-runtime.json"))));
+        // Android physical keyboard: one APK file.
+        cli.setTarget(QStringLiteral("android"));
+        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("kcm.apk"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(QFileInfo(tmp.filePath(QStringLiteral("kcm.apk"))).size() > 1000);
+        // ChromeOS: the extension folder and its zip.
+        cli.setTarget(QStringLiteral("chromeos"));
+        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("cros"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        r = run(cli, [&] { return cli.buildInstaller(tmp.filePath(QStringLiteral("cros.zip"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(QFileInfo(tmp.filePath(QStringLiteral("cros.zip"))).size() > 100);
+        // Keyman: the package folder (its sources, and the package when kmc is on the PATH).
+        cli.setTarget(QStringLiteral("keyman"));
+        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("keyman"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(!QDir(tmp.filePath(QStringLiteral("keyman"))).isEmpty());
+
+        // Edits the Touch Layout page makes, as it makes them, leave a layout the tool accepts.
+        doc.setValueAt(QStringLiteral("/touch/0/minDeviceWidth"), 40, QStringLiteral("Minimum width"));
+        doc.setValueAt(QStringLiteral("/touch/0/orientation"), QStringLiteral("portrait"), QStringLiteral("Orientation"));
+        doc.insertTouchRow(0, 0, 3);
+        doc.placeTouchKey(0, 0, 3, 0, QStringLiteral("space"));
+        doc.insertTouchKey(0, 0, 3, 1, QStringLiteral("period"));
+        doc.setTouchKeyValue(QStringLiteral("period"), QStringLiteral("output"), QStringLiteral("."));
+        doc.setTouchRowHeight(0, 0, 3, 1.25);
+        doc.setTouchKeyValue(QStringLiteral("q"), QStringLiteral("hint"), QStringLiteral("1"));
+        doc.setTouchKeyValue(QStringLiteral("q"), QStringLiteral("width"), 1.0);
+        doc.setTouchKeyList(QStringLiteral("q"), QStringLiteral("longPressKeyIds"), {QStringLiteral("1"), QStringLiteral("ü")});
+        doc.setTouchKeyValue(QStringLiteral("q"), QStringLiteral("longPressDefaultKeyId"), QStringLiteral("1"));
+        doc.setTouchKeyList(QStringLiteral("e"), QStringLiteral("multiTapKeyIds"), {QStringLiteral("aeLig")});
+        doc.setFlickSegments(QStringLiteral("e"), {QVariantMap{{QStringLiteral("directions"), QStringLiteral("ne s")}, {QStringLiteral("keyId"), QStringLiteral("3")}}});
+        QVERIFY(doc.addTouchLayer(0, QStringLiteral("emoji")).isEmpty());
+        doc.insertTouchKey(0, 0, 3, 2, QStringLiteral("toEmoji")); // a new key, defined by its first value
+        doc.setTouchKeyValue(QStringLiteral("toEmoji"), QStringLiteral("layerId"), QStringLiteral("emoji"));
+        doc.setValueAt(QStringLiteral("/touch/0/layers/4/returnLayerId"), QStringLiteral("base"));
+        for (const char *t : {"androidime", "ios"}) {
+            cli.setTarget(QLatin1String(t));
+            r = run(cli, [&] { return cli.validate(); });
+            QVERIFY2(r.value(1).toBool() && report.errorCount() == 0, qPrintable(QLatin1String(t) + QStringLiteral(" after touch edits: ") + r.value(2).toString() + cli.log().right(1500)));
+        }
+        QVERIFY(doc.saveAs(tmp.filePath(QStringLiteral("edited.kbl.json"))));
+
+        // Derive from Hardware: only touch and the keys it uses, one undo step; the 0.1 file stays 0.1 unless the
+        // derived set uses a 0.3 member.
+        KblDocument hw;
+        QVERIFY(hw.open(data("minimal-qwerty.kbl.json")));
+        const QByteArray before = hw.bytes();
+        Cli hcli(&hw, &report, nullptr);
+        hcli.locate();
+        r = run(hcli, [&] { return hcli.deriveTouch(); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(hw.exists(QStringLiteral("/touch/0/layers/0/rows")));
+        QVERIFY(!hw.exists(QStringLiteral("/targets/androidime")));
+        QVERIFY(!hw.exists(QStringLiteral("/targets/android")));
+        QCOMPARE(hw.undoText(), QStringLiteral("Derive touch layout"));
+        QCOMPARE(hw.formatVersion(), KblDocument::requiredVersion(hw.node(QString())));
+        QVERIFY(hw.touchLayout(0, 0).value(QStringLiteral("rows")).toList().size() >= 3);
+        hw.undo();
+        QCOMPARE(hw.bytes(), before);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestCli)

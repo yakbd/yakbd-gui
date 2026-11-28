@@ -25,7 +25,8 @@ class Cli : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY busyChanged)
     Q_PROPERTY(QString log READ log NOTIFY logChanged)
-    // The targets this CLI builds for: [{name, label, pin, installer, installerSuffix, installerFilter}], Windows first.
+    // The targets this CLI builds for, Windows first: [{name, label, pin, installer, installerSuffix, installerFilter,
+    // compileOutput ("folder" or "file"), compileSuffix, compileFilter, runtime ("", "file" or "folder"), derive}].
     Q_PROPERTY(QVariantList targets READ targets NOTIFY programChanged)
     // The picked target (AppSettings.target when this CLI has it, else windows) and its entry of targets.
     Q_PROPERTY(QString target READ target NOTIFY targetChanged)
@@ -50,6 +51,12 @@ public:
     // Picks the target (into AppSettings.target when the Cli has settings).
     Q_INVOKABLE void setTarget(const QString &name);
     Q_INVOKABLE QString targetLabel(const QString &name) const;
+    // The runtime a target builds on (`compile -runtime`): AppSettings.runtimes, or the Cli's own without settings.
+    Q_INVOKABLE QString runtimeFor(const QString &name) const;
+    Q_INVOKABLE void setRuntime(const QString &name, const QString &path);
+    // The target whose `pin` derives a touch layout from the hardware layers (rule touchFromHardware), "" for none.
+    Q_PROPERTY(QString deriveTarget READ deriveTarget NOTIFY programChanged)
+    QString deriveTarget() const;
 
     // Finds yakbd: $YAKBD_CLI, the configured path, ..\CLI\ (the Windows install layout), beside the editor, PATH.
     Q_INVOKABLE void locate();
@@ -61,6 +68,9 @@ public:
     Q_INVOKABLE bool pinDefaults();
     Q_INVOKABLE bool compile(const QString &outputFolder);
     Q_INVOKABLE bool buildInstaller(const QString &outputFile);
+    // Asks `pin` of deriveTarget for the touch layout it derives from the hardware layers and adds only that (the
+    // touch sets and their keys) to the document, as one undo step.
+    Q_INVOKABLE bool deriveTouch();
     Q_INVOKABLE void clearLog();
     Q_INVOKABLE void cancel();
 
@@ -76,7 +86,7 @@ signals:
     void logChanged();
     void targetChanged();
     void reportTargetChanged();
-    // op: validate, import, pin, compile, installer. ok: exit code 0. message: one line for the status bar.
+    // op: validate, import, pin, derive, compile, installer. ok: exit code 0. message: one line for the status bar.
     void finished(const QString &op, bool ok, const QString &message);
     void imported(const QString &sourcePath);
 
@@ -102,6 +112,7 @@ private:
     QString m_runTarget;
     QString m_reportTarget;
     QString m_pick = QStringLiteral("windows"); // the pick without AppSettings (tests)
+    QVariantMap m_runtimes;                       // runtimes without AppSettings (tests)
     QString m_outPath;
     QPointer<QProcess> m_proc;
     std::unique_ptr<QTemporaryDir> m_tmp;

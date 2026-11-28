@@ -84,6 +84,11 @@ minimal-qwerty.kbl.json with its metadata replaced.
 qml/schema/0.2/kbl.schema.json, tests/data/macos-option-deadkeys.kbl.json and tests/data/xkb-caps-deadkeys.kbl.json
 are unchanged copies from the spec-0.2 branch of https://github.com/yakbd/kbl-spec at commit
 886856bc1c2cbf2c9dcc5796a1b2aaa6bf42516d (MIT-0; format version 0.2 is a draft).
+qml/schema/0.3/kbl.schema.json, tests/data/touch-onscreen-targets.kbl.json and tests/data/touch-qwerty.kbl.json are
+unchanged copies from the spec-0.3 branch of https://github.com/yakbd/kbl-spec at commit
+8573ec2cd0dcb6ab4bf105557536fc72decc52f3 (MIT-0; format version 0.3 is a draft). tools/runtime-stub/main.go follows
+the stub runtime of yakbd-cli's tests (MIT-0) and uses its apk package; tools/runtime-stubs.sh copies yakbd-cli's
+tools/ios-check/stub-runtime at run time (nothing of it is in this repository).
 
 Icon
 ----

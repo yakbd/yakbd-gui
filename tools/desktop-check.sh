@@ -4,7 +4,8 @@
 # screenshots and logs in <dist>/desktop-check/.
 #   tools/desktop-check.sh <folder with yakbd-gui-x86_64.AppImage>
 # With TARGETS_CLI=<a Linux yakbd that has targets> it also runs tools/targets-check.sh on KDE Plasma (X11) with that
-# yakbd: <folder>/desktop-check/targets/summary.txt.
+# yakbd: <folder>/desktop-check/targets/summary.txt; TARGETS_RUNTIMES=<the folder tools/runtime-stubs.sh wrote> gives the
+# on-screen targets their runtimes.
 set -eu
 if [ "${1:-}" != --inner ]; then
   dist=$(cd "$1" && pwd)
@@ -15,6 +16,7 @@ if [ "${1:-}" != --inner ]; then
   mkdir -p "$dist/desktop-check"
   cli=""
   [ -z "${TARGETS_CLI:-}" ] || cli="-v $(cd "$(dirname "$TARGETS_CLI")" && pwd)/$(basename "$TARGETS_CLI"):/cli/yakbd:ro"
+  [ -z "${TARGETS_RUNTIMES:-}" ] || cli="$cli -v $(cd "$TARGETS_RUNTIMES" && pwd):/runtimes:ro"
   exec $engine run --rm -v "$dist:/dist" -v "$here:/tools:ro" -v "$here/../tests/data:/data:ro" $cli \
     "$image" dbus-run-session -- sh /tools/desktop-check.sh --inner
 fi
@@ -53,8 +55,11 @@ grep -h "platformtheme\|PlatformTheme" "$out"/kde-x11-*.log | head -3 > "$out/kd
 
 # 1b. The target picker end to end on KDE Plasma (X11), with the yakbd given as TARGETS_CLI (docs/targets.md).
 if [ -x /cli/yakbd ]; then
+  [ ! -e /runtimes/androidime-runtime.apk ] || export TARGETS_RUNTIME_androidime=/runtimes/androidime-runtime.apk
+  [ ! -d /runtimes/ios-runtime ] || export TARGETS_RUNTIME_ios=/runtimes/ios-runtime
   YAKBD_CLI=/cli/yakbd sh /tools/targets-check.sh "$gui" "$out/targets" /data/macos-option-deadkeys.kbl.json \
-    /data/xkb-caps-deadkeys.kbl.json /data/minimal-qwerty.kbl.json > "$out/targets.log" 2>&1
+    /data/xkb-caps-deadkeys.kbl.json /data/minimal-qwerty.kbl.json /data/touch-onscreen-targets.kbl.json \
+    /data/touch-qwerty.kbl.json > "$out/targets.log" 2>&1
   result targets "$(cat "$out/targets/totals.txt" 2>/dev/null || echo "no summary (see targets.log)") (desktop-check/targets/summary.txt)"
 fi
 

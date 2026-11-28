@@ -13,3 +13,5 @@ and `screenshots.sh` + `pngstat` (light and dark shots must exist, not be blank 
   macOS (⌘ shortcuts, appearance switch) and writes its results to a file, because Windows hides a GUI program's
   output from ctest.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
+- Tests of a newer target skip when the CLI lacks it (`tst_cli` touchTargets; CI on push runs the pinned release,
+  which has none of the 0.3 targets): the Targets check workflow with a yakbd-cli branch is the run that covers them.

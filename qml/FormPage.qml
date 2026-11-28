@@ -13,7 +13,7 @@ Item {
     // A part of the file that a later format version added (targets.macos in a 0.1 file): its first value raises
     // the file's version (the editor writes the lowest version that holds the file, SPEC §1.1).
     readonly property string fileVersion: (doc.revision, doc.formatVersion())
-    readonly property string pageVersion: schema.versionFor(basePointer)
+    readonly property string pageVersion: schema.versionFor(sections.length > 0 ? basePointer + "/" + sections[0] : basePointer)
     readonly property bool newerVersion: fileVersion !== "" && pageVersion !== "" && pageVersion > fileVersion
 
     function reveal(pointer) {

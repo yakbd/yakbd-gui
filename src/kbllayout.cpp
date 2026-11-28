@@ -109,7 +109,7 @@ QStringList setComponents(const JPtr &set)
 
 // Whether the system's fonts (with fallback) can draw every character of a key label. A label with a character
 // no installed font has would show an empty box, so the key shows its code points instead.
-static bool renderable(const QString &text)
+bool renderable(const QString &text)
 {
     if (text.isEmpty() || !qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
         return true;
@@ -130,7 +130,7 @@ static bool renderable(const QString &text)
     return ok;
 }
 
-static QString codePoints(const QString &text)
+QString codePoints(const QString &text)
 {
     QStringList out;
     for (char32_t c : text.toUcs4())

@@ -27,7 +27,7 @@ option(YAKBD_GUI_TESTS "Build the tests (needs Qt Test and Qt Quick Test)" ON)
 # The document model, CLI bridge and report: no UI, shared by the app and the tests.
 add_library(kblcore STATIC
   src/jsontree.cpp src/jsontree.h
-  src/kbldocument.cpp src/kbldocument.h src/kbllayout.cpp
+  src/kbldocument.cpp src/kbldocument.h src/kbllayout.cpp src/kbltouch.cpp
   src/reportmodel.cpp src/reportmodel.h
   src/cli.cpp src/cli.h
   src/schemamodel.cpp src/schemamodel.h

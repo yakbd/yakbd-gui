@@ -24,8 +24,9 @@ for mode in light dark; do
   shot deadkeys "$mode" deadkeys latin-altgr-deadkeys.kbl.json --select /deadKeys/acute
   shot windows-target "$mode" windows windows-features.kbl.json
   shot problems "$mode" keyboard minimal-qwerty.kbl.json --validate --select /hardware/layers/1/bindings/KeyA
+  shot touch "$mode" touch touch-onscreen-targets.kbl.json --select /touch/0/layers/0/rows/1/0
 done
-for name in keyboard deadkeys windows-target problems; do
+for name in keyboard deadkeys windows-target problems touch; do
   "$stat" "$out/$name-light.png" "$out/$name-dark.png" || fail=1
 done
 exit $fail

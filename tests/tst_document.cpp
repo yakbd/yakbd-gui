@@ -152,7 +152,7 @@ private slots:
     void schemaVersions()
     {
         SchemaModel s;
-        QCOMPARE(s.versions(), (QStringList{QStringLiteral("0.1"), QStringLiteral("0.2")}));
+        QCOMPARE(s.versions(), KblDocument::kVersions);
         s.setVersion(QStringLiteral("0.1"));
         QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.1/")));
         QCOMPARE(s.versionFor(QStringLiteral("/metadata/name")), QStringLiteral("0.1"));
@@ -164,10 +164,16 @@ private slots:
         QVERIFY(!s.describe(QStringLiteral("/targets/macos/layoutName")).isEmpty());
         s.setVersion(QStringLiteral("0.2"));
         QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.2/")));
+        QCOMPARE(s.versionFor(QStringLiteral("/targets/androidime/packageName")), QStringLiteral("0.3"));
+        QCOMPARE(s.versionFor(QStringLiteral("/touch/0/orientation")), QStringLiteral("0.3"));
+        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/ios"))).isEmpty());
+        s.setVersion(QStringLiteral("0.3"));
+        QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.3/")));
     }
 
-    // The 0.2-only members the document knows (SPEC §1.1) are the targets the 0.2 schema adds.
-    void version02MembersMatchTheSchemas()
+    // The 0.2-only and 0.3-only members the document knows (SPEC §1.1) are the targets each schema adds, and the 0.3
+    // kinds of older families are the kinds the 0.3 schema adds outside the families new in 0.3.
+    void versionMembersMatchTheSchemas()
     {
         auto targets = [](const char *v) {
             QFile f(QStringLiteral(":/qt/qml/Yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
@@ -181,13 +187,38 @@ private slots:
                     out << QStringLiteral("/targets/") + m.key;
             return out;
         };
-        const QStringList v1 = targets("0.1"), v2 = targets("0.2");
+        auto added = [](const QStringList &newer, const QStringList &older) {
+            QStringList out;
+            for (const QString &t : newer)
+                if (!older.contains(t))
+                    out << t;
+            return out;
+        };
+        const QStringList v1 = targets("0.1"), v2 = targets("0.2"), v3 = targets("0.3");
         QVERIFY(!v1.isEmpty());
-        QStringList added;
-        for (const QString &t : v2)
-            if (!v1.contains(t))
-                added << t;
-        QCOMPARE(added, KblDocument::kVersion02Members);
+        QCOMPARE(added(v2, v1), KblDocument::kVersion02Members);
+        QCOMPARE(added(v3, v2), KblDocument::kVersion03Members);
+        auto kinds = [](const char *v) {
+            QFile f(QStringLiteral(":/qt/qml/Yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
+            ParseError e;
+            JPtr root = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
+            QStringList out;
+            if (JPtr p = resolve(root, QStringLiteral("/$defs/OnLoss/properties/kinds/propertyNames/enum")))
+                for (const auto &i : p->items)
+                    out << i->str;
+            return out;
+        };
+        const QStringList k2 = kinds("0.2"), k3 = kinds("0.3");
+        QVERIFY(k2.size() > 50);
+        QStringList older03;
+        for (const QString &k : added(k3, k2)) {
+            // A kind whose family 0.3 adds raises the version by its family (each such family has a "fam.*" entry).
+            const QString fam = k.section(QLatin1Char('.'), 0, 0);
+            if (k.endsWith(QLatin1String(".*")) || k3.contains(fam + QStringLiteral(".*")) && !k2.contains(fam + QStringLiteral(".*")))
+                continue;
+            older03 << k;
+        }
+        QCOMPARE(older03, KblDocument::kKinds03);
     }
 
     void editsKeepTheLowestVersion()
@@ -214,6 +245,59 @@ private slots:
         // A loss kind of a 0.2-only family in an onLoss policy needs 0.2 as well.
         doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"xkb.groupDropped": "error"}})"));
         QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
+    }
+
+    // 0.3 (SPEC §1.1): the 0.3 targets, the touch members marked 0.3 and the 0.3 kinds raise a file to 0.3; older touch
+    // members (long press, multi-tap, widths) do not. Removing the last 0.3 member lowers it to what it still needs.
+    void version03()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
+        doc.setJsonAt(QStringLiteral("/keys"), QStringLiteral(R"({"a": {"output": "a", "longPressKeyIds": ["b"], "width": 2}})"));
+        doc.setJsonAt(QStringLiteral("/touch"), QStringLiteral(R"([{"layers": [{"id": "base", "rows": [["a", "b"]]}]}])"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
+        doc.setValueAt(QStringLiteral("/keys/a/hint"), QStringLiteral("b"), QStringLiteral("Hint"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+        QVERIFY(doc.valueAt(QStringLiteral("/$schema")).toString().endsWith(QLatin1String("/schema/0.3/kbl.schema.json")));
+        doc.undo();
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
+        for (const char *p : {"/touch/0/orientation", "/touch/0/deviceClass", "/touch/0/layers/0/returnLayerId"}) {
+            doc.setValueAt(QLatin1String(p), QLatin1String(p).endsWith(QLatin1String("Class")) ? QStringLiteral("phone")
+                                             : QLatin1String(p).endsWith(QLatin1String("orientation")) ? QStringLiteral("portrait")
+                                                                                                  : QStringLiteral("base"));
+            QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+            doc.removeAt(QLatin1String(p));
+            QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
+        }
+        doc.setJsonAt(QStringLiteral("/touch/0/layers/0/rowHeights"), QStringLiteral("[1]"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+        doc.undo();
+        doc.setValueAt(QStringLiteral("/keys/a/function"), QStringLiteral("nextKeyboard"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+        doc.setValueAt(QStringLiteral("/keys/a/function"), QStringLiteral("space"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
+        // 0.2 and 0.3 members together: removing the 0.3 one lowers to 0.2.
+        doc.setValueAt(QStringLiteral("/targets/macos/layoutName"), QStringLiteral("Demo"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
+        doc.setValueAt(QStringLiteral("/targets/ios/appName"), QStringLiteral("Demo"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+        doc.removeAt(QStringLiteral("/targets/ios"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
+        doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"general.deviceClassDerived": "error"}})"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+        doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"androidimeDefault.appName": "error"}})"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+
+        // The 0.3 examples open and serialise byte for byte.
+        for (const char *name : {"touch-onscreen-targets.kbl.json", "touch-qwerty.kbl.json"}) {
+            KblDocument t;
+            QVERIFY(t.open(data(name)));
+            QFile f(data(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(t.bytes(), f.readAll());
+            QCOMPARE(t.formatVersion(), QStringLiteral("0.3"));
+            QCOMPARE(KblDocument::requiredVersion(t.node(QString())), QStringLiteral("0.3"));
+        }
     }
 
     void versionOnlyChangesByEdits()
@@ -251,6 +335,141 @@ private slots:
         QCOMPARE(pin.bytes(), before);
     }
 
+    // Touch views: sets with their device class (derived when the file names none), rows laid out by SPEC §9.4.
+    void touchViews()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("touch-onscreen-targets.kbl.json")));
+        const QVariantList sets = doc.touchSets();
+        QCOMPARE(sets.size(), 2);
+        QCOMPARE(sets[0].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Phone"));
+        QCOMPARE(sets[1].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Tablet · from 100 mm"));
+        QVERIFY(sets[0].toMap().value(QStringLiteral("systemRow")).toBool());
+        QCOMPARE(doc.touchLayers(0).size(), 4);
+        // Phone base: 10 keys of width 1 in rows 1-2; row 3 has shift and bksp of 1.5: 11 units, the widest.
+        const QVariantMap lay = doc.touchLayout(0, 0);
+        QCOMPARE(lay.value(QStringLiteral("units")).toDouble(), 11.0);
+        const QVariantList rows = lay.value(QStringLiteral("rows")).toList();
+        QCOMPARE(rows.size(), 3);
+        const QVariantList r0 = rows[0].toMap().value(QStringLiteral("keys")).toList();
+        QCOMPARE(r0[0].toMap().value(QStringLiteral("x")).toDouble(), 0.5); // no stretch key: centred
+        const QVariantMap a = rows[1].toMap().value(QStringLiteral("keys")).toList()[0].toMap();
+        QCOMPARE(a.value(QStringLiteral("id")).toString(), QStringLiteral("a"));
+        QCOMPARE(a.value(QStringLiteral("hint")).toString(), QStringLiteral("å"));
+        QCOMPARE(a.value(QStringLiteral("longPress")).toInt(), 2);
+        const QVariantList r2 = rows[2].toMap().value(QStringLiteral("keys")).toList();
+        QCOMPARE(r2[0].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("⇧"));
+        QCOMPARE(r2[8].toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("deadKey"));
+        QCOMPARE(r2[8].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("´"));
+        // Tablet base: the space key stretches over what its row leaves; rowHeights give the heights.
+        const QVariantMap tab = doc.touchLayout(1, 0);
+        const QVariantList trow = tab.value(QStringLiteral("rows")).toList();
+        QCOMPARE(trow[3].toMap().value(QStringLiteral("height")).toDouble(), 1.2);
+        QCOMPARE(tab.value(QStringLiteral("heightUnits")).toDouble(), 4.2);
+        double sum = 0;
+        for (const QVariant &k : trow[3].toMap().value(QStringLiteral("keys")).toList())
+            sum += k.toMap().value(QStringLiteral("w")).toDouble();
+        QCOMPARE(sum, tab.value(QStringLiteral("units")).toDouble());
+        const QVariantMap key = doc.touchKey(QStringLiteral("a"));
+        QCOMPARE(key.value(QStringLiteral("longPress")).toStringList(), (QStringList{QStringLiteral("aRing"), QStringLiteral("aeLig")}));
+        QCOMPARE(key.value(QStringLiteral("longPressDefault")).toString(), QStringLiteral("aRing"));
+        QCOMPARE(key.value(QStringLiteral("uses")).toInt(), 2);
+        QVERIFY(doc.touchKey(QStringLiteral("q")).value(QStringLiteral("implied")).toBool());
+    }
+
+    // Touch edits: each one undo step, an implied key gets its definition with the first change, rowHeights keep one
+    // entry per row, and removing the long-press default from the list clears it. Undo restores the bytes.
+    void touchEdits()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("touch-onscreen-targets.kbl.json")));
+        const QByteArray original = doc.bytes();
+        // Long press on an implied key: "q" is defined, "ü" (no such key) is defined with output ü, one step.
+        doc.setTouchKeyList(QStringLiteral("q"), QStringLiteral("longPressKeyIds"), {QStringLiteral("aRing"), QStringLiteral("ü")});
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/q/output")).toString(), QStringLiteral("q"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/ü/output")).toString(), QStringLiteral("ü"));
+        QCOMPARE(doc.touchKey(QStringLiteral("q")).value(QStringLiteral("longPress")).toStringList().size(), 2);
+        doc.undo();
+        QCOMPARE(doc.bytes(), original);
+        // The default leaves with its entry.
+        doc.setTouchKeyList(QStringLiteral("a"), QStringLiteral("longPressKeyIds"), {QStringLiteral("aeLig"), QStringLiteral("aRing")});
+        QCOMPARE(doc.touchKey(QStringLiteral("a")).value(QStringLiteral("longPressDefault")).toString(), QStringLiteral("aRing"));
+        doc.setTouchKeyList(QStringLiteral("a"), QStringLiteral("longPressKeyIds"), {QStringLiteral("aeLig")});
+        QVERIFY(!doc.exists(QStringLiteral("/keys/a/longPressDefaultKeyId")));
+        doc.setTouchKeyValue(QStringLiteral("a"), QStringLiteral("longPressDefaultKeyId"), QStringLiteral("aeLig"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/a/longPressDefaultKeyId")).toString(), QStringLiteral("aeLig"));
+        doc.setTouchKeyList(QStringLiteral("a"), QStringLiteral("longPressKeyIds"), {});
+        QVERIFY(!doc.exists(QStringLiteral("/keys/a/longPressKeyIds")));
+        QVERIFY(!doc.exists(QStringLiteral("/keys/a/longPressDefaultKeyId")));
+        doc.setTouchKeyValue(QStringLiteral("a"), QStringLiteral("output"), QStringLiteral("ä"));
+        doc.setTouchKeyValue(QStringLiteral("acute"), QStringLiteral("output"), QStringLiteral("x"));
+        QVERIFY(!doc.exists(QStringLiteral("/keys/acute/deadKey")));
+        doc.setTouchKeyValue(QStringLiteral("q"), QStringLiteral("width"), 1.5);
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/q/width")).toDouble(), 1.5);
+        // Rows: tablet base has rowHeights; adding, moving and removing rows keeps one entry per row.
+        doc.insertTouchRow(1, 0, 1);
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/1/layers/0/rows")), 5);
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/1/layers/0/rowHeights")), 5);
+        doc.setTouchRowHeight(1, 0, 1, 0.5);
+        doc.moveTouchRow(1, 0, 1, 4);
+        QCOMPARE(doc.valueAt(QStringLiteral("/touch/1/layers/0/rowHeights/4")).toDouble(), 0.5);
+        QCOMPARE(doc.valueAt(QStringLiteral("/touch/1/layers/0/rows/4/0")).toString(), QStringLiteral("gap"));
+        doc.removeTouchRow(1, 0, 4);
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/1/layers/0/rowHeights")), 4);
+        // A layer without rowHeights gets one entry per row on the first height.
+        doc.setTouchRowHeight(0, 0, 2, 1.25);
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/0/layers/0/rowHeights")), 3);
+        // Keys in rows: insert, move within and across rows, replace, remove.
+        doc.insertTouchKey(0, 0, 0, 0, QStringLiteral("1"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/touch/0/layers/0/rows/0/0")).toString(), QStringLiteral("1"));
+        QVERIFY(doc.moveTouchKey(0, 0, 0, 0, 0, 3));
+        QCOMPARE(doc.valueAt(QStringLiteral("/touch/0/layers/0/rows/0/3")).toString(), QStringLiteral("1"));
+        QVERIFY(doc.moveTouchKey(0, 0, 0, 3, 1, 0));
+        QCOMPARE(doc.valueAt(QStringLiteral("/touch/0/layers/0/rows/1/0")).toString(), QStringLiteral("1"));
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/0/layers/0/rows/0")), 10);
+        doc.placeTouchKey(0, 0, 1, 0, QStringLiteral("2"));
+        doc.removeTouchKey(0, 0, 1, 0);
+        QCOMPARE(doc.countAt(QStringLiteral("/touch/0/layers/0/rows/1")), 10);
+        // Flicks: a key gets a flick of its own; removing the last segment removes it again.
+        doc.setFlickSegments(QStringLiteral("e"), {QVariantMap{{QStringLiteral("directions"), QStringLiteral("ne")}, {QStringLiteral("keyId"), QStringLiteral("3")}}});
+        QCOMPARE(doc.valueAt(QStringLiteral("/keys/e/flickId")).toString(), QStringLiteral("e"));
+        QCOMPARE(doc.flickSegments(QStringLiteral("e")).size(), 1);
+        doc.setFlickSegments(QStringLiteral("e"), {});
+        QVERIFY(!doc.exists(QStringLiteral("/flicks/e")));
+        QVERIFY(!doc.exists(QStringLiteral("/keys/e/flickId")));
+        QCOMPARE(doc.addTouchLayer(0, QStringLiteral("base")), QStringLiteral("The set has a layer “base” already"));
+        QVERIFY(doc.addTouchLayer(0, QStringLiteral("emoji")).isEmpty());
+        while (doc.canUndo())
+            doc.undo();
+        QCOMPARE(doc.bytes(), original);
+
+        // A file without touch sets gets one with a base layer of letters.
+        KblDocument hw;
+        QVERIFY(hw.open(data("minimal-qwerty.kbl.json")));
+        hw.addTouchSet();
+        QCOMPARE(hw.touchSets().size(), 1);
+        QCOMPARE(hw.touchLayout(0, 0).value(QStringLiteral("rows")).toList().size(), 3);
+        QCOMPARE(hw.formatVersion(), QStringLiteral("0.1"));
+    }
+
+    // The 0.3 target forms: lists of mixed items and maps are JSON fields, never rewritten as lists of strings.
+    void targetForms03()
+    {
+        SchemaModel s;
+        s.setVersion(QStringLiteral("0.3"));
+        auto kind = [&](const char *obj, const char *name) {
+            for (const QVariant &f : s.fields(s.schemaFor(QLatin1String(obj))))
+                if (f.toMap().value(QStringLiteral("name")).toString() == QLatin1String(name))
+                    return f.toMap().value(QStringLiteral("kind")).toString();
+            return QString();
+        };
+        QCOMPARE(kind("/targets/androidime", "systemRow"), QStringLiteral("json"));
+        QCOMPARE(kind("/targets/androidime", "returnKeyLabels"), QStringLiteral("json"));
+        QCOMPARE(kind("/targets/ios", "systemRow"), QStringLiteral("json"));
+        QCOMPARE(kind("/targets/android", "keys"), QStringLiteral("json"));
+        QCOMPARE(kind("/targets/keyman", "route"), QStringLiteral("enum"));
+        QCOMPARE(kind("/targets/android", "keyboardLocale"), QStringLiteral("stringList"));
+    }
     void schemaFields()
     {
         SchemaModel s;

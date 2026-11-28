@@ -8,6 +8,8 @@
 #include <QUndoStack>
 #include <QVariant>
 
+#include <functional>
+
 namespace kbl {
 
 struct Edit {
@@ -16,7 +18,12 @@ struct Edit {
     int index = -1;      // array position, or the member position in an object (-1 = append)
     JPtr before;         // null: the edit inserts
     JPtr after;          // null: the edit removes
+    bool applied = false; // while a compound edit is planned: applied to the tree already
 };
+
+// Whether the system's fonts can draw every character of a label (src/kbllayout.cpp), and a label's code points.
+bool renderable(const QString &text);
+QString codePoints(const QString &text);
 
 class KblDocument : public QObject
 {
@@ -102,15 +109,42 @@ public:
     Q_INVOKABLE QString pointerFor(const QStringList &tokens) const { return joinPointer(tokens); }
     Q_INVOKABLE QStringList splitPointer(const QString &pointer) const { return kbl::splitPointer(pointer); }
 
+    // Touch layouts (SPEC §9.4; src/kbltouch.cpp). Sets and layers by index; rows hold KeyIds, and a key's output,
+    // width and gestures live on the Key (shared by every place the id is used).
+    Q_INVOKABLE QVariantList touchSets() const;
+    Q_INVOKABLE QVariantList touchLayers(int set) const;
+    // {units, heightUnits, rowHeights, rows: [{index, y, height, keys: [{index, id, x, w, label, kind, hint, ...}]}]}:
+    // x and w in key units of the widest row, y and height in row-height units.
+    Q_INVOKABLE QVariantMap touchLayout(int set, int layer) const;
+    Q_INVOKABLE QVariantMap touchKey(const QString &id) const;
+    Q_INVOKABLE QStringList touchKeyIds() const;
+    Q_INVOKABLE QVariantList flickSegments(const QString &id) const;
+    Q_INVOKABLE void setTouchKeyValue(const QString &id, const QString &member, const QVariant &value);
+    Q_INVOKABLE void setTouchKeyList(const QString &id, const QString &member, const QStringList &ids);
+    Q_INVOKABLE void setFlickSegments(const QString &id, const QVariantList &segments);
+    Q_INVOKABLE void placeTouchKey(int set, int layer, int row, int index, const QString &id);
+    Q_INVOKABLE void insertTouchKey(int set, int layer, int row, int index, const QString &id);
+    Q_INVOKABLE void removeTouchKey(int set, int layer, int row, int index);
+    Q_INVOKABLE bool moveTouchKey(int set, int layer, int row, int index, int toRow, int toIndex);
+    Q_INVOKABLE void insertTouchRow(int set, int layer, int index);
+    Q_INVOKABLE void removeTouchRow(int set, int layer, int row);
+    Q_INVOKABLE void moveTouchRow(int set, int layer, int row, int to);
+    Q_INVOKABLE void setTouchRowHeight(int set, int layer, int row, double height);
+    Q_INVOKABLE void addTouchSet();
+    Q_INVOKABLE QString addTouchLayer(int set, const QString &id);
+
     // Merges values that another version of the document has and this one lacks (the CLI's "pin" output) as
     // one undo step; returns the number of values added.
     int mergeMissing(const JPtr &other, const QString &label);
 
-    // The file's `kbl` value, and the lowest format version that holds a document (SPEC §1.1: "0.2" when it uses a
-    // 0.2-only member, else "0.1").
+    // The file's `kbl` value, and the lowest format version that holds a document (SPEC §1.1: "0.3" when it uses a
+    // 0.3-only member, else "0.2" when it uses a 0.2-only member, else "0.1").
     Q_INVOKABLE QString formatVersion() const;
     static QString requiredVersion(const JPtr &root);
-    static const QStringList kVersion02Members; // the 0.2-only objects (a test checks them against the schemas)
+    static const QStringList kVersions;         // the format versions this editor reads and writes, oldest first
+    static const QStringList kVersion02Members; // the 0.2-only and 0.3-only targets (a test checks them against the
+    static const QStringList kVersion03Members; // schemas)
+    static const QStringList kKinds03;          // the 0.3 loss kinds of older families (a test checks them too)
 
 signals:
     void filePathChanged();
@@ -130,6 +164,14 @@ private:
     void resetUndo();
     QString bindingDisplay(const JPtr &binding, QString *kind) const;
     JPtr fallbackBinding(int layer, const QString &position) const;
+    JPtr touchKeyNode(const QString &id) const; // the key's definition, or the implied one; null for none
+    QString touchLabel(const QString &id, const JPtr &key, QString *kind) const;
+    int touchUses(const QString &id) const;
+    // Plans the edits that turn key id into what change makes of a copy of it (writing an implied key's definition).
+    bool keyEdits(const QString &id, const std::function<void(const JPtr &)> &change, std::vector<Edit> &edits) const;
+    bool changeKey(const QString &id, const std::function<void(const JPtr &)> &change, const QString &label);
+    void applyPlanned(std::vector<Edit> &edits);
+    void rollBackPlanned(std::vector<Edit> &edits);
 
     JDocument m_doc;
     QString m_path;

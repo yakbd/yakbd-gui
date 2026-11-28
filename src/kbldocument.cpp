@@ -4,6 +4,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
+
+#include <algorithm>
 
 #include <functional>
 
@@ -308,48 +311,102 @@ bool KblDocument::apply(const Edit &e, bool forward)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Format version (SPEC §1.1): a file is written as 0.2 only when it uses a 0.2-only member. An edit that adds the
-// first one raises `kbl` (and a `$schema` naming the version's schema) in the same undo step; an edit that removes
-// the last one lowers it again. Opening and saving never change the version.
+// Format version (SPEC §1.1): a file is written in the lowest version that holds it: 0.3 when it uses a 0.3-only
+// member, else 0.2 when it uses a 0.2-only member, else 0.1. An edit that needs a higher version raises `kbl` (and a
+// `$schema` naming the version's schema) in the same undo step; an edit that removes the last member of the file's
+// version lowers it again. Opening and saving never change the version.
 
-static bool family02(const QString &kind)
+const QStringList KblDocument::kVersions{QStringLiteral("0.1"), QStringLiteral("0.2"), QStringLiteral("0.3")};
+
+// The loss-kind families each version adds, and the 0.3 kinds of older families (SPEC §17.3).
+static int kindVersion(const QString &kind)
 {
+    static const QSet<QString> fam02{QStringLiteral("macos"), QStringLiteral("macosDefault"), QStringLiteral("xkb"),
+                                     QStringLiteral("xkbDefault")};
+    static const QSet<QString> fam03{
+        QStringLiteral("android"),  QStringLiteral("androidDefault"),  QStringLiteral("androidime"),
+        QStringLiteral("androidimeDefault"), QStringLiteral("ios"),    QStringLiteral("iosDefault"),
+        QStringLiteral("chromeos"), QStringLiteral("chromeosDefault"), QStringLiteral("keyman"),
+        QStringLiteral("keymanDefault"), QStringLiteral("kbdgen"),     QStringLiteral("kmn"),
+        QStringLiteral("keymantouch")};
     const QString fam = kind.section(QLatin1Char('.'), 0, 0);
-    return fam == QLatin1String("macos") || fam == QLatin1String("macosDefault") || fam == QLatin1String("xkb")
-           || fam == QLatin1String("xkbDefault");
+    if (fam03.contains(fam) || KblDocument::kKinds03.contains(kind))
+        return 2;
+    return fam02.contains(fam) ? 1 : 0;
 }
 
-static bool onLoss02(const JPtr &onLoss)
+static int onLossVersion(const JPtr &onLoss)
 {
     JPtr kinds = onLoss ? onLoss->member(QStringLiteral("kinds")) : JPtr();
-    if (!kinds || kinds->type != JNode::Object)
-        return false;
-    for (const auto &m : kinds->members)
-        if (family02(m.key))
-            return true;
+    int v = 0;
+    if (kinds && kinds->type == JNode::Object)
+        for (const auto &m : kinds->members)
+            v = std::max(v, kindVersion(m.key));
+    return v;
+}
+
+static bool hasMember(const JPtr &obj, const char *name)
+{
+    return obj && obj->type == JNode::Object && obj->member(QLatin1String(name));
+}
+
+// Whether the file uses one of the touch members of SPEC §8 and §9.4 that 0.3 adds.
+static bool usesTouch03(const JPtr &root)
+{
+    if (JPtr keys = root->member(QStringLiteral("keys")); keys && keys->type == JNode::Object)
+        for (const auto &m : keys->members) {
+            if (hasMember(m.value, "hint"))
+                return true;
+            if (JPtr f = m.value->type == JNode::Object ? m.value->member(QStringLiteral("function")) : JPtr();
+                f && f->type == JNode::String && f->str == QLatin1String("nextKeyboard"))
+                return true;
+        }
+    if (JPtr sets = root->member(QStringLiteral("touch")); sets && sets->type == JNode::Array)
+        for (const auto &set : sets->items) {
+            if (hasMember(set, "orientation") || hasMember(set, "deviceClass") || hasMember(set, "systemRow"))
+                return true;
+            if (JPtr ls = set->type == JNode::Object ? set->member(QStringLiteral("layers")) : JPtr(); ls && ls->type == JNode::Array)
+                for (const auto &l : ls->items)
+                    if (hasMember(l, "rowHeights") || hasMember(l, "returnLayerId"))
+                        return true;
+        }
     return false;
 }
 
 QString KblDocument::requiredVersion(const JPtr &root)
 {
     if (!root || root->type != JNode::Object)
-        return QStringLiteral("0.1");
-    for (const QString &p : kVersion02Members)
+        return kVersions[0];
+    int v = 0;
+    for (const QString &p : kVersion03Members)
         if (resolve(root, p))
-            return QStringLiteral("0.2");
-    if (JPtr f = resolve(root, QStringLiteral("/metadata/provenance/format"));
-        f && f->type == JNode::String && (f->str == QLatin1String("keylayout") || f->str == QLatin1String("xkb")))
-        return QStringLiteral("0.2");
-    if (onLoss02(root->member(QStringLiteral("onLoss"))))
-        return QStringLiteral("0.2");
+            v = 2;
+    if (v < 2 && usesTouch03(root))
+        v = 2;
+    if (v < 1)
+        for (const QString &p : kVersion02Members)
+            if (resolve(root, p))
+                v = 1;
+    if (JPtr f = resolve(root, QStringLiteral("/metadata/provenance/format")); f && f->type == JNode::String) {
+        static const QSet<QString> p02{QStringLiteral("keylayout"), QStringLiteral("xkb")};
+        static const QSet<QString> p03{QStringLiteral("kcm"), QStringLiteral("kbdgen"), QStringLiteral("kmn"),
+                                       QStringLiteral("keymantouch")};
+        v = std::max(v, p03.contains(f->str) ? 2 : p02.contains(f->str) ? 1 : 0);
+    }
+    v = std::max(v, onLossVersion(root->member(QStringLiteral("onLoss"))));
     if (JPtr t = root->member(QStringLiteral("targets")); t && t->type == JNode::Object)
         for (const auto &m : t->members)
-            if (m.value->type == JNode::Object && onLoss02(m.value->member(QStringLiteral("onLoss"))))
-                return QStringLiteral("0.2");
-    return QStringLiteral("0.1");
+            if (m.value->type == JNode::Object)
+                v = std::max(v, onLossVersion(m.value->member(QStringLiteral("onLoss"))));
+    return kVersions[v];
 }
 
 const QStringList KblDocument::kVersion02Members{QStringLiteral("/targets/macos"), QStringLiteral("/targets/xkb")};
+const QStringList KblDocument::kVersion03Members{QStringLiteral("/targets/android"), QStringLiteral("/targets/androidime"),
+                                                 QStringLiteral("/targets/ios"), QStringLiteral("/targets/chromeos"),
+                                                 QStringLiteral("/targets/keyman")};
+const QStringList KblDocument::kKinds03{QStringLiteral("cldr.touchDataDropped"), QStringLiteral("general.deviceClassDerived"),
+                                        QStringLiteral("general.rowHeightsMismatch")};
 
 QString KblDocument::formatVersion() const
 {
@@ -360,27 +417,25 @@ QString KblDocument::formatVersion() const
 void KblDocument::addVersionEdits(std::vector<Edit> &edits) const
 {
     const QString have = formatVersion();
-    if (have != QLatin1String("0.1") && have != QLatin1String("0.2"))
+    const int haveAt = int(kVersions.indexOf(have));
+    if (haveAt < 0)
         return; // a version this editor does not know: never guess
     for (const Edit &e : edits)
         if (e.parent.isEmpty() && (e.key == QLatin1String("kbl") || e.key == QLatin1String("$schema")))
             return; // the user edits the version itself
-    const QString before = requiredVersion(m_doc.root);
+    const int before = int(kVersions.indexOf(requiredVersion(m_doc.root)));
     auto *self = const_cast<KblDocument *>(this);
     size_t applied = 0;
     for (; applied < edits.size(); ++applied)
         if (!self->apply(edits[applied], true))
             break;
-    const QString after = requiredVersion(m_doc.root);
+    const int after = int(kVersions.indexOf(requiredVersion(m_doc.root)));
     for (size_t i = applied; i-- > 0;)
         self->apply(edits[i], false);
-    QString want;
-    if (have == QLatin1String("0.1") && after == QLatin1String("0.2"))
-        want = after;
-    else if (have == QLatin1String("0.2") && before == QLatin1String("0.2") && after == QLatin1String("0.1"))
-        want = after;
-    if (want.isEmpty())
+    // Raise when the edit needs more; lower only a file that sat at the version it needed.
+    if (after == haveAt || (after < haveAt && before != haveAt))
         return;
+    const QString want = kVersions[after];
     Edit k;
     k.key = QStringLiteral("kbl");
     k.index = m_doc.root->indexOf(k.key);

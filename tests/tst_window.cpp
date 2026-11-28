@@ -18,6 +18,7 @@
 #include <QScreen>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -275,6 +276,64 @@ private slots:
         QCOMPARE(win->activeFocusItem(), field.data());
         doc->undo();
         QCOMPARE(doc->formatVersion(), QStringLiteral("0.1"));
+    }
+
+    // The touch page with the keyboard only: a Problems-panel pointer opens it at a key, arrow keys move the
+    // selection, Enter goes to the key panel, Tab reaches the long-press list, typing adds a choice (one undo step);
+    // the edited layout saves and reopens with it, and the unedited one saves byte for byte.
+    void touchPageKeyboardOnly()
+    {
+        const QString file = data("touch-onscreen-targets.kbl.json");
+        QMetaObject::invokeMethod(win, "openPath", Q_ARG(QVariant, file));
+        QVERIFY(doc->loaded());
+        QTemporaryDir tmp;
+        QFile in(file);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        const QByteArray original = in.readAll();
+        QVERIFY(doc->saveAs(tmp.filePath(QStringLiteral("same.kbl.json"))));
+        QFile same(tmp.filePath(QStringLiteral("same.kbl.json")));
+        QVERIFY(same.open(QIODevice::ReadOnly));
+        QCOMPARE(same.readAll(), original);
+
+        doc->navigate(QStringLiteral("/touch/0/layers/0/rows/1/0"));
+        auto *page = win->findChild<QQuickItem *>(QStringLiteral("touchPage"));
+        auto *view = win->findChild<QQuickItem *>(QStringLiteral("touchView"));
+        QVERIFY(page && view);
+        QTRY_VERIFY(view->hasActiveFocus());
+        QCOMPARE(page->property("placeId").toString(), QStringLiteral("a"));
+        QTest::keyClick(win, Qt::Key_Right);
+        QTRY_COMPARE(page->property("placeId").toString(), QStringLiteral("s"));
+        QTest::keyClick(win, Qt::Key_Up);
+        QTRY_COMPARE(page->property("placeId").toString(), QStringLiteral("w"));
+        QTest::keyClick(win, Qt::Key_Down);
+        QTest::keyClick(win, Qt::Key_Left);
+        QTRY_COMPARE(page->property("placeId").toString(), QStringLiteral("a"));
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_VERIFY(win->activeFocusItem() && win->activeFocusItem() != view);
+        // Tab through the panel to the long-press field.
+        auto focusedIn = [&](const char *name) {
+            for (QQuickItem *it = win->activeFocusItem(); it; it = it->parentItem())
+                if (it->objectName() == QLatin1String(name))
+                    return true;
+            return false;
+        };
+        for (int i = 0; i < 80 && !focusedIn("longPressKeyIdsAdd"); ++i)
+            QTest::keyClick(win, Qt::Key_Tab);
+        QVERIFY2(focusedIn("longPressKeyIdsAdd"), "Tab does not reach the long-press field");
+        QTest::keyClick(win, Qt::Key_O);
+        QTest::keyClick(win, Qt::Key_E);
+        QTest::keyClick(win, Qt::Key_Return);
+        const QStringList want{QStringLiteral("aRing"), QStringLiteral("aeLig"), QStringLiteral("oe")};
+        QTRY_COMPARE(doc->touchKey(QStringLiteral("a")).value(QStringLiteral("longPress")).toStringList(), want);
+        QCOMPARE(doc->valueAt(QStringLiteral("/keys/oe/output")).toString(), QStringLiteral("oe"));
+        QCOMPARE(doc->undoText(), QStringLiteral("Long press of a"));
+        const QString out = tmp.filePath(QStringLiteral("edited.kbl.json"));
+        QVERIFY(doc->saveAs(out));
+        KblDocument again;
+        QVERIFY(again.open(out));
+        QCOMPARE(again.touchKey(QStringLiteral("a")).value(QStringLiteral("longPress")).toStringList(), want);
+        doc->undo();
+        QCOMPARE(doc->bytes(), original);
     }
 
     void cleanupTestCase()

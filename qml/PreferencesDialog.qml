@@ -13,6 +13,8 @@ Dialog {
     padding: Ui.pad * 2
 
     onOpened: appearanceGroup.forceActiveFocus()
+    readonly property var runtimeTargets: cli.targets.filter(t => !!t.runtime)
+    property string runtimeFor: ""
 
     ColumnLayout {
         width: parent.width
@@ -85,8 +87,67 @@ Dialog {
                                 : cli.problem
             color: cli.available ? Ui.ok : Ui.error
         }
+
+        // Targets that build on a prebuilt YAKBD runtime (the Android on-screen keyboard, iOS): where it is.
+        Label {
+            visible: dlg.runtimeTargets.length > 0
+            text: qsTr("Runtimes")
+            font.weight: Font.DemiBold
+            Layout.topMargin: Ui.pad
+        }
+        Label {
+            visible: dlg.runtimeTargets.length > 0
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Ui.subtle
+            text: qsTr("On-screen keyboards are built on a prebuilt YAKBD keyboard runtime: an app (Android) or a source folder (iOS) that the build puts your layout into.")
+        }
+        Repeater {
+            model: dlg.runtimeTargets
+            delegate: RowLayout {
+                id: rtRow
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: Ui.gap
+                Label {
+                    text: rtRow.modelData.label
+                    Layout.preferredWidth: 150
+                    elide: Text.ElideRight
+                }
+                TextField {
+                    id: rtField
+                    objectName: "runtime_" + rtRow.modelData.name
+                    Layout.fillWidth: true
+                    text: (appSettings.runtimes, cli.runtimeFor(rtRow.modelData.name))
+                    placeholderText: rtRow.modelData.runtime === "folder" ? qsTr("runtime folder") : qsTr("runtime file")
+                    onEditingFinished: cli.setRuntime(rtRow.modelData.name, text)
+                    Accessible.name: qsTr("Runtime for %1").arg(rtRow.modelData.label)
+                }
+                Button {
+                    text: qsTr("Choose…")
+                    onClicked: {
+                        dlg.runtimeFor = rtRow.modelData.name
+                        if (rtRow.modelData.runtime === "folder")
+                            runtimeFolderDialog.open()
+                        else
+                            runtimeFileDialog.open()
+                    }
+                }
+            }
+        }
     }
 
+    FileDialog {
+        id: runtimeFileDialog
+        title: qsTr("Choose the Runtime")
+        fileMode: FileDialog.OpenFile
+        onAccepted: cli.setRuntime(dlg.runtimeFor, appSettings.toLocalFile(selectedFile))
+    }
+    FolderDialog {
+        id: runtimeFolderDialog
+        title: qsTr("Choose the Runtime Folder")
+        onAccepted: cli.setRuntime(dlg.runtimeFor, appSettings.toLocalFile(selectedFolder))
+    }
     FileDialog {
         id: cliDialog
         title: qsTr("Choose the yakbd Program")

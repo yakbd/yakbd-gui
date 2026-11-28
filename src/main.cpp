@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QtQml/qqmlextensionplugin.h>
 #include <cstdio>
 #include <memory>
@@ -66,26 +67,37 @@ static int selfTest(const QString &file, const QString &target)
         say(QStringLiteral("ok   save unchanged (format version %1)").arg(doc.formatVersion()));
     }
     const QVariantList layers = doc.layers();
-    if (layers.isEmpty()) {
-        say(QStringLiteral("FAIL the layout has no hardware layers"));
+    const QVariantList touchSets = doc.touchSets();
+    if (layers.isEmpty() && touchSets.isEmpty()) {
+        say(QStringLiteral("FAIL the layout has neither hardware layers nor touch layer sets"));
         return 1;
     }
-    // KeyQ, or the first key the base layer binds (a layout may not have KeyQ).
+    // Hardware: KeyQ, or the first key the base layer binds (a layout may not have KeyQ), types æ.
     const QStringList bound = doc.keysAt(QStringLiteral("/hardware/layers/0/bindings"));
     const QString key = bound.contains(QLatin1String("KeyQ")) || bound.isEmpty() ? QStringLiteral("KeyQ") : bound.first();
-    doc.setBinding(0, key, QStringLiteral("text"), QStringLiteral("æ"));
+    if (!layers.isEmpty())
+        doc.setBinding(0, key, QStringLiteral("text"), QStringLiteral("æ"));
+    // Touch: the first key of the first set's first layer gets æ as its last long-press choice.
+    const QString touchKey = doc.valueAt(QStringLiteral("/touch/0/layers/0/rows/0/0")).toString();
+    const QStringList longPress = doc.touchKey(touchKey).value(QStringLiteral("longPress")).toStringList() + QStringList{QStringLiteral("æ")};
+    if (!touchSets.isEmpty())
+        doc.setTouchKeyList(touchKey, QStringLiteral("longPressKeyIds"), longPress);
     const QString out = tmp.filePath(QFileInfo(file).fileName());
     if (!doc.saveAs(out)) {
         say(QStringLiteral("FAIL save: ") + doc.lastError());
         return 1;
     }
     KblDocument again;
-    if (!again.open(out) || again.bindingAt(0, key).value(QStringLiteral("value")).toString()
-                                != QStringLiteral("æ")) {
+    if (!again.open(out)
+        || (!layers.isEmpty() && again.bindingAt(0, key).value(QStringLiteral("value")).toString() != QStringLiteral("æ"))
+        || (!touchSets.isEmpty() && again.touchKey(touchKey).value(QStringLiteral("longPress")).toStringList() != longPress)) {
         say(QStringLiteral("FAIL reopen: the edit is not in the saved file"));
         return 1;
     }
-    say(QStringLiteral("ok   edit, save, reopen"));
+    say(QStringLiteral("ok   edit (%1), save, reopen")
+            .arg(QStringList{layers.isEmpty() ? QString() : QStringLiteral("key %1").arg(key),
+                             touchSets.isEmpty() ? QString() : QStringLiteral("long press of %1").arg(touchKey)}
+                     .filter(QRegularExpression(QStringLiteral("."))).join(QStringLiteral(", "))));
     const QString program = Cli::findProgram({});
     QString problem;
     const QString version = program.isEmpty() ? QString() : Cli::queryVersion(program, &problem);
@@ -146,16 +158,22 @@ static bool buildCheck(QQuickWindow *win, Cli *cli, KblDocument *doc, ReportMode
         QCoreApplication::exit(*failed ? 1 : 0);
     };
     const QVariantMap info = cli->targetInfo();
+    // A target whose build is one file (an APK) gets a file name, the others a folder.
+    const bool oneFile = info.value(QStringLiteral("compileOutput")).toString() == QLatin1String("file");
+    const QString built = oneFile ? QDir(outDir).filePath(QFileInfo(file).completeBaseName().replace(QStringLiteral(".kbl"), QString())
+                                                          + info.value(QStringLiteral("compileSuffix")).toString())
+                                  : outDir;
     const QString archive = QDir(outDir).filePath(QFileInfo(file).completeBaseName().replace(QStringLiteral(".kbl"), QString())
                                                   + info.value(QStringLiteral("installerSuffix")).toString());
     QObject::connect(cli, &Cli::finished, win, [=](const QString &op, bool ok, const QString &message) {
         const QString what = message + QStringLiteral(" (") + reportCounts(*report) + QLatin1Char(')');
         if (op == QLatin1String("validate")) {
             line(QStringLiteral("validate"), ok, what);
-            QMetaObject::invokeMethod(win, "buildLayout", Q_ARG(QVariant, outDir));
+            QMetaObject::invokeMethod(win, "buildLayout", Q_ARG(QVariant, built));
         } else if (op == QLatin1String("compile")) {
             QStringList made = QDir(outDir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
-            line(QStringLiteral("build"), ok && !made.isEmpty(), what + QStringLiteral(" files: ") + made.join(QLatin1Char(',')));
+            const bool there = oneFile ? QFileInfo(built).size() > 0 : !made.isEmpty();
+            line(QStringLiteral("build"), ok && there, what + QStringLiteral(" files: ") + made.join(QLatin1Char(',')));
             if (info.value(QStringLiteral("installer")).toBool())
                 QMetaObject::invokeMethod(win, "buildArchive", Q_ARG(QVariant, archive));
             else
@@ -211,16 +229,17 @@ int main(int argc, char *argv[])
     QCommandLineOption grab(QStringLiteral("grab"), QStringLiteral("Save a screenshot of the window to FILE and quit."), QStringLiteral("file"));
     QCommandLineOption grabDelay(QStringLiteral("grab-delay"), QStringLiteral("Milliseconds before --grab (default 1500)."), QStringLiteral("ms"), QStringLiteral("1500"));
     QCommandLineOption appearance(QStringLiteral("appearance"), QStringLiteral("system, light or dark for this run."), QStringLiteral("mode"));
-    QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Page to show: keyboard, deadkeys, metadata, settings, windows, macos, xkb, targets, json."), QStringLiteral("page"));
+    QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Page to show: keyboard, deadkeys, metadata, settings, windows, macos, xkb, android, ios, chromeosKeyman, targets, json, touch."), QStringLiteral("page"));
     QCommandLineOption select(QStringLiteral("select"), QStringLiteral("JSON Pointer to show, as the Problems panel does."), QStringLiteral("pointer"));
     QCommandLineOption size(QStringLiteral("size"), QStringLiteral("Window size WxH."), QStringLiteral("size"));
     QCommandLineOption validate(QStringLiteral("validate"), QStringLiteral("Run yakbd validate after opening."));
     QCommandLineOption selfTestOpt(QStringLiteral("self-test"), QStringLiteral("Open FILE, edit, save, reopen and validate it without a window."));
     QCommandLineOption noSettings(QStringLiteral("no-settings"), QStringLiteral("Do not read or write saved preferences."));
     QCommandLineOption openDialog(QStringLiteral("show-open-dialog"), QStringLiteral("Show the Open dialog after start (for checks of the native dialog)."));
-    QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
+    QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb, android, androidime, ios, chromeos, keyman (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
-    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt});
+    QCommandLineOption runtimeOpt(QStringLiteral("runtime"), QStringLiteral("The runtime the target builds on (as in Preferences), for this run."), QStringLiteral("path"));
+    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt, runtimeOpt});
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
@@ -232,6 +251,8 @@ int main(int argc, char *argv[])
     settings.apply();
     if (cl.isSet(targetOpt))
         settings.setTarget(cl.value(targetOpt));
+    if (cl.isSet(runtimeOpt))
+        settings.setRuntime(settings.target(), QFileInfo(cl.value(runtimeOpt)).absoluteFilePath());
     KblDocument doc;
     ReportModel report;
     SchemaModel schema;

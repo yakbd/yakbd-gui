@@ -119,7 +119,10 @@ ApplicationWindow {
         const t = doc.splitPointer(pointer)
         if (t.length === 0)
             return
-        if (t[0] === "hardware" || t[0] === "positions") {
+        if (t[0] === "touch" || t[0] === "flicks" || (t[0] === "keys" && doc.exists("/touch"))) {
+            showPage("touch")
+            touchPage.reveal(pointer)
+        } else if (t[0] === "hardware" || t[0] === "positions") {
             showPage("keyboard")
             keyboardPage.reveal(pointer)
         } else if (t[0] === "deadKeys") {
@@ -140,6 +143,15 @@ ApplicationWindow {
         } else if (t[0] === "targets" && t[1] === "xkb") {
             showPage("xkb")
             xkbPage.reveal(pointer)
+        } else if (t[0] === "targets" && (t[1] === "android" || t[1] === "androidime")) {
+            showPage("android")
+            androidPage.reveal(pointer)
+        } else if (t[0] === "targets" && t[1] === "ios") {
+            showPage("ios")
+            iosPage.reveal(pointer)
+        } else if (t[0] === "targets" && (t[1] === "chromeos" || t[1] === "keyman")) {
+            showPage("chromeosKeyman")
+            chromeosKeymanPage.reveal(pointer)
         } else if (t[0] === "targets") {
             showPage("targets")
             targetsPage.reveal(pointer)
@@ -166,7 +178,7 @@ ApplicationWindow {
             root.status(message)
             if (op === "import" && ok)
                 validateSoon.restart()
-            if (op === "pin" && ok)
+            if ((op === "pin" || op === "derive") && ok)
                 validateSoon.restart()
             if (!ok && op !== "validate")
                 root.showProblems = true
@@ -301,7 +313,16 @@ ApplicationWindow {
         text: root.windowsTarget ? qsTr("&Build Layout DLLs…") : qsTr("&Build %1 Layout…").arg(root.targetLabel)
         shortcut: "Ctrl+B"
         enabled: doc.loaded && cli.available && !cli.busy
-        onTriggered: compileDialog.open()
+        onTriggered: {
+            if (root.targetInfo.runtime && cli.runtimeFor(cli.target) === "") {
+                root.status(qsTr("Building for %1 needs the YAKBD runtime it builds on: choose it in Preferences").arg(root.targetLabel))
+                prefsDialog.open()
+            } else if (root.targetInfo.compileOutput === "file") {
+                compileFileDialog.open()
+            } else {
+                compileDialog.open()
+            }
+        }
     }
     Action {
         id: installerAction
@@ -309,6 +330,16 @@ ApplicationWindow {
         shortcut: "Ctrl+Shift+B"
         enabled: doc.loaded && cli.available && !cli.busy && root.targetInfo.installer !== false
         onTriggered: installerDialog.open()
+    }
+    Action {
+        id: deriveAction
+        text: qsTr("&Derive Touch Layout from Hardware")
+        enabled: doc.loaded && cli.available && !cli.busy && cli.deriveTarget !== "" && !(doc.revision, doc.exists("/touch"))
+                 && (doc.revision, doc.countAt("/hardware/layers")) > 0
+        onTriggered: {
+            root.showPage("touch")
+            cli.deriveTouch()
+        }
     }
     Action {
         id: problemsAction
@@ -416,6 +447,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem { action: validateAction }
             MenuItem { action: pinAction }
+            MenuItem { action: deriveAction }
             MenuSeparator {}
             MenuItem { action: compileAction }
             MenuItem { action: installerAction }
@@ -489,6 +521,16 @@ ApplicationWindow {
         onAccepted: root.buildLayout(appSettings.toLocalFile(selectedFolder))
     }
     FileDialog {
+        id: compileFileDialog
+        title: qsTr("Save the %1 Layout As").arg(root.targetLabel)
+        fileMode: FileDialog.SaveFile
+        readonly property string suffix: root.targetInfo.compileSuffix || ""
+        defaultSuffix: suffix.replace(/^\./, "")
+        nameFilters: suffix !== "" ? [(root.targetInfo.compileFilter || qsTr("Files")) + " (*" + suffix + ")"] : [qsTr("All files (*)")]
+        currentFolder: appSettings.lastFolder ? appSettings.fromLocalFile(appSettings.lastFolder) : ""
+        onAccepted: root.buildLayout(appSettings.toLocalFile(selectedFile))
+    }
+    FileDialog {
         id: installerDialog
         title: root.windowsTarget ? qsTr("Save Installer As") : qsTr("Save %1 Archive As").arg(root.targetLabel)
         fileMode: FileDialog.SaveFile
@@ -532,12 +574,16 @@ ApplicationWindow {
     // Window content
     readonly property var pages: [
         { key: "keyboard", title: qsTr("Keyboard") },
+        { key: "touch", title: qsTr("Touch Layout") },
         { key: "deadkeys", title: qsTr("Dead Keys") },
         { key: "metadata", title: qsTr("Metadata") },
         { key: "settings", title: qsTr("Behaviour") },
         { key: "windows", title: qsTr("Windows Target") },
         { key: "macos", title: qsTr("macOS Target") },
         { key: "xkb", title: qsTr("Linux Target") },
+        { key: "android", title: qsTr("Android Target") },
+        { key: "ios", title: qsTr("iOS Target") },
+        { key: "chromeosKeyman", title: qsTr("ChromeOS, Keyman") },
         { key: "targets", title: qsTr("Other Targets") },
         { key: "json", title: qsTr("JSON") }
     ]
@@ -699,6 +745,7 @@ ApplicationWindow {
                 currentIndex: sidebar.currentIndex
 
                 KeyboardPage { id: keyboardPage }
+                TouchPage { id: touchPage }
                 DeadKeysPage { id: deadKeysPage }
                 FormPage {
                     id: metadataPage
@@ -729,6 +776,26 @@ ApplicationWindow {
                     heading: qsTr("Linux Target (XKB)")
                     note: qsTr("Choices for the Linux build: XKB symbols and Compose files for Wayland and X11. Empty fields use the default rules; with Linux (XKB) as the target (Layout › Target), Layout › Pin Linux (XKB) Defaults writes the chosen values into the file.")
                     basePointer: "/targets/xkb"
+                }
+                FormPage {
+                    id: androidPage
+                    heading: qsTr("Android Target")
+                    note: qsTr("Choices for the two Android builds: a physical-keyboard layout (key character map in an APK) and an on-screen keyboard (an input-method APK built on the YAKBD runtime). Empty fields use the default rules; Layout › Pin … Defaults writes the chosen values into the file.")
+                    basePointer: "/targets"
+                    sections: ["android", "androidime"]
+                }
+                FormPage {
+                    id: iosPage
+                    heading: qsTr("iOS Target")
+                    note: qsTr("Choices for the iOS build: an Xcode project for one app with one keyboard extension, built on the YAKBD runtime. Empty fields use the default rules; with iOS as the target (Layout › Target), Layout › Pin iOS Defaults writes the chosen values into the file.")
+                    basePointer: "/targets/ios"
+                }
+                FormPage {
+                    id: chromeosKeymanPage
+                    heading: qsTr("ChromeOS and Keyman Targets")
+                    note: qsTr("Choices for the ChromeOS input-method extension and the Keyman keyboard package. Empty fields use the default rules.")
+                    basePointer: "/targets"
+                    sections: ["chromeos", "keyman"]
                 }
                 FormPage {
                     id: targetsPage

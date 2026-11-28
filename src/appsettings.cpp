@@ -27,6 +27,7 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_cliPath = s.value(QStringLiteral("cliPath")).toString();
         m_lastFolder = s.value(QStringLiteral("lastFolder")).toString();
         m_target = s.value(QStringLiteral("target"), m_target).toString();
+        m_runtimes = s.value(QStringLiteral("runtimes")).toMap();
     }
 }
 
@@ -40,6 +41,7 @@ void AppSettings::store()
     s.setValue(QStringLiteral("cliPath"), m_cliPath);
     s.setValue(QStringLiteral("lastFolder"), m_lastFolder);
     s.setValue(QStringLiteral("target"), m_target);
+    s.setValue(QStringLiteral("runtimes"), m_runtimes);
 }
 
 void AppSettings::addRecent(const QString &path)
@@ -236,6 +238,18 @@ void AppSettings::setTarget(const QString &t)
     m_target = t;
     store();
     emit targetChanged();
+}
+
+void AppSettings::setRuntime(const QString &target, const QString &path)
+{
+    if (target.isEmpty() || m_runtimes.value(target).toString() == path)
+        return;
+    if (path.isEmpty())
+        m_runtimes.remove(target);
+    else
+        m_runtimes.insert(target, path);
+    store();
+    emit runtimesChanged();
 }
 
 } // namespace kbl

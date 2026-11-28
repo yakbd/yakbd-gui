@@ -5,6 +5,7 @@
 #include <QPalette>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 namespace kbl {
 
@@ -18,6 +19,8 @@ class AppSettings : public QObject
     Q_PROPERTY(QString lastFolder READ lastFolder WRITE setLastFolder NOTIFY lastFolderChanged)
     // The target the editor validates and builds for (a yakbd -target name).
     Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged)
+    // The runtime each target that builds on a prebuilt YAKBD runtime uses (`yakbd compile -runtime`), by target name.
+    Q_PROPERTY(QVariantMap runtimes READ runtimes NOTIFY runtimesChanged)
     Q_PROPERTY(QString platform READ platform CONSTANT)
     Q_PROPERTY(QString style READ style CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -43,6 +46,9 @@ public:
     void setLastFolder(const QString &f);
     QString target() const { return m_target; }
     void setTarget(const QString &t);
+    QVariantMap runtimes() const { return m_runtimes; }
+    Q_INVOKABLE QString runtimeFor(const QString &target) const { return m_runtimes.value(target).toString(); }
+    Q_INVOKABLE void setRuntime(const QString &target, const QString &path);
 
     QString platform() const;
     QString style() const;
@@ -63,6 +69,7 @@ signals:
     void cliPathChanged();
     void lastFolderChanged();
     void targetChanged();
+    void runtimesChanged();
 
 private:
     void store();
@@ -71,6 +78,7 @@ private:
     QString m_cliPath;
     QString m_lastFolder;
     QString m_target = QStringLiteral("windows");
+    QVariantMap m_runtimes;
     QPalette m_platformPalette;
     bool m_ownPalette = false;
 };

@@ -14,6 +14,7 @@ pin, compile, installer). It holds no Windows facts (CLEAN-ROOM.md).
     tools/distro-check.sh dist                      # the AppImage on 5 distributions in Docker/Podman
     tools/desktop-check.sh dist                     # the AppImage on KDE Plasma (X11, portal dialog) and Wayland (weston, KWin)
     tools/targets-check.sh build/yakbd-gui out      # each target end to end against yakbd's own verdict: out/summary.txt
+    sh tools/runtime-stubs.sh ../yakbd-cli stubs    # stand-in runtimes for the on-screen targets (TARGETS_RUNTIME_*)
     sh tools/check-doc-links.sh                     # release links: releases/latest; doc links: blob/main (CI checks)
 
 The build host for Linux is Ubuntu 22.04 (`tools/docker/build.Dockerfile`, the same as CI) so that the binaries run
@@ -24,16 +25,19 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 
 - `src/jsontree.*`: the order-preserving JSON tree with byte spans. Unedited parts are written back byte for byte;
   an edit rewrites only the edited value (or the container whose members changed, in its own style).
-- `src/kbldocument.*`, `src/kbllayout.cpp`: the open document, undo/redo (QUndoStack of pointer edits), views for
-  QML (layers, keyboard rows, bindings, dead keys).
+- `src/kbldocument.*`, `src/kbllayout.cpp`, `src/kbltouch.cpp`: the open document, undo/redo (QUndoStack of pointer
+  edits), views for QML (layers, keyboard rows, bindings, dead keys; touch sets, rows laid out by SPEC §9.4, keys
+  and their gestures). A compound edit (a key with its implied definition, a row with its `rowHeights` entry) is one
+  `applyEdits` call, planned with `applyPlanned`/`rollBackPlanned` when a later edit depends on an earlier one.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
   0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`qml/schema/<version>/`, the file's
   version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
   which ones it has (exit code 2 = unknown target or command) and passes `-target`; Windows keeps the command lines
-  of the CLI before targets (`validate -windows`, no `-target`), so the pinned release still works.
+  of the CLI before targets (`validate -windows`, no `-target`), so the pinned release still works. A build's output
+  kind (folder or one file), suffix and `-runtime` come from `compile -target T -h`; only `compile` gets `-runtime`.
 - `qml/`: the QML module `Yakbd` (own AGENTS.md). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`:
   packages and the release (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.
-- `docs/`: `targets.md`, `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,
+- `docs/`: `targets.md`, `touch.md` (the Touch Layout page), `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,
   with run ids; keep it current when a platform check runs.
 
 ## Documentation
@@ -61,6 +65,10 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.
-- Format versions (SPEC §1.1) change only by edits, in `KblDocument::applyEdits`: the first 0.2-only member raises
-  `kbl`/`$schema` in the same undo step, removing the last lowers them. Opening and saving never change bytes.
+- Format versions (SPEC §1.1) change only by edits, in `KblDocument::applyEdits`: an edit that needs a newer version
+  (0.2 or 0.3) raises `kbl`/`$schema` in the same undo step, removing the last member of the file's version lowers
+  them. The member and kind lists mirror the CLI's `model.MinVersion`; tests check them against the bundled schemas.
+  Opening and saving never change bytes.
+- Nothing platform-specific in the editor's core: target facts stay in the CLI and the schema (the touch page holds
+  only the format's rules).
 - No CLAUDE.md: this file and the nested AGENTS.md files are the only agent instructions.

@@ -1,0 +1,46 @@
+# The Touch Layout page
+
+On-screen keyboards (Android on-screen, iOS, and Keyman's touch layouts) are built from a layout's **touch layer
+sets** (the kbl specification, §8, §9.4 and §11). The **Touch Layout** page shows and edits them. What a platform
+makes of them is the `yakbd` tool's: the page holds no platform rules.
+
+## What the page shows
+
+- **Set**: one tab per touch layer set, named by its device class, orientation and minimum width ("Phone",
+  "Tablet · from 100 mm"). Below the tabs: the set's **device class** (phone or tablet; without one, the class the
+  specification derives from the width), its **orientation** (both, portrait or landscape), the **minimum width** in
+  millimetres from which a device uses it, and **Target adds the bottom row** (`systemRow`: the rows leave out the
+  next-keyboard, layer-switch, space and enter keys, and each target adds its own bottom row, drawn as a placeholder).
+  **Preview landscape** draws a set that names no orientation with landscape proportions.
+- **Layer**: one tab per layer of the set, and **After a key, back to**: the layer a one-shot layer returns to
+  (`returnLayerId`, such as a shift layer that returns to `base` after one letter).
+- The **keyboard**: the layer's rows as the specification lays them out. Widths are key units; the widest row fills
+  the keyboard, a shorter row gives its room to its stretching keys or is centred, and rows share the height by
+  their row heights. A key shows its display text, output or dead key, the symbol of its special-key kind, or the
+  layer it switches to; its hint is drawn small in the corner, and marks show long press (…), multi-tap (×), flicks
+  (↗) and a layer switch (→).
+
+## Editing
+
+Select a key with the mouse or the arrow keys; Enter moves to the key panel. Every change is one undo step.
+
+- **At row, place**: which key id sits here (a list of the layout's keys, or type one), move it left or right or to
+  the row above or below, add a key after it, remove it.
+- **What the key does**: output, dead key, special key (Backspace, Enter, Tab, Escape, Shift, Caps Lock, Space,
+  Next keyboard), the layer it switches to, hint, width, stretch, gap. A key's definition is shared by every place
+  that names its id: the panel says how many places use it. A key the layout only implies (a letter or digit,
+  `space`, `gap`) gets its definition written with the first change.
+- **Long press**: the choices in order, the default choice (the radio button), move, remove, and add by key id or
+  character: a character that names no key is defined as a key that types it. **Multi-tap**: the same, without a
+  default. ✎ opens a listed key.
+- **Flicks**: a path of directions and the key it types.
+- **Row**: its height (relative to the other rows), add a row above or below, move or remove it.
+- **Set…** and **Layer…** add or remove sets and layers.
+
+A layout without touch sets offers **Derive from Hardware** (also Layout › Derive Touch Layout from Hardware): the
+`yakbd` tool's own rule for on-screen targets (its `pin` of the Android on-screen target) builds the layout from the
+hardware layers without modifiers and with Shift, and the editor adds only that layout and its keys to the file.
+**New Touch Layout** starts a set with a base layer of letters.
+
+A touch edit that uses a member new in format version 0.3 makes the file 0.3 in the same undo step (see
+[Targets](targets.md), Format versions).

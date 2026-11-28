@@ -89,13 +89,21 @@ namespace {
 struct TargetWords {
     const char *name;
     const char *label;
-    const char *filter; // the installer's file type in the Save dialog
+    const char *filter; // the file type of the installer, or of a build that is one file, in the Save dialog
 };
 const TargetWords kTargets[] = {
     {"windows", QT_TRANSLATE_NOOP("Cli", "Windows"), QT_TRANSLATE_NOOP("Cli", "Windows programs")},
     {"macos", QT_TRANSLATE_NOOP("Cli", "macOS"), QT_TRANSLATE_NOOP("Cli", "Zip archives")},
     {"xkb", QT_TRANSLATE_NOOP("Cli", "Linux (XKB)"), QT_TRANSLATE_NOOP("Cli", "Archives")},
+    {"android", QT_TRANSLATE_NOOP("Cli", "Android (physical)"), QT_TRANSLATE_NOOP("Cli", "Android apps")},
+    {"androidime", QT_TRANSLATE_NOOP("Cli", "Android (on-screen)"), QT_TRANSLATE_NOOP("Cli", "Android apps")},
+    {"ios", QT_TRANSLATE_NOOP("Cli", "iOS"), QT_TRANSLATE_NOOP("Cli", "Files")},
+    {"chromeos", QT_TRANSLATE_NOOP("Cli", "ChromeOS"), QT_TRANSLATE_NOOP("Cli", "Zip archives")},
+    {"keyman", QT_TRANSLATE_NOOP("Cli", "Keyman"), QT_TRANSLATE_NOOP("Cli", "Keyman packages")},
 };
+// The targets whose pin can derive a touch layout from the hardware layers (rule touchFromHardware), in the order
+// the editor asks them.
+const char *const kDeriveTargets[] = {"androidime", "ios"};
 } // namespace
 
 QString Cli::targetLabel(const QString &name) const
@@ -157,6 +165,34 @@ void Cli::probeTargets()
             suffix = m.captured(1);
         info[QStringLiteral("installerSuffix")] = suffix;
         info[QStringLiteral("installerFilter")] = QCoreApplication::translate("Cli", t.filter);
+        // What compile writes and what it builds on, from its -o and -runtime flags: "output directory" or "output
+        // folder" is a folder, anything else ("output file (default <name>.apk)") one file; a -runtime flag means the
+        // target builds on a prebuilt runtime, a file or a folder as its help says.
+        QString compileHelp;
+        runProbe(m_program, {QStringLiteral("compile"), QStringLiteral("-target"), name, QStringLiteral("-h")}, &compileHelp);
+        static const QRegularExpression outRe(QStringLiteral("\\n\\s*-o string\\s+([^\\n]*)"));
+        const QString outHelp = outRe.match(compileHelp).captured(1);
+        const bool folder = outHelp.isEmpty() || outHelp.contains(QLatin1String("directory")) || outHelp.contains(QLatin1String("folder"));
+        info[QStringLiteral("compileOutput")] = folder ? QStringLiteral("folder") : QStringLiteral("file");
+        // "output folder (default <name>)" is the folder the build becomes; "output directory: ... <dir>/<name>" a folder
+        // the build goes into. The editor builds the first kind into a new folder inside the one picked.
+        info[QStringLiteral("compileOwnFolder")] = folder && !outHelp.contains(QLatin1String("<dir>/"));
+        static const QRegularExpression defRe(QStringLiteral("\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
+        const QString compileSuffix = folder ? QString() : defRe.match(outHelp).captured(1);
+        info[QStringLiteral("compileSuffix")] = compileSuffix;
+        info[QStringLiteral("compileFilter")] = QCoreApplication::translate("Cli", t.filter);
+        static const QRegularExpression rtRe(QStringLiteral("\\n\\s*-runtime string\\s+([^\\n]*)"));
+        const auto rt = rtRe.match(compileHelp);
+        info[QStringLiteral("runtime")] = !rt.hasMatch() ? QString()
+                                          : rt.captured(1).contains(QLatin1String("folder")) ? QStringLiteral("folder")
+                                                                                             : QStringLiteral("file");
+        // A build that is one file of the installer's type is its own installer (an Android APK): one command is enough.
+        if (!folder && !compileSuffix.isEmpty() && compileSuffix == suffix)
+            info[QStringLiteral("installer")] = false;
+        info[QStringLiteral("derive")] = false;
+        for (const char *d : kDeriveTargets)
+            if (name == QLatin1String(d))
+                info[QStringLiteral("derive")] = info.value(QStringLiteral("pin")).toBool();
         m_targets << info;
     }
 }
@@ -188,6 +224,30 @@ QVariantMap Cli::targetInfo() const
     for (const QVariant &t : m_targets)
         if (t.toMap().value(QStringLiteral("name")).toString() == name)
             return t.toMap();
+    return {};
+}
+
+QString Cli::runtimeFor(const QString &name) const
+{
+    return m_settings ? m_settings->runtimeFor(name) : m_runtimes.value(name).toString();
+}
+
+void Cli::setRuntime(const QString &name, const QString &path)
+{
+    if (m_settings)
+        m_settings->setRuntime(name, path);
+    else if (path.isEmpty())
+        m_runtimes.remove(name);
+    else
+        m_runtimes.insert(name, path);
+}
+
+QString Cli::deriveTarget() const
+{
+    for (const char *d : kDeriveTargets)
+        for (const QVariant &t : m_targets)
+            if (t.toMap().value(QStringLiteral("name")).toString() == QLatin1String(d) && t.toMap().value(QStringLiteral("derive")).toBool())
+                return QLatin1String(d);
     return {};
 }
 
@@ -338,13 +398,32 @@ bool Cli::compile(const QString &outputFolder)
 {
     if (!m_doc->loaded() || busy())
         return false;
+    // A target built on a prebuilt runtime needs one (Preferences); without it the tool would refuse the command line.
+    QStringList runtime;
+    if (const QString kind = targetInfo().value(QStringLiteral("runtime")).toString(); !kind.isEmpty()) {
+        const QString path = runtimeFor(target());
+        if (path.isEmpty()) {
+            emit finished(QStringLiteral("compile"), false,
+                          tr("Building for %1 needs the YAKBD runtime it builds on: choose it in Preferences").arg(targetLabel(target())));
+            return false;
+        }
+        runtime = {QStringLiteral("-runtime"), path};
+    }
     m_tmp = newTemp();
     m_docFile = m_tmp->filePath(m_doc->fileNameForCli());
     m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
     m_runTarget = target();
     m_outPath = QFileInfo(outputFolder).absoluteFilePath(); // the CLI runs in a temporary folder
+    if (targetInfo().value(QStringLiteral("compileOwnFolder")).toBool()) {
+        // The build is a folder of its own (an Xcode project): a new one, named after the layout and the target, so
+        // that nothing in the picked folder is overwritten.
+        QString base = m_doc->fileNameForCli();
+        base.chop(int(qstrlen(".kbl.json")));
+        m_outPath = QDir(m_outPath).filePath(base + QLatin1Char('-') + target());
+    }
     return start(QStringLiteral("compile"),
                  QStringList{QStringLiteral("compile")} + targetArgs(QStringLiteral("compile"))
+                     + runtime
                      + QStringList{QStringLiteral("-o"), m_outPath, QStringLiteral("-report"), m_reportFile, m_docFile},
                  true);
 }
@@ -361,6 +440,21 @@ bool Cli::buildInstaller(const QString &outputFile)
     return start(QStringLiteral("installer"),
                  QStringList{QStringLiteral("installer")} + targetArgs(QStringLiteral("installer"))
                      + QStringList{QStringLiteral("-o"), m_outPath, QStringLiteral("-report"), m_reportFile, m_docFile},
+                 true);
+}
+
+bool Cli::deriveTouch()
+{
+    const QString from = deriveTarget();
+    if (!m_doc->loaded() || busy() || from.isEmpty())
+        return false;
+    m_tmp = newTemp();
+    m_docFile = m_tmp->filePath(m_doc->fileNameForCli());
+    m_pinOut = m_tmp->filePath(QStringLiteral("pinned.kbl.json"));
+    m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
+    m_runTarget = from;
+    return start(QStringLiteral("derive"),
+                 {QStringLiteral("pin"), QStringLiteral("-target"), from, QStringLiteral("-report"), m_reportFile, m_docFile, m_pinOut},
                  true);
 }
 
@@ -414,6 +508,20 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
         JPtr pinned = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
         const int n = pinned ? m_doc->mergeMissing(pinned, windows ? tr("Pin defaults") : tr("Pin %1 defaults").arg(label)) : 0;
         message = n ? tr("Pinned %n default choice(s) into the file", nullptr, n) : tr("Nothing to pin: every choice is in the file");
+    }
+    if (op == QLatin1String("derive") && ok) {
+        QFile f(m_pinOut);
+        ParseError e;
+        JPtr pinned = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
+        // Only the touch layout and the keys it uses; the target's other defaults stay out of the file.
+        JPtr part = JNode::makeObject();
+        for (const char *m : {"keys", "touch"})
+            if (JPtr v = pinned ? pinned->member(QLatin1String(m)) : JPtr())
+                part->members.push_back(JMember{QLatin1String(m), quoteString(QLatin1String(m)), -1, v});
+        const bool had = m_doc->exists(QStringLiteral("/touch"));
+        const int n = had || part->members.empty() ? 0 : m_doc->mergeMissing(part, tr("Derive touch layout"));
+        message = n ? tr("Derived a touch layout from the hardware layers") : had ? tr("The layout has touch layer sets already")
+                                                                                  : tr("No touch layout could be derived; see Problems");
     }
     if (message.isEmpty()) {
         const int errors = m_report->errorCount(), warnings = m_report->warningCount();
