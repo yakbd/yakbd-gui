@@ -1,5 +1,7 @@
 #include "keydeck.h"
 
+#include "ui/platform.h"
+
 #include <QAccessible>
 #include <QAccessibleWidget>
 #include <QHelpEvent>
@@ -21,10 +23,23 @@ constexpr int kPad = 12; // around the keys, in pixels
 
 // One key of a deck for assistive technology: a list item named "KeyQ, q", selectable, selected when it is the
 // deck's selection. Keys are not QObjects, so the deck registers these and drops them when its keys change.
-class KeyAccessible : public QAccessibleInterface
+class KeyAccessible : public QAccessibleInterface, public QAccessibleActionInterface
 {
 public:
     KeyAccessible(KeyDeck *deck, int index) : m_deck(deck), m_index(index) {}
+
+    void *interface_cast(QAccessible::InterfaceType t) override
+    {
+        return t == QAccessible::ActionInterface ? static_cast<QAccessibleActionInterface *>(this) : nullptr;
+    }
+    // Press (and Toggle, which some bridges use for selectable items) selects the key.
+    QStringList actionNames() const override { return {pressAction(), toggleAction()}; }
+    QStringList keyBindingsForAction(const QString &) const override { return {}; }
+    void doAction(const QString &name) override
+    {
+        if (isValid() && (name == pressAction() || name == toggleAction()))
+            m_deck->setSelected(m_deck->keys()[size_t(m_index)].id);
+    }
 
     bool isValid() const override { return m_deck && m_index < int(m_deck->keys().size()); }
     QObject *object() const override { return nullptr; }
@@ -74,13 +89,47 @@ private:
     int m_index;
 };
 
-// The deck itself: a list whose children are its keys.
-class KeyDeckAccessible : public QAccessibleWidget
+// The deck itself: a list whose children are its keys, with a single selection (UI Automation's Selection and
+// SelectionItem patterns: a screen reader or a test can select a key without the mouse).
+class KeyDeckAccessible : public QAccessibleWidget, public QAccessibleSelectionInterface
 {
 public:
     explicit KeyDeckAccessible(KeyDeck *deck) : QAccessibleWidget(deck, QAccessible::List) {}
 
     KeyDeck *deck() const { return static_cast<KeyDeck *>(widget()); }
+    void *interface_cast(QAccessible::InterfaceType t) override
+    {
+        if (t == QAccessible::SelectionInterface)
+            return static_cast<QAccessibleSelectionInterface *>(this);
+        return QAccessibleWidget::interface_cast(t);
+    }
+    int selectedItemCount() const override { return deck()->indexOf(deck()->selected()) >= 0 ? 1 : 0; }
+    QList<QAccessibleInterface *> selectedItems() const override
+    {
+        const int i = deck()->indexOf(deck()->selected());
+        return i >= 0 ? QList<QAccessibleInterface *>{child(i)} : QList<QAccessibleInterface *>{};
+    }
+    bool select(QAccessibleInterface *item) override
+    {
+        const int i = indexOfChild(item);
+        if (i < 0)
+            return false;
+        deck()->setSelected(deck()->keys()[size_t(i)].id);
+        return true;
+    }
+    bool unselect(QAccessibleInterface *item) override
+    {
+        if (!isSelected(item))
+            return false;
+        deck()->setSelected(QString());
+        return true;
+    }
+    bool selectAll() override { return false; } // one key at a time
+    bool clear() override
+    {
+        deck()->setSelected(QString());
+        return true;
+    }
     int childCount() const override { return int(deck()->keys().size()); }
     QAccessibleInterface *child(int index) const override
     {
@@ -232,18 +281,26 @@ void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, b
     if (k.absent && !k.modifier)
         p.setOpacity(0.55);
     const qreal radius = qMax(4.0, unit * 0.12);
-    // A top face over a darker edge: the cap's only depth cue.
-    p.setPen(Qt::NoPen);
-    p.setBrush(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Mid));
-    p.drawRoundedRect(r, radius, radius);
-    QRectF face = selected ? r.adjusted(2, 2, -2, -2) : r.adjusted(0, 0, 0, -qMax(2.0, unit * 0.06));
+    // A top face with a thin outline over a darker edge. Both are the fill blended towards the text colour, so the
+    // cap stands out in every palette (Fusion light, where Mid is close to Button, and high contrast) alike.
     const QColor fill = k.dead ? pal.color(QPalette::Base)
                         : k.modifier ? pal.color(QPalette::Window)
                                      : pal.color(QPalette::Button);
+    const auto towardsText = [&](qreal amount) {
+        const QColor a = fill, b = pal.color(QPalette::ButtonText);
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * amount, a.greenF() + (b.greenF() - a.greenF()) * amount,
+                                a.blueF() + (b.blueF() - a.blueF()) * amount);
+    };
+    p.setPen(Qt::NoPen);
+    p.setBrush(selected ? pal.color(QPalette::Highlight) : towardsText(0.45));
+    p.drawRoundedRect(r, radius, radius);
+    QRectF face = selected ? r.adjusted(2, 2, -2, -2) : r.adjusted(0, 0, 0, -qMax(2.0, unit * 0.06));
     p.setBrush(fill);
     if (k.dead)
         p.setPen(QPen(pal.color(QPalette::Link), 1.5, Qt::DashLine));
-    p.drawRoundedRect(face, radius - 1, radius - 1);
+    else if (!selected)
+        p.setPen(QPen(towardsText(ui::highContrast() ? 1.0 : 0.3), 1)); // a contrast theme: the outline in full
+    p.drawRoundedRect(face.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1, radius - 1);
 
     const QColor text = k.dead ? pal.color(QPalette::Link)
                         : k.fallback ? pal.color(QPalette::PlaceholderText)
@@ -282,7 +339,8 @@ void KeyDeck::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     const QPalette pal = palette();
     p.setPen(Qt::NoPen);
-    p.setBrush(pal.color(QPalette::AlternateBase));
+    // A contrast theme's palette has no system colour for AlternateBase (Qt derives a grey): the window colour then.
+    p.setBrush(pal.color(ui::highContrast() ? QPalette::Window : QPalette::AlternateBase));
     p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
     const qreal u = unit();
     const int sel = indexOf(m_selected);

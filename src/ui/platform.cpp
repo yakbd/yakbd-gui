@@ -1,14 +1,19 @@
 #include "platform.h"
 
+#include <QAccessibilityHints>
 #include <QApplication>
+#include <QStyle>
 #include <QStyleFactory>
+#include <QStyleHints>
 
 namespace kbl::ui {
 
-QString preferredStyle(const QString &os, const QStringList &available)
+QString preferredStyle(const QString &os, const QStringList &available, bool highContrast)
 {
     if (os != QLatin1String("windows"))
         return {};
+    if (highContrast)
+        return QStringLiteral("fusion");
     for (const QString &key : {QStringLiteral("winui3"), QStringLiteral("windows11")})
         if (available.contains(key, Qt::CaseInsensitive))
             return key;
@@ -24,18 +29,25 @@ bool styleArgument(int argc, char **argv)
     return false;
 }
 
-void applyPreferredStyle(bool styleGiven)
+bool highContrast()
+{
+    return QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
+}
+
+bool applyPreferredStyle(bool styleGiven)
 {
     if (styleGiven || qEnvironmentVariableIsSet("QT_STYLE_OVERRIDE"))
-        return;
+        return false;
 #ifdef Q_OS_WIN
     const QString os = QStringLiteral("windows");
 #else
     const QString os = QString();
 #endif
-    const QString key = preferredStyle(os, QStyleFactory::keys());
-    if (!key.isEmpty())
-        QApplication::setStyle(key);
+    const QString key = preferredStyle(os, QStyleFactory::keys(), highContrast());
+    if (key.isEmpty() || key.compare(QApplication::style()->name(), Qt::CaseInsensitive) == 0)
+        return false;
+    QApplication::setStyle(key);
+    return true;
 }
 
 #ifndef YAKBD_QWINDOWKIT

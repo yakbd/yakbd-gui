@@ -139,7 +139,7 @@ try {
   # 3. Window grabs (the editor's own QWidget::grab) of three pages in light and dark (the Windows app setting).
   $w = [math]::Min(1280, [int](1600 * 96 / $dpi) - 40); $h = [math]::Min(800, [int](900 * 96 / $dpi) - 80)
   $pages = @(@{ Page = 'metadata'; File = 'windows-features.kbl.json' }, @{ Page = 'deadkeys'; File = 'latin-altgr-deadkeys.kbl.json' },
-             @{ Page = 'windows'; File = 'windows-features.kbl.json' })
+             @{ Page = 'windows'; File = 'windows-features.kbl.json' }, @{ Page = 'keyboard'; File = 'windows-features.kbl.json' })
   foreach ($mode in 'light', 'dark') {
     Theme $(if ($mode -eq 'light') { 1 } else { 0 })
     foreach ($pg in $pages) {
@@ -190,6 +190,52 @@ try {
   if (Test-Path $uia) {
     foreach ($l in Get-Content $uia) { $kind, $rest = $l -split ' ', 2; $case, $detail = "$rest" -split '  ', 2; Say $kind "uia-$case" "$detail" }
   } else { Say 'FAIL' 'uia' 'uia-smoke.ps1 wrote no results' }
+
+  # 6. High contrast: a contrast theme on, the editor takes Fusion with the system's contrast colours (no Mica).
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace YkRun {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct HighContrast { public uint cbSize; public uint dwFlags; public IntPtr lpszDefaultScheme; }
+  public static class Hc {
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SystemParametersInfo(uint action, uint param, ref HighContrast value, uint ini);
+    public static bool Set(bool on) {
+      IntPtr scheme = Marshal.StringToHGlobalUni("High Contrast Black");
+      try {
+        var hc = new HighContrast { cbSize = (uint)Marshal.SizeOf(typeof(HighContrast)), dwFlags = on ? 1u : 0u,
+                                    lpszDefaultScheme = scheme };
+        return SystemParametersInfo(0x0043, hc.cbSize, ref hc, 3); // SPI_SETHIGHCONTRAST, update ini + broadcast
+      } finally { Marshal.FreeHGlobal(scheme); }
+    }
+    public static bool On() {
+      var hc = new HighContrast { cbSize = (uint)Marshal.SizeOf(typeof(HighContrast)) };
+      return SystemParametersInfo(0x0042, hc.cbSize, ref hc, 0) && (hc.dwFlags & 1) != 0; // SPI_GETHIGHCONTRAST
+    }
+  }
+}
+'@
+  $set = [YkRun.Hc]::Set($true)
+  Start-Sleep 8
+  $on = [YkRun.Hc]::On()
+  Say 'INFO' 'contrast' "SPI_SETHIGHCONTRAST returned $set; high contrast on: $on"
+  try {
+    foreach ($pg in @(@{ Page = 'keyboard'; File = 'windows-features.kbl.json' }, @{ Page = 'metadata'; File = 'windows-features.kbl.json' })) {
+      $png = Join-Path $shots "$($pg.Page)-contrast-$scale.png"
+      $r = Run $exe @('--no-settings', '--size', "${w}x$h", '--grab', $png, '--grab-delay', '2500', '--page', $pg.Page, (Join-Path $data $pg.File)) "$png.log" 60
+      $g = ($r.Out | Where-Object { $_ -like 'grab *' } | Select-Object -First 1)
+      Check ($r.Exit -eq 0 -and "$g" -match ' saved$' -and "$g" -match 'style=fusion' -and "$g" -match 'contrast=1') "grab-$($pg.Page)-contrast" "$g"
+    }
+    if ($haveHost) {
+      $p = Start-Editor @('--no-settings', '--size', "${w}x$h", '--page', 'keyboard', (Join-Path $data 'windows-features.kbl.json'))
+      Save-Screen (Join-Path $res "screen-contrast-$scale.png")
+      Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+    }
+  } finally {
+    [void][YkRun.Hc]::Set($false)
+    Start-Sleep 4
+  }
 } catch {
   Say 'FAIL' 'run.ps1' "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
 }

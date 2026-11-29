@@ -2,6 +2,7 @@
 
 #include "kbldocument.h"
 #include "touchpage.h"
+#include "ui/icons.h"
 #include "ui/ui.h"
 
 #include <QApplication>
@@ -50,11 +51,13 @@ QPushButton *button(const char *name, const QString &text, QWidget *parent)
     return b;
 }
 
-QToolButton *glyph(const QString &name, const QString &text, const QString &accessible, QWidget *parent)
+// A small icon-only button (a Fluent icon, tinted with the palette); its name and tooltip say what it does.
+QToolButton *glyph(const QString &name, const QString &icon, const QString &accessible, QWidget *parent)
 {
     auto *b = new QToolButton(parent);
     b->setObjectName(name);
-    b->setText(text);
+    b->setIcon(ui::icon(icon));
+    b->setToolButtonStyle(Qt::ToolButtonIconOnly);
     b->setAccessibleName(accessible);
     b->setToolTip(accessible);
     b->setAutoRaise(true);
@@ -184,10 +187,14 @@ TouchKeyPanel::TouchKeyPanel(KblDocument *doc, TouchPage *page, QWidget *parent)
         connect(m_place->lineEdit(), &QLineEdit::returnPressed, this, [this, place] { place(m_place->currentText()); });
 
         auto *grid = new QGridLayout;
-        m_moveLeft = button("touchMoveLeft", tr("◀ Move Left"), m_placeBox);
-        m_moveRight = button("touchMoveRight", tr("Move Right ▶"), m_placeBox);
-        m_moveUp = button("touchMoveToRowAbove", tr("▲ To Row Above"), m_placeBox);
-        m_moveDown = button("touchMoveToRowBelow", tr("▼ To Row Below"), m_placeBox);
+        m_moveLeft = button("touchMoveLeft", tr("Move Left"), m_placeBox);
+        m_moveRight = button("touchMoveRight", tr("Move Right"), m_placeBox);
+        m_moveUp = button("touchMoveToRowAbove", tr("To Row Above"), m_placeBox);
+        m_moveDown = button("touchMoveToRowBelow", tr("To Row Below"), m_placeBox);
+        m_moveLeft->setIcon(ui::icon(QStringLiteral("chevron_left_16_regular")));
+        m_moveRight->setIcon(ui::icon(QStringLiteral("chevron_right_16_regular")));
+        m_moveUp->setIcon(ui::icon(QStringLiteral("arrow_up_16_regular")));
+        m_moveDown->setIcon(ui::icon(QStringLiteral("arrow_down_16_regular")));
         m_moveLeft->setAccessibleName(tr("Move Left"));
         m_moveRight->setAccessibleName(tr("Move Right"));
         m_moveUp->setAccessibleName(tr("Move to the Row Above"));
@@ -458,24 +465,24 @@ void TouchKeyPanel::rebuildList(List &list, const QStringList &ids)
         text->setFont(f);
         text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         h->addWidget(text, 1);
-        auto *up = glyph(name("Up"), QStringLiteral("▲"), tr("Move %1 up").arg(id), row);
+        auto *up = glyph(name("Up"), QStringLiteral("arrow_up_16_regular"), tr("Move %1 up").arg(id), row);
         up->setEnabled(i > 0);
         connect(up, &QToolButton::clicked, this, [this, &list, i] {
             m_refocus = list.member + (i - 1 > 0 ? QStringLiteral("Up%1") : QStringLiteral("Down%1")).arg(i - 1);
             m_doc->setTouchKeyList(m_keyId, list.member, moved(list.ids, i, -1));
         });
-        auto *down = glyph(name("Down"), QStringLiteral("▼"), tr("Move %1 down").arg(id), row);
+        auto *down = glyph(name("Down"), QStringLiteral("arrow_down_16_regular"), tr("Move %1 down").arg(id), row);
         down->setEnabled(i < n - 1);
         connect(down, &QToolButton::clicked, this, [this, &list, i, n] {
             m_refocus = list.member + (i + 1 < n - 1 ? QStringLiteral("Down%1") : QStringLiteral("Up%1")).arg(i + 1);
             m_doc->setTouchKeyList(m_keyId, list.member, moved(list.ids, i, 1));
         });
-        auto *edit = glyph(name("Edit"), QStringLiteral("✎"), tr("Edit key %1").arg(id), row);
+        auto *edit = glyph(name("Edit"), QStringLiteral("edit_16_regular"), tr("Edit key %1").arg(id), row);
         connect(edit, &QToolButton::clicked, this, [this, id] {
             m_page->openKey(id);
             focusFirst();
         });
-        auto *remove = glyph(name("Remove"), QStringLiteral("✕"), tr("Remove %1").arg(id), row);
+        auto *remove = glyph(name("Remove"), QStringLiteral("dismiss_16_regular"), tr("Remove %1").arg(id), row);
         connect(remove, &QToolButton::clicked, this, [this, &list, i, n] {
             m_refocus = n > 1 ? list.member + QStringLiteral("Remove%1").arg(qMin(i, n - 2)) : list.member + QStringLiteral("Add");
             QStringList rest = list.ids;
@@ -509,7 +516,7 @@ void TouchKeyPanel::rebuildFlicks()
         auto *text = new QLabel(str(seg, "directions") + QStringLiteral("  →  ") + str(seg, "keyId"), row);
         text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         h->addWidget(text, 1);
-        auto *remove = glyph(QStringLiteral("touchFlickRemove%1").arg(i), QStringLiteral("✕"),
+        auto *remove = glyph(QStringLiteral("touchFlickRemove%1").arg(i), QStringLiteral("dismiss_16_regular"),
                              tr("Remove the flick %1").arg(str(seg, "directions")), row);
         connect(remove, &QToolButton::clicked, this, [this, i, n] {
             m_refocus = n > 1 ? QStringLiteral("touchFlickRemove%1").arg(qMin(i, n - 2)) : QStringLiteral("touchFlickDirections");

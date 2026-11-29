@@ -78,6 +78,7 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    void orderTabs();
     struct PageEntry {
         QString key;
         QString title;

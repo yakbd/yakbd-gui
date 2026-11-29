@@ -76,6 +76,7 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
     m_scroll = new QScrollArea(this);
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the fields; the area scrolls to the focused one
     outer->addWidget(m_scroll);
 
     auto *content = new QWidget(m_scroll);

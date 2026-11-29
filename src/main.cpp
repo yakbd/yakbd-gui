@@ -15,7 +15,9 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QAccessibilityHints>
 #include <QStyle>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QProcess>
@@ -241,6 +243,14 @@ int main(int argc, char *argv[])
     if (cl.isSet(appearance))
         settings.setAppearance(cl.value(appearance));
     settings.apply();
+    // A contrast theme switched on or off while the editor runs: the style follows (Fusion under high contrast).
+    QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged,
+                     &settings, [&settings, styleGiven] {
+                         if (ui::applyPreferredStyle(styleGiven)) {
+                             settings.setStyleName(QApplication::style()->name());
+                             settings.apply();
+                         }
+                     });
     if (cl.isSet(targetOpt))
         settings.setTarget(cl.value(targetOpt));
     KblDocument doc;
@@ -288,10 +298,10 @@ int main(int argc, char *argv[])
                 img = flat;
             }
             const bool ok = !img.isNull() && img.save(out);
-            std::printf("grab %s %dx%d style=%s platform=%s dark=%d target=%s report=%s %s\n", qPrintable(out), img.width(),
-                        img.height(), qPrintable(app.style()->name()), qPrintable(QGuiApplication::platformName()),
-                        int(settings.dark()), qPrintable(cli.target()), qPrintable(reportCounts(report)),
-                        ok ? "saved" : "FAILED");
+            std::printf("grab %s %dx%d style=%s platform=%s dark=%d contrast=%d target=%s report=%s %s\n", qPrintable(out),
+                        img.width(), img.height(), qPrintable(app.style()->name()),
+                        qPrintable(QGuiApplication::platformName()), int(settings.dark()), int(ui::highContrast()),
+                        qPrintable(cli.target()), qPrintable(reportCounts(report)), ok ? "saved" : "FAILED");
             std::fflush(stdout);
             QCoreApplication::exit(ok ? 0 : 3);
         });

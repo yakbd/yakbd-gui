@@ -61,6 +61,14 @@ target_link_libraries(tst_touchkey PRIVATE kblui Qt6::Test)
 add_test(NAME tst_touchkey COMMAND tst_touchkey)
 set_tests_properties(tst_touchkey PROPERTIES ENVIRONMENT "${test_env}")
 
+# Accessibility (names, roles, Tab order, the decks' lists, right to left) and high-contrast painting.
+foreach(t tst_a11y tst_contrast)
+  qt_add_executable(${t} ${t}.cpp)
+  target_link_libraries(${t} PRIVATE kblui Qt6::Test)
+  add_test(NAME ${t} COMMAND ${t})
+  set_tests_properties(${t} PROPERTIES ENVIRONMENT "${test_env}")
+endforeach()
+
 # Per-OS shell: style choice, title bar, tinted icons (the Windows cases run in the Windows guest).
 qt_add_executable(tst_winshell tst_winshell.cpp)
 target_link_libraries(tst_winshell PRIVATE kblui Qt6::Test)

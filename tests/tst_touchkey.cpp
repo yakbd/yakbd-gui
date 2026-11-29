@@ -345,6 +345,11 @@ private slots:
         QCOMPARE(segs[0].toMap().value(QStringLiteral("keyId")).toString(), QStringLiteral("3"));
         const QString flick = doc->valueAt(QStringLiteral("/keys/e/flickId")).toString();
         QVERIFY(!flick.isEmpty());
+        // A pointer into /flicks (a problem about the flick) opens the key that uses it.
+        win->navigate(QStringLiteral("/touch/0/layers/0/rows/0/0"));
+        QVERIFY(panel()->keyId() != QStringLiteral("e"));
+        win->navigate(QStringLiteral("/flicks/") + flick + QStringLiteral("/segments/0"));
+        QCOMPARE(panel()->keyId(), QStringLiteral("e"));
         QVERIFY(oneStep([&] { click(QStringLiteral("touchFlickRemove0")); }));
         QVERIFY(doc->flickSegments(QStringLiteral("e")).isEmpty());
         QVERIFY(!doc->exists(QStringLiteral("/flicks/") + flick));

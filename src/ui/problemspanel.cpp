@@ -131,6 +131,13 @@ QStringList ProblemsPanel::filters()
     return {QStringLiteral("problems"), QStringLiteral("losses"), QStringLiteral("defaults"), QStringLiteral("all")};
 }
 
+QSize ProblemsPanel::sizeHint() const
+{
+    QSize s = QWidget::sizeHint();
+    s.setHeight(qMax(s.height(), fontMetrics().height() * 9));
+    return s;
+}
+
 ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QAction *validate, QWidget *parent)
     : QWidget(parent), m_report(report), m_cli(cli), m_doc(doc)
 {
@@ -184,7 +191,16 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_list->setTextElideMode(Qt::ElideMiddle);
     m_list->header()->setStretchLastSection(false);
-    m_list->header()->setSectionResizeMode(ReportColumns::Severity, QHeaderView::ResizeToContents);
+    // Wide enough for "warning" with its mark in every style (WinUI pads cells more than the size hint says, so
+    // ResizeToContents elided it to "w…g").
+    m_list->header()->setSectionResizeMode(ReportColumns::Severity, QHeaderView::Interactive);
+    {
+        const QFontMetrics fm = m_list->fontMetrics();
+        int text = fm.horizontalAdvance(tr("Severity"));
+        for (const char *s : {"error", "warning", "info", "notice"})
+            text = qMax(text, fm.horizontalAdvance(QLatin1String(s)));
+        m_list->header()->resizeSection(ReportColumns::Severity, text + 16 + 4 * fm.averageCharWidth() + 24);
+    }
     m_list->header()->setSectionResizeMode(ReportColumns::Message, QHeaderView::Stretch);
     m_list->header()->setSectionResizeMode(ReportColumns::Kind, QHeaderView::Interactive);
     m_list->header()->setSectionResizeMode(ReportColumns::Location, QHeaderView::Interactive);

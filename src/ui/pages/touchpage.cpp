@@ -2,6 +2,7 @@
 
 #include "cli.h"
 #include "kbldocument.h"
+#include "ui/icons.h"
 #include "ui/ui.h"
 #include "ui/pages/touchkeypanel.h"
 #include "ui/views/touchdeckview.h"
@@ -131,6 +132,7 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
     auto *scroll = new QScrollArea(m_content);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the fields; the area scrolls to the focused one
     auto *column = new QWidget(scroll);
     auto *left = new QVBoxLayout(column);
     left->setContentsMargins(0, 0, 0, 0);
@@ -312,8 +314,14 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
         m_moveRowUp = makeTool("touchMoveRowUp", tr("Move Row Up"), column);
         m_moveRowDown = makeTool("touchMoveRowDown", tr("Move Row Down"), column);
         m_removeRow = makeTool("touchRemoveRow", tr("Remove Row"), column);
-        for (QToolButton *b : {m_addRowAbove, m_addRowBelow, m_moveRowUp, m_moveRowDown, m_removeRow})
+        const std::pair<QToolButton *, const char *> icons[] = {
+            {m_addRowAbove, "add_16_regular"}, {m_addRowBelow, "add_16_regular"}, {m_moveRowUp, "arrow_up_16_regular"},
+            {m_moveRowDown, "arrow_down_16_regular"}, {m_removeRow, "dismiss_16_regular"}};
+        for (const auto &[b, icon] : icons) {
+            b->setIcon(ui::icon(QLatin1String(icon)));
+            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             bar->addWidget(b);
+        }
         bar->addStretch(1);
         left->addLayout(bar);
         connect(m_addRowAbove, &QToolButton::clicked, this, [this] {
@@ -386,7 +394,6 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
             showSet(0);
     });
     reload();
-    setFocusProxy(m_deck);
 }
 
 // The key panel: it reads setIndex(), layerIndex(), selectedRow(), selectedIndex() and placeId() (or openedKey()) on
@@ -603,8 +610,17 @@ void TouchPage::select(const QString &pointer)
             selectPlace(t[5].toInt(), t.size() >= 7 ? t[6].toInt() : 0);
     } else if ((t.value(0) == QLatin1String("keys") || t.value(0) == QLatin1String("flicks")) && t.size() >= 2) {
         selectPlace(-1, -1);
-        if (t[0] == QLatin1String("keys"))
+        if (t[0] == QLatin1String("keys")) {
             openKey(t[1]);
+        } else {
+            // A flick has no page of its own: open the first key that uses it (its flicks are in the key panel).
+            for (const QString &k : m_doc->keyIds())
+                if (m_doc->valueAt(QStringLiteral("/keys/") + kbl::escapePointerToken(k) + QStringLiteral("/flickId"))
+                        .toString() == t[1]) {
+                    openKey(k);
+                    break;
+                }
+        }
     }
     m_deck->setFocus(Qt::OtherFocusReason);
 }

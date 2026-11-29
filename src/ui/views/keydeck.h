@@ -40,8 +40,8 @@ public:
     // The key's rectangle in widget pixels.
     QRect keyRect(int index) const;
     int keyAt(const QPoint &pos) const;
-    // The accessible name of a key: "KeyQ, q".
-    QString accessibleKeyName(int index) const;
+    // The accessible name of a key: "KeyQ, q" (position, then what it types).
+    virtual QString accessibleKeyName(int index) const;
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

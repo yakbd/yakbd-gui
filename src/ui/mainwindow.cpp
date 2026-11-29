@@ -64,6 +64,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     m_central->addWidget(m_empty);
     m_central->addWidget(m_editor);
     setCentralWidget(m_central);
+    orderTabs();
 
     connect(doc, &KblDocument::loadedChanged, this, &MainWindow::syncDocument);
     connect(doc, &KblDocument::filePathChanged, this, &MainWindow::syncDocument);
@@ -158,6 +159,20 @@ Page *MainWindow::ensurePage(int index)
         m_stack->addWidget(e.widget);
     }
     return e.widget;
+}
+
+// Tab goes in reading order: navigation, the page, then the Problems panel. A page made later, or the editor moved
+// into the window, would otherwise put the page after the panel.
+void MainWindow::orderTabs()
+{
+    QList<QWidget *> order{m_nav};
+    for (QWidget *root : {static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)})
+        for (QWidget *w = m_nav->nextInFocusChain(); w != m_nav; w = w->nextInFocusChain())
+            if (root->isAncestorOf(w) && (w->focusPolicy() & Qt::TabFocus) && !order.contains(w)
+                && !(w->parentWidget() && (w->parentWidget()->focusPolicy() & Qt::TabFocus)))
+                order << w; // a compound widget (a tab bar and its scroll buttons) moves as one
+    for (qsizetype i = 1; i < order.size(); ++i)
+        QWidget::setTabOrder(order[i - 1], order[i]);
 }
 
 Page *MainWindow::pageIfCreated(const QString &key) const
@@ -383,7 +398,8 @@ void MainWindow::rebuildRecentMenu()
 
 void MainWindow::createStatusBar()
 {
-    m_statusText = new QLabel(this);
+    setStatusBar(new ui::PlainStatusBar(this));
+    m_statusText = new ui::ElidedLabel(this);
     m_statusText->setObjectName(QStringLiteral("statusText"));
     m_statusText->setMinimumWidth(1); // long messages elide instead of widening the window
     statusBar()->addWidget(m_statusText, 1);
@@ -476,7 +492,7 @@ QWidget *MainWindow::createEditor()
     side->setObjectName(QStringLiteral("navigationPane"));
     auto *sv = new QVBoxLayout(side);
     sv->setContentsMargins(0, 0, 0, 0);
-    m_layoutName = new QLabel(side);
+    m_layoutName = new ui::ElidedLabel(side);
     m_layoutName->setObjectName(QStringLiteral("layoutName"));
     m_layoutName->setFont(ui::font(ui::Subtitle));
     m_layoutName->setContentsMargins(8, 8, 8, 0);
@@ -493,6 +509,8 @@ QWidget *MainWindow::createEditor()
     m_nav->setAccessibleName(tr("Sections"));
     m_nav->setProperty("winuiNavigationView", true);
     m_nav->setFrameShape(QFrame::NoFrame);
+    m_nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_nav->setTextElideMode(Qt::ElideRight);
     for (const PageEntry &e : m_pages)
         m_nav->addItem(new QListWidgetItem(ui::icon(ui::pageIconName(e.key)), e.title));
     sv->addWidget(m_nav, 1);
@@ -506,8 +524,27 @@ QWidget *MainWindow::createEditor()
     m_split->addWidget(m_stack);
     m_problemsPanel = new ProblemsPanel(m_report, m_cli, m_doc, m_validate, m_split);
     m_split->addWidget(m_problemsPanel);
-    m_split->setStretchFactor(0, 4);
-    m_split->setStretchFactor(1, 1);
+    m_split->setStretchFactor(0, 1);
+    m_split->setStretchFactor(1, 0);
+    // The panel's preferred height once the splitter has its real size (setSizes before that only sets proportions);
+    // later drags and window resizes keep what the person chose.
+    struct FirstSize : QObject {
+        QSplitter *split;
+        QWidget *panel;
+        FirstSize(QSplitter *s, QWidget *p) : QObject(s), split(s), panel(p) {}
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            if (e->type() == QEvent::Resize && split->height() > 0) {
+                const int h = split->height() - split->handleWidth();
+                const int want = qMax(panel->minimumSizeHint().height(), qMin(panel->sizeHint().height(), h / 3));
+                split->setSizes({h - want, want});
+                split->removeEventFilter(this);
+                deleteLater();
+            }
+            return false;
+        }
+    };
+    m_split->installEventFilter(new FirstSize(m_split, m_problemsPanel));
     connect(m_problems, &QAction::toggled, m_problemsPanel, &QWidget::setVisible);
 
     editor->addWidget(side);
@@ -516,8 +553,10 @@ QWidget *MainWindow::createEditor()
     editor->setSizes({width() < 1100 ? 156 : 190, width()});
 
     connect(m_nav, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (Page *p = ensurePage(row))
+        if (Page *p = ensurePage(row)) {
             m_stack->setCurrentWidget(p);
+            orderTabs();
+        }
     });
     m_nav->setCurrentRow(0);
     return editor;
@@ -536,6 +575,7 @@ void MainWindow::syncDocument()
         m_schema->setVersion(m_doc->formatVersion());
         const QString name = m_doc->valueAt(QStringLiteral("/metadata/name")).toString();
         m_layoutName->setText(name.isEmpty() ? m_doc->displayName() : name);
+        m_layoutName->setToolTip(m_layoutName->text());
         m_converted->setText(tr("Converted from %1, not saved yet").arg(m_settings->fileName(m_importedFrom)));
         m_converted->setVisible(!m_importedFrom.isEmpty());
     } else {

@@ -2,6 +2,7 @@
 
 #include "kbldocument.h"
 #include "schemamodel.h"
+#include "ui/icons.h"
 #include "ui/ui.h"
 
 #include <QCheckBox>
@@ -11,12 +12,14 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QAction>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
+#include <QStyle>
 #include <QVBoxLayout>
 
 namespace kbl {
@@ -62,6 +65,9 @@ SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &doc
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_form->setRowWrapPolicy(QFormLayout::DontWrapRows);
+    // The label column is as wide as the widest label (QFormLayout); a clear gap keeps "localizedNames" off a value
+    // that is plain text, which has no frame of its own.
+    m_form->setHorizontalSpacing(qMax(16, 2 * style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)));
     connect(doc, &KblDocument::changed, this, &SchemaForm::refresh);
     connect(doc, &KblDocument::loadedChanged, this, &SchemaForm::refresh);
     connect(schema, &SchemaModel::versionChanged, this, &SchemaForm::refresh);
@@ -181,7 +187,27 @@ void SchemaForm::addRow(const QVariantMap &field)
                 QRegularExpression(QStringLiteral("^$|(?:%1)").arg(pattern)), edit));
             if (!numeric)
                 edit->setToolTip(tr("Expected the pattern %1").arg(pattern));
+            // A half-typed value that cannot be saved yet says so (Qt only commits acceptable input).
+            const QString warning = numeric ? tr("Not saved: not a number yet")
+                                            : tr("Not saved: does not match the pattern %1 yet").arg(pattern);
+            auto *warn = edit->addAction(ui::icon(QStringLiteral("warning_16_regular")), QLineEdit::TrailingPosition);
+            warn->setObjectName(ptr + QStringLiteral("#invalid"));
+            warn->setToolTip(warning);
+            warn->setVisible(false);
+            connect(edit, &QLineEdit::textChanged, edit, [edit, warn, warning, description] {
+                const bool bad = !edit->hasAcceptableInput();
+                if (bad == warn->isVisible())
+                    return;
+                warn->setVisible(bad);
+                edit->setProperty("invalid", bad);
+                edit->setAccessibleDescription(bad ? warning + QStringLiteral(". ") + description : description);
+            });
         }
+        // Not being edited, a long value shows its start (QLineEdit keeps the end in view after setText or typing).
+        connect(edit, &QLineEdit::editingFinished, edit, [edit] {
+            if (!edit->hasFocus())
+                edit->setCursorPosition(0);
+        });
         QString placeholder = tr("not set");
         if (list)
             placeholder = tr("not set; comma-separated");
@@ -223,8 +249,11 @@ void SchemaForm::addRow(const QVariantMap &field)
                 else if (kind != QLatin1String("string") && type == QLatin1String("number"))
                     text = QString::number(doc->valueAt(ptr).toDouble(), 'g', 17);
             }
-            if (edit->text() != text)
+            if (edit->text() != text) {
                 edit->setText(text);
+                if (!edit->hasFocus())
+                    edit->setCursorPosition(0);
+            }
         };
         row.editor = edit;
         shown = edit;

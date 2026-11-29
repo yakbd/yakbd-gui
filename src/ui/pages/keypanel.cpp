@@ -63,6 +63,7 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the fields; the area scrolls to the focused one
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *content = new QWidget(scroll);
     auto *v = new QVBoxLayout(content);
@@ -355,6 +356,8 @@ void KeyPanel::syncVisibility()
         const QString value = str(m_binding, "kind") == choice ? str(m_binding, "value") : QString();
         m_ref->setCurrentIndex(m_ref->findText(value));
         if (!dead) {
+            m_ref->setCompleter(nullptr); // typing "e" refers to e, not to a longer id that starts with it
+            m_ref->setInsertPolicy(QComboBox::NoInsert);
             m_ref->setEditText(value);
             connect(m_ref->lineEdit(), &QLineEdit::returnPressed, this, [this] { commitRef(m_ref->currentText()); },
                     Qt::UniqueConnection);

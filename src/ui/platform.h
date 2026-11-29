@@ -11,12 +11,16 @@ namespace kbl::ui {
 
 // The style key the editor asks for on an OS ("windows", "macos", "linux") from the keys QStyleFactory offers:
 // Windows "winui3" (the WinUI3Style plugin in plugins/styles), else Qt's "windows11"; none elsewhere (Qt picks
-// "macos" itself, the platform theme picks on Linux). Empty = leave the style as Qt chose it.
-QString preferredStyle(const QString &os, const QStringList &available);
+// "macos" itself, the platform theme picks on Linux). Empty = leave the style as Qt chose it. With high contrast on
+// Windows: "fusion" (WinUI3Style has no high-contrast drawing; Fusion paints with the system's contrast colours).
+QString preferredStyle(const QString &os, const QStringList &available, bool highContrast = false);
+// True when the system asks for high contrast (Windows contrast themes; Qt 6.10+).
+bool highContrast();
 
 // Sets preferredStyle() for this OS unless the command line (-style) or QT_STYLE_OVERRIDE names a style.
 // Call after the QApplication exists; styleGiven = "-style" was among the arguments (Qt removes it).
-void applyPreferredStyle(bool styleGiven);
+// Returns true when it changed the style. Call it again when the contrast preference changes.
+bool applyPreferredStyle(bool styleGiven);
 // True when argv holds -style / -style=... / --style (check before QApplication removes it).
 bool styleArgument(int argc, char **argv);
 

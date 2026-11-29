@@ -5,12 +5,14 @@
 
 #include "titlebar.h"
 
+#include <QAccessibilityHints>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QPalette>
+#include <QStyleHints>
 
 #include <QWKWidgets/widgetwindowagent.h>
 
@@ -71,11 +73,17 @@ bool installWindowChrome(QMainWindow *window, QMenuBar *menus)
     agent->setSystemButton(QWK::WindowAgentBase::Close, bar->closeButton());
     window->setMenuWidget(bar);
 
-    // Mica shows through where the window paints no background of its own.
-    const bool mica = agent->setWindowAttribute(QStringLiteral("mica"), true);
-    window->setProperty("yakbdMica", mica);
-    if (mica)
-        window->setStyleSheet(QStringLiteral("QMainWindow { background: transparent; }"));
+    // Mica shows through where the window paints no background of its own. Not under high contrast: the window
+    // then paints the system's contrast colours (Fusion), and Windows draws no backdrop materials anyway.
+    const auto syncMica = [window, agent] {
+        const bool want = !highContrast();
+        const bool mica = agent->setWindowAttribute(QStringLiteral("mica"), want) && want;
+        window->setProperty("yakbdMica", mica);
+        window->setStyleSheet(mica ? QStringLiteral("QMainWindow { background: transparent; }") : QString());
+    };
+    syncMica();
+    QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged,
+                     window, syncMica);
     new DarkModeFollower(window, agent);
     return true;
 }

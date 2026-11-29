@@ -30,6 +30,8 @@ public:
 
     // The tabs in order: the report's filters, then Output.
     static QStringList filters();
+    // About six lines of the report under the header: the height the window gives the panel at first.
+    QSize sizeHint() const override;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

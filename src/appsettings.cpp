@@ -1,5 +1,7 @@
 #include "appsettings.h"
 
+#include <QAccessibilityHints>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -140,7 +142,9 @@ void AppSettings::apply()
     // Where the platform cannot switch (no platform theme, as in a bare X session), Fusion gets our palette.
     // With "system" and an unknown scheme the app stays light (Fusion's default).
     const bool followed = want == Qt::ColorScheme::Unknown || hints->colorScheme() == want;
-    if (!followed && m_styleName.compare(QLatin1String("fusion"), Qt::CaseInsensitive) == 0) {
+    // Never over a high-contrast palette: the system's contrast colours win over the appearance setting.
+    const bool contrast = hints->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
+    if (!followed && !contrast && m_styleName.compare(QLatin1String("fusion"), Qt::CaseInsensitive) == 0) {
         QGuiApplication::setPalette(fusionPalette(want == Qt::ColorScheme::Dark));
         m_ownPalette = true;
     } else if (m_ownPalette) {

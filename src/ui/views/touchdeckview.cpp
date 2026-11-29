@@ -65,6 +65,14 @@ QString TouchDeckView::placeName(int row, int index)
     return tr("Row %1 key %2").arg(row + 1).arg(index + 1);
 }
 
+QString TouchDeckView::accessibleKeyName(int index) const
+{
+    if (index < 0 || index >= int(keys().size()))
+        return {};
+    const Key &k = keys()[size_t(index)];
+    return k.label.isEmpty() ? k.id : k.label + QStringLiteral(", ") + k.id;
+}
+
 void TouchDeckView::refresh()
 {
     endDrag(); // the keys change under a drag (undo by keyboard): it ends

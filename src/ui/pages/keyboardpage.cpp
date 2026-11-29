@@ -142,7 +142,6 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
             setLayerIndex(0);
     });
     reload();
-    setFocusProxy(m_deck);
 }
 
 void KeyboardPage::reload()

@@ -30,6 +30,8 @@ public:
     int selectedIndex() const;
     void selectPlace(int row, int index);
     static QString placeName(int row, int index);
+    // What the key types first, then its place: "a, Row 2 key 1" (screen readers say the useful part first).
+    QString accessibleKeyName(int index) const override;
     // Where a drop at pos would put the dragged key: the row and the place in it before the move (0..length).
     bool dropAt(const QPoint &pos, int *row, int *slot) const;
 
