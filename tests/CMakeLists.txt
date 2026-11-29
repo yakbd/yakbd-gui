@@ -56,6 +56,11 @@ target_link_libraries(tst_touch PRIVATE kblui Qt6::Test)
 add_test(NAME tst_touch COMMAND tst_touch)
 set_tests_properties(tst_touch PROPERTIES ENVIRONMENT "${test_env}")
 
+qt_add_executable(tst_touchkey tst_touchkey.cpp)
+target_link_libraries(tst_touchkey PRIVATE kblui Qt6::Test)
+add_test(NAME tst_touchkey COMMAND tst_touchkey)
+set_tests_properties(tst_touchkey PROPERTIES ENVIRONMENT "${test_env}")
+
 # Screenshots in light and dark under Xvfb with the GTK platform theme (Linux, when xvfb-run exists).
 option(YAKBD_GUI_SCREENSHOTS "Register the screenshots test" ON)
 find_program(XVFB_RUN xvfb-run)

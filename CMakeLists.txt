@@ -71,6 +71,9 @@ target_sources(kblui PRIVATE
 target_sources(kblui PRIVATE
   src/ui/pages/touchpage.cpp src/ui/pages/touchpage.h
   src/ui/views/touchdeckview.cpp src/ui/views/touchdeckview.h)
+# The touch key panel.
+target_sources(kblui PRIVATE
+  src/ui/pages/touchkeypanel.cpp src/ui/pages/touchkeypanel.h)
 
 # qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE

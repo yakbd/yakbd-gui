@@ -123,7 +123,7 @@ private slots:
         QCOMPARE(page()->placeId(), QStringLiteral("a"));
         QCOMPARE(page()->selectedRow(), 1);
         QCOMPARE(page()->selectedIndex(), 0);
-        // Enter asks the key panel to take over (its fields come with the touch key panel).
+        // Enter asks the key panel to take over.
         QSignalSpy edit(deck(), &KeyDeck::editRequested);
         QTest::keyClick(deck(), Qt::Key_Return);
         QCOMPARE(edit.count(), 1);
@@ -168,7 +168,7 @@ private slots:
         win->navigate(QStringLiteral("/keys/globe"));
         QCOMPARE(page()->selectedRow(), -1);
         QCOMPARE(page()->openedKey(), QStringLiteral("globe"));
-        QVERIFY(find<QLabel>("touchKeyPanel")->text().contains(QStringLiteral("globe")));
+        QVERIFY(find<QLabel>("touchKeyTitle")->text().contains(QStringLiteral("globe")));
     }
 
     void rowToolsUndo()

@@ -3,6 +3,7 @@
 #include "cli.h"
 #include "kbldocument.h"
 #include "ui/ui.h"
+#include "ui/pages/touchkeypanel.h"
 #include "ui/views/touchdeckview.h"
 
 #include <QBoxLayout>
@@ -388,8 +389,7 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
     setFocusProxy(m_deck);
 }
 
-// The key panel's place. Until the touch key panel exists, a note names the selected place and its key; the panel
-// that replaces it reads setIndex(), layerIndex(), selectedRow(), selectedIndex() and placeId() (or openedKey()) on
+// The key panel: it reads setIndex(), layerIndex(), selectedRow(), selectedIndex() and placeId() (or openedKey()) on
 // placeChanged(), and calls selectPlace() and openKey(). Enter on a key focuses the panel's first field.
 QWidget *TouchPage::createPanel()
 {
@@ -397,28 +397,15 @@ QWidget *TouchPage::createPanel()
     box->setObjectName(QStringLiteral("touchKeyPanelBox"));
     box->setFrameShape(QFrame::StyledPanel);
     auto *v = new QVBoxLayout(box);
-    m_panelNote = new QLabel(box);
-    m_panelNote->setObjectName(QStringLiteral("touchKeyPanel"));
-    m_panelNote->setWordWrap(true);
-    m_panelNote->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    v->addWidget(m_panelNote, 1);
-    connect(this, &TouchPage::placeChanged, m_panelNote, [this] {
-        const QString id = m_openedKey.isEmpty() ? placeId() : m_openedKey;
-        m_panelNote->setText(id.isEmpty() ? tr("Select a key to see and change it.\nArrow keys move between keys; Enter edits.")
-                             : m_openedKey.isEmpty()
-                                 ? tr("Key %1\nAt row %2, place %3").arg(id).arg(selectedRow() + 1).arg(selectedIndex() + 1)
-                                 : tr("Key %1").arg(id));
-    });
+    v->setContentsMargins(0, 0, 0, 0);
+    m_panel = new TouchKeyPanel(m_doc, this, box);
+    v->addWidget(m_panel, 1);
     return box;
 }
 
 void TouchPage::focusPanel()
 {
-    for (QWidget *w : m_panelBox->findChildren<QWidget *>())
-        if ((w->focusPolicy() & Qt::TabFocus) && w->isEnabled() && w->isVisibleTo(m_panelBox)) {
-            w->setFocus(Qt::TabFocusReason);
-            return;
-        }
+    m_panel->focusFirst();
 }
 
 QString TouchPage::setPointer() const

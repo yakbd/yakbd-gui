@@ -22,6 +22,7 @@ namespace kbl {
 class Cli;
 class KblDocument;
 class TouchDeckView;
+class TouchKeyPanel;
 
 class TouchPage : public Page
 {
@@ -100,7 +101,7 @@ private:
     TouchDeckView *m_deck;
     QLabel *m_systemRowMark;
     QWidget *m_panelBox;
-    QLabel *m_panelNote; // stands in for the key panel
+    TouchKeyPanel *m_panel;
 };
 
 } // namespace kbl
