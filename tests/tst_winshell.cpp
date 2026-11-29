@@ -118,6 +118,11 @@ private slots:
             QCOMPARE(style->property("themeMode").toInt(), qstrcmp(mode, "light") == 0 ? 1 : qstrcmp(mode, "dark") == 0 ? 2 : 0);
             QCOMPARE(dark, want);
             QCOMPARE(settings.dark(), want);
+            // One animation per menu: Qt's own menu effect stays off while the style animates menus (also after
+            // the theme change a switch causes).
+            qInfo("menu effects: style %d, Qt %d", int(style->property("motionEffects").toBool()),
+                  int(QApplication::isEffectEnabled(Qt::UI_AnimateMenu)));
+            QVERIFY(!(style->property("motionEffects").toBool() && QApplication::isEffectEnabled(Qt::UI_AnimateMenu)));
         }
 #endif
     }

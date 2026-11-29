@@ -34,7 +34,14 @@ bool highContrast()
     return QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
 }
 
-bool applyPreferredStyle(bool styleGiven)
+void syncMenuEffect()
+{
+    static const bool systemEffect = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
+    QApplication::setEffectEnabled(Qt::UI_AnimateMenu,
+                                   systemEffect && !QApplication::style()->property("motionEffects").toBool());
+}
+
+static bool setPreferredStyle(bool styleGiven)
 {
     if (styleGiven || qEnvironmentVariableIsSet("QT_STYLE_OVERRIDE"))
         return false;
@@ -48,6 +55,13 @@ bool applyPreferredStyle(bool styleGiven)
         return false;
     QApplication::setStyle(key);
     return true;
+}
+
+bool applyPreferredStyle(bool styleGiven)
+{
+    const bool changed = setPreferredStyle(styleGiven);
+    syncMenuEffect();
+    return changed;
 }
 
 #ifndef YAKBD_QWINDOWKIT

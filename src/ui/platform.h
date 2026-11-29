@@ -21,6 +21,10 @@ bool highContrast();
 // Call after the QApplication exists; styleGiven = "-style" was among the arguments (Qt removes it).
 // Returns true when it changed the style. Call it again when the contrast preference changes.
 bool applyPreferredStyle(bool styleGiven);
+// Qt's own menu animation (the Windows "fade or slide menus" setting) only where the active style does not animate
+// menus itself: WinUI3Style (property "motionEffects") fades and slides a menu in, and two animations writing the
+// same window opacity make a menu blink while it opens. applyPreferredStyle() calls it.
+void syncMenuEffect();
 // True when argv holds -style / -style=... / --style (check before QApplication removes it).
 bool styleArgument(int argc, char **argv);
 

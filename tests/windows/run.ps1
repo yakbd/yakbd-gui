@@ -122,7 +122,7 @@ try {
     }
     if ($r.Exit -ne 0 -and $failed -eq 0) { Say 'FAIL' $n "exit $($r.Exit) without a failed test function (crash?)" }
     if ($n -eq 'tst_winshell') {
-      $m = Select-String -Path $txt -Pattern 'mica (accepted|refused)|styles available|appearance (system|dark|light)' | ForEach-Object { ($_.Line -replace '^QDEBUG|^QINFO|\s+:\s+\S+\(\)\s*', ' ').Trim() }
+      $m = Select-String -Path $txt -Pattern 'mica (accepted|refused)|styles available|appearance (system|dark|light)|menu effects' | ForEach-Object { ($_.Line -replace '^QDEBUG|^QINFO|\s+:\s+\S+\(\)\s*', ' ').Trim() }
       if ($m) { Say 'INFO' 'shell' ($m -join '; ') }
     }
   }
