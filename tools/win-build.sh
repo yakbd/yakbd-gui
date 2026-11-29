@@ -8,7 +8,9 @@
 # Result: <out>/yakbd-gui-win-x64/ = yakbd-gui.exe, the tst_*.exe, the Qt DLLs and plugins they need (what windeployqt
 # would copy; it cannot run on Linux), LICENSES/; every import of every EXE and DLL is checked to be in the folder or
 # a Windows system DLL. This is a local test build (UCRT, libc++); release packages are built with MSVC by the
-# release workflow. tools/win-test-bundle.sh turns the folder into a bundle for a Windows test machine.
+# release workflow. <out>/package/Editor/ is the same editor in the package layout (Qt in qt/ as a private
+# assembly, the WinUI3Style plugin in qt/plugins/styles/). tools/win-test-bundle.sh turns both into a bundle for a
+# Windows test machine.
 #
 # Env: CACHE (default ~/.cache/yakbd-win-cross) keeps downloads, the toolchain, Qt and build trees between runs.
 #      IMAGE (default yakbd-gui-win-cross, built from tools/docker/win-cross.Dockerfile when missing), NAME (container).
@@ -157,3 +159,31 @@ done < <(find "$D" \( -name '*.exe' -o -name '*.dll' \) -print0)
     grep -h '^set(\(QWINDOWKIT\|WINUI3STYLE\)_COMMIT' /src/tools/windows-pins.cmake
     echo "folder=$(du -sk "$D" | cut -f1) KiB, exes: $(cd "$D" && ls ./*.exe | tr '\n' ' ')"
 } | tee "$O/build-info.txt"
+
+# 4. the package layout (what packaging/windows/package.ps1 makes of the MSVC build, here with this build's Qt and
+#    runtime): <out>/package/Editor/ = yakbd-gui.exe built with YAKBD_QT_SUBFOLDER, qt.conf, LICENSE, NOTICE,
+#    licenses/, and qt/ = the DLLs as the private assembly "qt" (qt.manifest) with plugins/ (qwinui3style.dll in
+#    plugins/styles/). tools/win-test-bundle.sh adds CLI/yakbd.exe beside it.
+B2=$C/build/yakbd-gui-win-package
+cmake -S /src -B "$B2" "${ARGS[@]}" -DYAKBD_GUI_TESTS=OFF -DYAKBD_QT_SUBFOLDER=ON >"$B2.log" 2>&1 || { tail -40 "$B2.log"; exit 1; }
+cmake --build "$B2" --target yakbd-gui >>"$B2.log" 2>&1 || { grep -E 'error|FAILED' "$B2.log" | head -40; exit 1; }
+"$LM/bin/llvm-readobj" --coff-resources "$B2/yakbd-gui.exe" | grep -Eq 'MANIFEST|ID 24\b' \
+    || { echo "yakbd-gui.exe has no manifest resource" >&2; exit 1; }
+grep -a -q 'name="qt"' "$B2/yakbd-gui.exe" || { echo "the exe's manifest does not name the assembly qt" >&2; exit 1; }
+P=$O/package/Editor; rm -rf "$O/package"; mkdir -p "$P/qt/plugins" "$P/licenses"
+cp "$B2/yakbd-gui.exe" "$P/"
+cp "$D"/*.dll "$P/qt/"
+rm -f "$P/qt/Qt6Test.dll"
+cp -r "$D"/platforms "$D"/styles "$D"/imageformats "$D"/iconengines "$P/qt/plugins/"
+rm -f "$P/qt/plugins/platforms/qoffscreen.dll"
+{
+    printf '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+    printf '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\r\n'
+    printf '  <assemblyIdentity type="win32" name="qt" version="6.12.1.0" processorArchitecture="amd64"/>\r\n'
+    for f in $(cd "$P/qt" && ls ./*.dll | sed 's|^\./||' | sort); do printf '  <file name="%s"/>\r\n' "$f"; done
+    printf '</assembly>\r\n'
+} > "$P/qt/qt.manifest"
+printf '[Paths]\r\nPrefix = qt\r\n' > "$P/qt.conf"
+cp /src/LICENSE /src/NOTICE "$P/"
+cp /src/third_party/licenses/*.txt "$P/licenses/"
+echo "package layout: $(find "$P" -type f | wc -l) files, $(ls "$P/qt"/*.dll | wc -l) DLLs in qt/" | tee -a "$O/build-info.txt"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The checks a person would make on a Mac, scripted as far as a CI runner allows (the Packages workflow runs it on
 # macOS). It drives the packaged app with System Events (AppleScript) and screencapture; where macOS privacy
-# controls (TCC) refuse UI scripting or screen capture, the line says so: the in-app tests (tst_window: ⌘
+# controls (TCC) refuse UI scripting or screen capture, the line says so: the in-app tests (tst_mainwindow: ⌘
 # shortcuts, appearance switch, menu titles) cover what they can, and "Open Anyway" stays a human check.
 #   tools/macos-desktop-check.sh "<path to YAKBD Editor.app>/Contents/MacOS" <layout.kbl.json> <output dir>
 # With YAKBD_CLI set (a yakbd that has targets) it also checks the Layout › Target menu.

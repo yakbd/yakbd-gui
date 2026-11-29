@@ -24,26 +24,34 @@ tmpdir="$out/.work"
 rm -rf "$tmpdir"
 mkdir -p "$tmpdir"
 
-# 1. Install with Qt's deployment script (Qt libraries, plugins and QML modules next to the binary).
+# 1. Install with Qt's deployment script (Qt libraries and plugins next to the binary).
 stage="$tmpdir/$name"
 cmake --install "$build" --prefix "$stage" >/dev/null
-# Qt deploys every Qt Quick Controls style, the test libraries and plugins it finds; the editor uses only Fusion
-# (on Basic), has no network code and loads only SVG and ICO images, so the rest is left out.
-for style in Material Imagine Universal FluentWinUI3; do
-  rm -rf "$stage/qml/QtQuick/Controls/$style"
-  rm -f "$stage"/lib/libQt6QuickControls2"$style"*.so*
-done
-rm -rf "$stage/qml/QtTest"
-rm -f "$stage"/lib/libQt6Test.so* "$stage"/lib/libQt6QuickTest.so*
 # The deployment script brings only the xcb platform plugin: add Wayland, and offscreen for headless checks.
 qtprefix=$(cd "$(sed -n "s/^Qt6_DIR:PATH=//p" "$build/CMakeCache.txt")/../../.." && pwd)
 for p in libqwayland.so libqoffscreen.so; do
   cp "$qtprefix/plugins/platforms/$p" "$stage/plugins/platforms/"
 done
-rm -rf "$stage/plugins/qmltooling" "$stage/plugins/egldeviceintegrations" "$stage/plugins/tls" \
-  "$stage/plugins/networkinformation" "$stage/plugins/generic"
+# The editor is a Qt Widgets app (Fusion is built into Qt Widgets) with no network code that loads only SVG and ICO
+# images: the test library, the network plugins and library, the EGLFS and evdev input plugins and the other image
+# formats are left out.
+rm -rf "$stage/plugins/egldeviceintegrations" "$stage/plugins/tls" "$stage/plugins/networkinformation" \
+  "$stage/plugins/generic"
 rm -f "$stage/plugins/imageformats/libqjpeg.so" "$stage/plugins/imageformats/libqgif.so"
-rm -f "$stage"/lib/libQt6EglFS*.so* "$stage"/lib/libQt6EglFs*.so*
+rm -f "$stage"/lib/libQt6EglFS*.so* "$stage"/lib/libQt6EglFs*.so* "$stage"/lib/libQt6Network.so* "$stage"/lib/libQt6Test.so*
+# What the editor needs on every desktop: X11 and Wayland (with client-side decorations), the GTK and portal
+# platform themes (colours, dark mode, file dialogs), SVG icons.
+for p in platforms/libqxcb.so platforms/libqwayland.so platforms/libqoffscreen.so \
+  platformthemes/libqgtk3.so platformthemes/libqxdgdesktopportal.so \
+  wayland-shell-integration/libxdg-shell.so wayland-decoration-client/libbradient.so \
+  iconengines/libqsvgicon.so imageformats/libqsvg.so imageformats/libqico.so; do
+  [ -f "$stage/plugins/$p" ] || { echo "the package lacks plugins/$p"; exit 1; }
+done
+# Every Qt library a binary or plugin links is in the package (found through its RUNPATH, never the build's Qt).
+missing=$(find "$stage/bin/yakbd-gui" "$stage/lib" "$stage/plugins" -type f \( -name 'yakbd-gui' -o -name '*.so*' \) \
+  -exec sh -c 'LD_LIBRARY_PATH= ldd "$1" | sed -n "s|^[[:space:]]*\(libQt6[^ ]*\) => \(.*\)|$1: \1 => \2|p"' _ {} \; |
+  grep -v "=> $stage/" || true)
+[ -z "$missing" ] || { echo "Qt libraries from outside the package:"; echo "$missing"; exit 1; }
 install -m 0755 "$cli" "$stage/bin/yakbd"
 install -m 0644 "$clidocs/yakbd-cli-LICENSE" "$clidocs/yakbd-cli-NOTICE" "$stage/bin/"
 "$stage/bin/yakbd" version

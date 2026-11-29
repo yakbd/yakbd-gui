@@ -15,20 +15,20 @@ tmpdir="$out/.work"
 rm -rf "$tmpdir"
 mkdir -p "$tmpdir/stage"
 
-# 1. Install: Qt's deployment script (macdeployqt) puts the frameworks, plugins and QML modules into the bundle.
+# 1. Install: Qt's deployment script (macdeployqt) puts the frameworks and plugins into the bundle.
 cmake --install "$build" --prefix "$tmpdir/stage" >/dev/null
 app="$tmpdir/stage/YAKBD Editor.app"
 [ -d "$app" ] || { echo "no YAKBD Editor.app in the install"; exit 1; }
-# Only what the editor uses: the macOS style (on Fusion, Basic and Qt Quick Native Style); no network code; SVG and
-# ICO images only.
-for style in Material Imagine Universal FluentWinUI3 Windows; do  # not iOS: the macOS style uses its impl
-  rm -rf "$app/Contents/Resources/qml/QtQuick/Controls/$style"
-  rm -rf "$app/Contents/Frameworks/QtQuickControls2$style".framework "$app/Contents/Frameworks/QtQuickControls2$style"StyleImpl.framework
-done
-rm -rf "$app/Contents/Resources/qml/QtTest" "$app/Contents/Frameworks/QtTest.framework" \
-       "$app/Contents/Frameworks/QtQuickTest.framework" "$app/Contents/PlugIns/qmltooling" \
+# Only what the editor uses: Qt Widgets with the macOS style; no network code; SVG and ICO images only.
+rm -rf "$app/Contents/Frameworks/QtTest.framework" \
        "$app/Contents/PlugIns/tls" "$app/Contents/PlugIns/networkinformation" "$app/Contents/PlugIns/generic" \
        "$app/Contents/PlugIns/imageformats/libqjpeg.dylib" "$app/Contents/PlugIns/imageformats/libqgif.dylib"
+# The native look (the macos widget style) and the SVG icons are plugins: without them the editor falls back to
+# Fusion and shows no icons.
+for p in platforms/libqcocoa.dylib styles/libqmacstyle.dylib iconengines/libqsvgicon.dylib \
+  imageformats/libqsvg.dylib imageformats/libqico.dylib; do
+  [ -f "$app/Contents/PlugIns/$p" ] || { echo "the bundle lacks PlugIns/$p"; exit 1; }
+done
 
 # 2. The CLI, universal, next to the editor's executable.
 install -m 0755 "$cli" "$app/Contents/MacOS/yakbd"

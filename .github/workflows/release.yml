@@ -163,6 +163,18 @@ jobs:
           key: qt-${{ matrix.qt }}-${{ hashFiles('tools/qt-pins.cmake') }}
       - name: Qt (pinned archives)
         run: cmake -DPLATFORM=${{ matrix.qt }} -DDEST=C:/qt -DDOWNLOADS=C:/qt-downloads -P tools/getqt.cmake
+      - name: WinUI3Style style plugin (LGPL-2.1, its own DLL, MSVC, from the commit pinned in tools/windows-pins.cmake)
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          $host_arch = if ("${{ matrix.arch }}" -eq "arm64") { "arm64" } else { "amd64" }
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$host_arch -host_arch=$host_arch"
+          $work = Join-Path $env:RUNNER_TEMP "winui3style"
+          cmake "-DWORK=$work" "-DDEST=$work/out" "-DARGS=-G;Ninja;-DCMAKE_PREFIX_PATH=C:/qt" -P tools/winui3style.cmake
+          if ($LASTEXITCODE -ne 0) { throw "WinUI3Style plugin failed" }
+          $dll = Join-Path $work "out\qwinui3style.dll"
+          if (-not (Test-Path $dll)) { throw "no $dll" }
+          "WINUI3STYLE=$dll" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Build, test, payload (MSVC, native ${{ matrix.arch }})
         env:
           YAKBD_REQUIRE_CLI: 1
@@ -184,10 +196,9 @@ jobs:
           ctest --test-dir build --output-on-failure --timeout 300
           # A test failure fails the job at the end, after the payload and its own checks (they show more).
           "TESTS_EXIT=$LASTEXITCODE" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          if ($LASTEXITCODE -ne 0) { Get-Content build/tests/tst_window.txt -ErrorAction SilentlyContinue }
-          pwsh packaging/windows/package.ps1 -Build build -Arch ${{ matrix.arch }} -Out dist
+          pwsh packaging/windows/package.ps1 -Build build -Arch ${{ matrix.arch }} -Out dist -WinUI3Style $env:WINUI3STYLE
           if ($LASTEXITCODE -ne 0) { throw "payload failed" }
-      - name: Install layout without PATH; self-test and screenshots (FluentWinUI3, light and dark)
+      - name: Install layout without PATH; self-test and screenshots (WinUI3Style, light and dark)
         run: |
           # The installed layout: YAKBD\Editor\ (the payload: Qt in qt\, found through the exe's manifest) and
           # YAKBD\CLI\yakbd.exe. PATH holds only Windows itself, so neither Qt nor the CLI can come from PATH.
@@ -215,10 +226,16 @@ jobs:
           if (-not $qtmods) { throw "no Qt module loaded" }
           $elsewhere = $qtmods | Where-Object { -not $_.StartsWith((Join-Path $root "Editor\qt\"), "OrdinalIgnoreCase") }
           if ($elsewhere) { throw "Qt loaded from outside Editor\qt\: $elsewhere" }
+          # The WinUI3Style plugin is loaded, as its own DLL, from qt\plugins\styles\ (no silent fallback to windows11).
+          $style = $mods | Where-Object { (Split-Path -Leaf $_) -eq "qwinui3style.dll" }
+          Write-Host "style plugin: $style"
+          if (-not $style -or -not $style.StartsWith((Join-Path $root "Editor\qt\plugins\styles\"), "OrdinalIgnoreCase")) { throw "qwinui3style.dll not loaded from Editor\qt\plugins\styles\" }
           New-Item -ItemType Directory shots | Out-Null
           foreach ($mode in "light", "dark") {
-            $p = Start-Process -PassThru -Wait $exe -ArgumentList @("--appearance", $mode, "--size", "1360x860", "--grab", "shots/keyboard-$mode.png", "--grab-delay", "4000", "--select", "/hardware/layers/4/bindings/KeyE", "tests/data/latin-altgr-deadkeys.kbl.json")
+            $p = Start-Process -PassThru -Wait $exe -ArgumentList @("--appearance", $mode, "--size", "1360x860", "--grab", "shots/keyboard-$mode.png", "--grab-delay", "4000", "--select", "/hardware/layers/4/bindings/KeyE", "tests/data/latin-altgr-deadkeys.kbl.json") -RedirectStandardOutput "grab-$mode.txt"
+            Get-Content "grab-$mode.txt"
             if ($p.ExitCode -ne 0) { throw "grab $mode failed" }
+            if (-not (Select-String -Quiet -Path "grab-$mode.txt" -Pattern " style=winui3 ")) { throw "grab ${mode}: the editor did not run the WinUI3Style style" }
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -308,7 +325,7 @@ jobs:
             if (-not (Test-Path (Join-Path $cli $f))) { throw "missing after install: CLI\$f" }
           }
           foreach ($f in "yakbd-gui.exe", "qt.conf", "qt\qt.manifest", "qt\Qt6Core.dll", "qt\plugins\platforms\qwindows.dll",
-                     "LICENSE", "NOTICE", "licenses\LGPL-3.0.txt") {
+                     "qt\plugins\styles\qwinui3style.dll", "LICENSE", "NOTICE", "licenses\LGPL-3.0.txt", "licenses\LGPL-2.1.txt") {
             if (-not (Test-Path (Join-Path $ed $f))) { throw "missing after install: Editor\$f" }
           }
           if (Get-ChildItem (Join-Path $ed "*.dll")) { throw "DLLs beside yakbd-gui.exe" }
@@ -445,6 +462,12 @@ jobs:
             [ -n "$src" ] || { echo "::error::$f is missing"; exit 1; }
             cp "$src" release/
           done
+          # The WinUI3Style plugin (LGPL-2.1) in the Windows packages: its source at the pinned commit goes with every
+          # release (NOTICE), checked against the pin it was built from.
+          commit=$(sed -n 's/^set(WINUI3STYLE_COMMIT "\(.*\)")$/\1/p' tools/windows-pins.cmake)
+          sha=$(sed -n 's/^set(WINUI3STYLE_SHA256 "\(.*\)")$/\1/p' tools/windows-pins.cmake)
+          curl -fsSL -o "release/winui3style-source-$commit.tar.gz" "https://github.com/JulienMaille/WinUI3Style/archive/$commit.tar.gz"
+          echo "$sha  release/winui3style-source-$commit.tar.gz" | sha256sum -c -
           cd release
           sha256sum * > SHA256SUMS
           cat SHA256SUMS

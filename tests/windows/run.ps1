@@ -136,8 +136,41 @@ try {
   foreach ($s in $steps) { $w = $s -split ' ', 5; Check ($w[3] -eq 'PASS') "editor-build-$($w[1])" ($w[4]) }
   if ($r.Exit -ne 0 -and -not ($steps | Where-Object { $_ -match ' FAIL ' })) { Say 'FAIL' 'editor-build' "exit $($r.Exit), $($steps.Count) steps" }
 
-  # 3. Window grabs (the editor's own QWidget::grab) of three pages in light and dark (the Windows app setting).
+  # The window size of the grabs below: the screen less the taskbar, at most 1280x800.
   $w = [math]::Min(1280, [int](1600 * 96 / $dpi) - 40); $h = [math]::Min(800, [int](900 * 96 / $dpi) - 80)
+
+  # 2b. The package layout (package\Editor: Qt in qt\ as a private assembly, the style plugin in
+  #     qt\plugins\styles\; package\CLI\yakbd.exe) with a PATH of Windows only: Qt, the plugin and the CLI come
+  #     from the package, the editor runs the winui3 style.
+  $pkg = Join-Path $unpacked 'package\Editor'
+  if (Test-Path (Join-Path $pkg 'yakbd-gui.exe')) {
+    $pexe = Join-Path $pkg 'yakbd-gui.exe'
+    $savedPath = $env:PATH; $savedCli = $env:YAKBD_CLI
+    $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; Remove-Item Env:YAKBD_CLI -ErrorAction SilentlyContinue
+    try {
+      $loose = @(Get-ChildItem (Join-Path $pkg '*.dll') | ForEach-Object { $_.Name })
+      Check ($loose.Count -eq 0) 'package-no-dlls-beside-exe' "$($loose -join ', ')"
+      $r = Run $pexe @('--self-test', $layout) (Join-Path $res 'package-selftest.txt') 120
+      $want = '(' + (Join-Path $unpacked 'package\CLI\yakbd.exe') + ') validates'
+      Check ($r.Exit -eq 0 -and ($r.Out -contains 'PASS') -and (($r.Out -join "`n").Contains($want))) 'package-self-test' (($r.Out | Where-Object { $_ -match '^(ok|FAIL)' }) -join ' | ')
+      $png = Join-Path $shots "package-metadata-light-$scale.png"
+      $r = Run $pexe @('--no-settings', '--size', "${w}x$h", '--grab', $png, '--grab-delay', '2500', '--page', 'metadata', (Join-Path $data 'windows-features.kbl.json')) "$png.log" 60
+      $g = ($r.Out | Where-Object { $_ -like 'grab *' } | Select-Object -First 1)
+      Check ($r.Exit -eq 0 -and "$g" -match ' saved$' -and "$g" -match ' style=winui3 ') 'package-style-winui3' "$g"
+      $p = Start-Process -FilePath $pexe -ArgumentList @('--no-settings', '--size', '800x600', (Join-Path $data 'windows-features.kbl.json')) -PassThru
+      Start-Sleep 6
+      $mods = @((Get-Process -Id $p.Id).Modules | ForEach-Object { $_.FileName })
+      Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+      $qtdir = Join-Path $pkg 'qt\'
+      $qtmods = @($mods | Where-Object { (Split-Path -Leaf $_) -like 'Qt6*.dll' })
+      $outside = @($qtmods | Where-Object { -not $_.StartsWith($qtdir, 'OrdinalIgnoreCase') })
+      Check ($qtmods.Count -gt 0 -and $outside.Count -eq 0) 'package-qt-from-qt-folder' "$($qtmods.Count) Qt modules; outside qt\: $($outside -join ', ')"
+      $style = @($mods | Where-Object { (Split-Path -Leaf $_) -eq 'qwinui3style.dll' })
+      Check ($style.Count -eq 1 -and $style[0].StartsWith((Join-Path $qtdir 'plugins\styles\'), 'OrdinalIgnoreCase')) 'package-style-plugin' "$($style -join ', ')"
+    } finally { $env:PATH = $savedPath; if ($savedCli) { $env:YAKBD_CLI = $savedCli } }
+  } else { Say 'SKIP' 'package' 'no package\Editor in the bundle' }
+
+  # 3. Window grabs (the editor's own QWidget::grab) of three pages in light and dark (the Windows app setting).
   $pages = @(@{ Page = 'metadata'; File = 'windows-features.kbl.json' }, @{ Page = 'deadkeys'; File = 'latin-altgr-deadkeys.kbl.json' },
              @{ Page = 'windows'; File = 'windows-features.kbl.json' }, @{ Page = 'keyboard'; File = 'windows-features.kbl.json' })
   foreach ($mode in 'light', 'dark') {

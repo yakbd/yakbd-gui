@@ -102,7 +102,6 @@ if(YAKBD_QWINDOWKIT)
   target_compile_definitions(kblui PRIVATE YAKBD_QWINDOWKIT)
 endif()
 
-# qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE
   src/main.cpp
 )
@@ -130,7 +129,13 @@ if(WIN32)
   # Packages keep Qt in Editor\qt\ as a private side-by-side assembly (package.ps1); an exe built with this option
   # starts only with that folder beside it, so plain development builds leave it off.
   option(YAKBD_QT_SUBFOLDER "Windows: find Qt in the qt\\ subfolder (private assembly; for packages)" OFF)
-  if(YAKBD_QT_SUBFOLDER)
+  if(YAKBD_QT_SUBFOLDER AND MINGW)
+    # MinGW linkers do not merge .manifest sources: the manifest becomes the exe's manifest resource (local test
+    # builds of the package layout; packages are built with MSVC).
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/yakbd-gui-manifest.rc
+         "1 24 \"${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/yakbd-gui.manifest\"\n")
+    target_sources(yakbd-gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/yakbd-gui-manifest.rc)
+  elseif(YAKBD_QT_SUBFOLDER)
     target_sources(yakbd-gui PRIVATE packaging/windows/yakbd-gui.manifest)
   endif()
 endif()

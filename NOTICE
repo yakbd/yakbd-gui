@@ -13,7 +13,6 @@ version. The editor's own source code is in this repository.
 The source code of the Qt 6.12.1 modules shipped with the editor:
 
     https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz
-    https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz
     https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz
     https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtwayland-everywhere-src-6.12.1.tar.xz (Linux)
 
@@ -23,15 +22,12 @@ package of the editor contains: open an issue in this repository or contact the 
 https://github.com/yakbd.
 
 Qt modules shipped with the editor (all "LGPL-3.0-only" options of Qt's dual licensing, as stated in the software
-bill of materials inside each Qt archive): Qt Core, Qt Gui, Qt DBus (Linux, macOS), Qt Network, Qt OpenGL, Qt Svg,
-Qt Qml, Qt QmlMeta, Qt QmlModels, Qt QmlWorkerScript, Qt Quick, Qt Quick Layouts, Qt Quick Shapes, Qt Quick Effects,
-Qt Quick Templates 2, Qt Quick Controls 2 (with the Basic and Fusion styles; on Windows also FluentWinUI3, on macOS
-also the macOS style with the iOS style's helpers it uses, Qt Quick Native Style and Qt Widgets, which that style
-draws with), Qt Quick Dialogs 2 (with its utilities and Qt Quick implementation), Qt Labs FolderListModel, and on
-Linux Qt Wayland Client, Qt WlShellIntegration and Qt XcbQpa, with the Qt plugins they load (platforms, platform
-themes, SVG and ICO image formats, the SVG icon engine, Wayland and xcb integrations). The Qt tools used to build
-the editor (moc, rcc, qmlcachegen and others) are covered by the GPL with the Qt GPL exception, which covers their
-output.
+bill of materials inside each Qt archive): Qt Core, Qt Gui, Qt Widgets (with its Fusion style; on Windows also the
+modern Windows style plugin, on macOS the macOS style plugin), Qt Svg, Qt DBus (Linux, macOS), Qt OpenGL (where a
+platform plugin needs it), and on Linux Qt Wayland Client, Qt WlShellIntegration and Qt XcbQpa, with the Qt plugins
+they load (platforms, platform themes, styles, SVG and ICO image formats, the SVG icon engine, Wayland and xcb
+integrations). The Qt tools used to build the editor (moc, rcc and others) are covered by the GPL with the Qt GPL
+exception, which covers their output.
 
 Qt bundles third-party code under its own licences; the list is in each Qt module's documentation
 (https://doc.qt.io/qt-6/licenses-used-in-qt.html) and in the SBOM files of the Qt archives.
@@ -109,11 +105,13 @@ tools/windows-pins.cmake), linked statically, Apache License 2.0 (third_party/li
 
 WinUI3Style (Windows builds)
 ----------------------------
-The Windows editor loads the widget style plugin styles/qwinui3style.dll, an unmodified build of WinUI3Style
-(https://github.com/JulienMaille/WinUI3Style, at the commit pinned in tools/windows-pins.cmake, built by
-tools/winui3style.cmake), GNU Lesser General Public License version 2.1 (third_party/licenses/LGPL-2.1.txt). It is
-its own library, never linked into the editor; you may replace it with your own build. Its source is the pinned
-commit's source archive (the URL in tools/windows-pins.cmake); on request the maintainers provide it as for Qt.
+The Windows editor loads the widget style plugin qwinui3style.dll (qt\plugins\styles\ in the install folder), an
+unmodified build of WinUI3Style (https://github.com/JulienMaille/WinUI3Style, at the commit pinned in
+tools/windows-pins.cmake, built by tools/winui3style.cmake), GNU Lesser General Public License version 2.1
+(third_party/licenses/LGPL-2.1.txt). It is its own library, loaded at run time and never linked into the editor;
+you may replace it with your own build. Every release with the Windows packages also carries the release asset
+winui3style-source-<commit>.tar.gz, the source archive of that commit; on request the maintainers provide it as
+for Qt.
 
 Other code
 ----------

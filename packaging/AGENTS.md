@@ -12,9 +12,16 @@
   checksums/attestation/NOTICE. Only `@VERSION@`, `@CLI_VERSION@`, `@CLI_TAG@` are replaced.
 - Every package carries the CLI's LICENSE and NOTICE (`yakbd-cli-*`, from the CLI release's archives via
   `tools/fetch-cli.cmake` or `cli-release.sh`); a release with an AppImage must attach the AppImage runtime and
-  libfuse source archive `linux/package.sh` writes.
-- Linux: Qt's deployment brings only the xcb platform plugin; `linux/package.sh` adds Wayland and offscreen and
-  removes the styles and test libraries the editor does not use.
+  libfuse source archive `linux/package.sh` writes, and one with the Windows packages the WinUI3Style source archive
+  of the pinned commit (`winui3style-source-<commit>.tar.gz`, the release job fetches and checks it).
+- Linux: Qt's deployment brings only the xcb platform plugin; `linux/package.sh` adds Wayland and offscreen, removes
+  the network, EGLFS and test parts the editor does not use, and fails when a plugin the editor needs is missing or a
+  binary links a Qt library from outside the package.
+- Windows: the style is WinUI3Style, its own plugin `qwinui3style.dll` (LGPL-2.1), never linked into the editor:
+  `tools/winui3style.cmake` builds it from the commit pinned in `tools/windows-pins.cmake` (a step of each Windows
+  job, MSVC), `package.ps1 -WinUI3Style <dll>` puts it into `qt\plugins\styles\`, and the job checks the installed
+  editor loaded it from there and runs `style=winui3` (`--grab` prints the style). Without the plugin the editor
+  falls back to Qt's `windows11` silently, so the check matters. QWindowKit (Apache-2.0) is linked statically.
 - Windows: `package.ps1` moves Qt and the VC runtime into `qt\` (a private side-by-side assembly the exe's manifest
   names: `-DYAKBD_QT_SUBFOLDER=ON`; PowerShell variable names ignore case, so none may shadow `-Arch`). It copies
   the VC runtime DLLs from the developer shell's `VCToolsRedistDir`. Builds are MSVC, x64 and arm64 natively (Qt has
@@ -22,4 +29,5 @@
 - `yakbd-gui-setup.exe` must be built with the Go of the CLI tag's `installer/stub-386.version` and from an LF
   checkout, or the `yakbd.exe` it carries differs from the release's (`make-setup.sh` refuses that).
 - macOS: the app is "YAKBD Editor" because "YAKBD" and the CLI "yakbd" collide on a case-insensitive file system.
-  It is unsigned (ad-hoc signature only).
+  It is unsigned (ad-hoc signature only). `macos/package.sh` fails when macdeployqt left out the `macos` style
+  plugin (`PlugIns/styles/libqmacstyle.dylib`) or the SVG plugins.

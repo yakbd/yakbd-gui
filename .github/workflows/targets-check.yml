@@ -80,7 +80,6 @@ jobs:
           sleep 2
           cat cli/commit.txt
           DISPLAY=:7 YAKBD_CLI=$PWD/cli/linux/yakbd sh tools/targets-check.sh build/yakbd-gui targets-linux
-          cp build/tests/tst_window.txt targets-linux/ 2>/dev/null || true
           { echo "### Targets check, Linux"; echo '```'; cat targets-linux/summary.txt targets-linux/totals.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -131,7 +130,6 @@ jobs:
           # The picker beside Validate at the smallest window width, in the macOS style.
           "$app/YAKBD Editor" --target macos --size 760x600 --page macos --grab targets-macos/picker-760.png --grab-delay 6000 \
             tests/data/macos-option-deadkeys.kbl.json | tee -a targets-macos/grab.txt
-          cp build/tests/tst_window.txt targets-macos/ 2>/dev/null || true
           { echo "### Targets check, macOS"; echo '```'; cat targets-macos/summary.txt targets-macos/totals.txt; grep "^RESULT" targets-macos/desktop.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
