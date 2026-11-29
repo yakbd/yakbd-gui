@@ -1,16 +1,35 @@
-// The editor's main window (Qt Widgets). For now a bare stub so the app links; the shell (actions, menus,
-// navigation, pages) and the Layout menu flows come next.
+// The editor's main window: one QAction per command (menus, buttons and shortcuts use them), the five menus, the
+// empty state, the navigation list with its pages (created on first show), the status bar, Preferences and About.
 #pragma once
 
+#include "asker.h"
+
 #include <QMainWindow>
+#include <QPointer>
+#include <functional>
+#include <memory>
+#include <vector>
+
+class QAction;
+class QActionGroup;
+class QLabel;
+class QListWidget;
+class QMenu;
+class QProgressBar;
+class QSplitter;
+class QStackedWidget;
+class QToolButton;
+class QVBoxLayout;
 
 namespace kbl {
 
 class AppSettings;
 class Cli;
 class KblDocument;
+class Page;
 class ReportModel;
 class SchemaModel;
+class SettingsWindow;
 
 class MainWindow : public QMainWindow
 {
@@ -19,19 +38,104 @@ class MainWindow : public QMainWindow
 public:
     MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schema, Cli *cli, AppSettings *settings,
                QWidget *parent = nullptr);
+    ~MainWindow() override;
 
-    // Opens a .kbl.json layout (conversion of other formats comes with the shell).
+    // Opens a layout: a .kbl.json file directly, the formats yakbd converts (.klc, CLDR .xml, .dll) through it.
+    // False when it could not (the reason is in the status bar and an error dialog).
     bool openPath(const QString &path);
+    // Shows a page by its key (keyboard, touch, deadkeys, metadata, settings, windows, macos, xkb, android, ios,
+    // chromeosKeyman, targets, json); false for an unknown key.
+    bool showPage(const QString &key);
+    // Shows the part of the document a JSON pointer names, on the page that owns it.
+    void navigate(const QString &pointer);
+    // The page key that owns a pointer (navigate() shows that page).
+    static QString pageKeyFor(const QStringList &tokens, bool hasTouch);
     // Build and Build Installer/Archive for the picked target (the dialogs call these; so does --build).
     void buildLayout(const QString &folder);
     void buildArchive(const QString &file);
+    void showOpenDialog();
+    void showSettings();
+    void showAbout();
+    void status(const QString &text);
+
+    // Runs action at once, or after the person saved or discarded the unsaved changes; not at all on Cancel.
+    void guard(std::function<void()> action);
+
+    // The dialog seam: tests replace it with canned answers.
+    Asker &asker() { return *m_asker; }
+    void setAsker(std::unique_ptr<Asker> asker) { m_asker = std::move(asker); }
+
+    // The page widget for a key, if it was created (pages are created when first shown).
+    Page *pageIfCreated(const QString &key) const;
+    QString currentPageKey() const;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private:
+    struct PageEntry {
+        QString key;
+        QString title;
+        std::function<Page *()> create;
+        Page *widget = nullptr;
+    };
+
+    void createActions();
+    void createMenus();
+    void createStatusBar();
+    QWidget *createEmptyState();
+    QWidget *createEditor();
+    void registerPages();
+    void addPage(const QString &key, const QString &title, std::function<Page *()> create);
+    Page *ensurePage(int index);
+    void rebuildRecentMenu();
+    void rebuildEmptyState();
+    void syncDocument();
+    void syncUndo();
+    void syncCli();
+    void saveThen(std::function<void()> action);
+    void saveAs(std::function<void()> then);
+    void newLayout();
+    void closeLayout();
+    void openRecent(const QString &path);
+
     KblDocument *m_doc;
     ReportModel *m_report;
     SchemaModel *m_schema; // the generated forms
     Cli *m_cli;
-    AppSettings *m_settings; // recent files, the Settings window
+    AppSettings *m_settings; // recent files, Preferences
+    std::unique_ptr<Asker> m_asker;
+    QString m_importedFrom;
+    bool m_forceClose = false;
+
+    std::vector<PageEntry> m_pages;
+
+    QAction *m_new = nullptr, *m_open = nullptr, *m_save = nullptr, *m_saveAs = nullptr, *m_close = nullptr,
+            *m_quit = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_cut = nullptr, *m_copy = nullptr,
+            *m_paste = nullptr, *m_selectAll = nullptr, *m_prefs = nullptr, *m_validate = nullptr,
+            *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
+            *m_clearRecent = nullptr;
+    QActionGroup *m_appearance = nullptr;
+    QMenu *m_recentMenu = nullptr;
+    QMenu *m_layoutMenu = nullptr;
+
+    QStackedWidget *m_central = nullptr; // the empty state or the editor
+    QWidget *m_empty = nullptr;
+    QVBoxLayout *m_recentList = nullptr;
+    QLabel *m_recentHeading = nullptr;
+    QLabel *m_cliProblem = nullptr;
+    QWidget *m_editor = nullptr;
+    QLabel *m_layoutName = nullptr;
+    QLabel *m_converted = nullptr;
+    QListWidget *m_nav = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    QSplitter *m_split = nullptr;
+    QWidget *m_problemsPanel = nullptr;
+
+    QLabel *m_statusText = nullptr;
+    QProgressBar *m_busy = nullptr;
+    QToolButton *m_cliStatus = nullptr;
+    QPointer<SettingsWindow> m_settingsWindow;
 };
 
 } // namespace kbl

@@ -3,36 +3,728 @@
 #include "appsettings.h"
 #include "cli.h"
 #include "kbldocument.h"
+#include "page.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
+#include "settingswindow.h"
+#include "ui.h"
+
+#include <QAction>
+#include <QActionGroup>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QCommandLinkButton>
+#include <QDesktopServices>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QScreen>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QStatusBar>
+#include <QStyle>
+#include <QTimer>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
 
 namespace kbl {
 
 MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schema, Cli *cli, AppSettings *settings,
                        QWidget *parent)
-    : QMainWindow(parent), m_doc(doc), m_report(report), m_schema(schema), m_cli(cli), m_settings(settings)
+    : QMainWindow(parent), m_doc(doc), m_report(report), m_schema(schema), m_cli(cli), m_settings(settings),
+      m_asker(std::make_unique<DialogAsker>())
 {
-    setWindowTitle(QStringLiteral("YAKBD Editor"));
-    resize(1100, 720);
+    setObjectName(QStringLiteral("mainWindow"));
+    setMinimumSize(760, 520); // fits a 1024 x 768 screen with the taskbar, as does the default size below
+    const QRect avail = screen() ? screen()->availableGeometry() : QRect();
+    resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
+
+    registerPages();
+    createActions();
+    createMenus();
+    createStatusBar();
+    m_central = new QStackedWidget(this);
+    m_empty = createEmptyState();
+    m_editor = createEditor();
+    m_central->addWidget(m_empty);
+    m_central->addWidget(m_editor);
+    setCentralWidget(m_central);
+
+    connect(doc, &KblDocument::loadedChanged, this, &MainWindow::syncDocument);
+    connect(doc, &KblDocument::filePathChanged, this, &MainWindow::syncDocument);
+    connect(doc, &KblDocument::dirtyChanged, this, &MainWindow::syncDocument);
+    connect(doc, &KblDocument::changed, this, &MainWindow::syncDocument);
+    connect(doc, &KblDocument::undoStateChanged, this, &MainWindow::syncUndo);
+    connect(doc, &KblDocument::navigateRequested, this, &MainWindow::navigate);
+    connect(cli, &Cli::programChanged, this, &MainWindow::syncCli);
+    connect(cli, &Cli::busyChanged, this, &MainWindow::syncCli);
+    connect(cli, &Cli::finished, this, [this](const QString &op, bool ok, const QString &message) {
+        status(message);
+        if (!ok && op != QLatin1String("validate"))
+            m_problems->setChecked(true);
+    });
+    connect(cli, &Cli::imported, this, [this](const QString &source) {
+        m_importedFrom = source;
+        m_settings->addRecent(source);
+        m_settings->setLastFolder(m_settings->folderOf(source));
+        syncDocument();
+    });
+    connect(settings, &AppSettings::recentFilesChanged, this, &MainWindow::rebuildRecentMenu);
+    connect(settings, &AppSettings::recentFilesChanged, this, &MainWindow::rebuildEmptyState);
+    connect(settings, &AppSettings::appearanceChanged, this, [this] {
+        for (QAction *a : m_appearance->actions())
+            a->setChecked(a->data().toString() == m_settings->appearance());
+    });
+    rebuildRecentMenu();
+    rebuildEmptyState();
+    syncDocument();
+    syncUndo();
+    syncCli();
 }
+
+MainWindow::~MainWindow() = default;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pages: one line each, in navigation order. A page without a factory shows a placeholder until its widgets exist.
+
+void MainWindow::registerPages()
+{
+    addPage(QStringLiteral("keyboard"), tr("Keyboard"), nullptr);
+    addPage(QStringLiteral("touch"), tr("Touch Layout"), nullptr);
+    addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), nullptr);
+    addPage(QStringLiteral("metadata"), tr("Metadata"), nullptr);
+    addPage(QStringLiteral("settings"), tr("Behaviour"), nullptr);
+    addPage(QStringLiteral("windows"), tr("Windows Target"), nullptr);
+    addPage(QStringLiteral("macos"), tr("macOS Target"), nullptr);
+    addPage(QStringLiteral("xkb"), tr("Linux Target"), nullptr);
+    addPage(QStringLiteral("android"), tr("Android Target"), nullptr);
+    addPage(QStringLiteral("ios"), tr("iOS Target"), nullptr);
+    addPage(QStringLiteral("chromeosKeyman"), tr("ChromeOS, Keyman"), nullptr);
+    addPage(QStringLiteral("targets"), tr("Other Targets"), nullptr);
+    addPage(QStringLiteral("json"), tr("JSON"), nullptr);
+}
+
+void MainWindow::addPage(const QString &key, const QString &title, std::function<Page *()> create)
+{
+    if (!create)
+        create = [title] { return new PlaceholderPage(title); };
+    m_pages.push_back({key, title, std::move(create)});
+}
+
+Page *MainWindow::ensurePage(int index)
+{
+    if (index < 0 || index >= int(m_pages.size()))
+        return nullptr;
+    PageEntry &e = m_pages[size_t(index)];
+    if (!e.widget) {
+        e.widget = e.create();
+        e.widget->setObjectName(e.key + QStringLiteral("Page"));
+        m_stack->addWidget(e.widget);
+    }
+    return e.widget;
+}
+
+Page *MainWindow::pageIfCreated(const QString &key) const
+{
+    for (const PageEntry &e : m_pages)
+        if (e.key == key)
+            return e.widget;
+    return nullptr;
+}
+
+QString MainWindow::currentPageKey() const
+{
+    const int row = m_nav->currentRow();
+    return row >= 0 && row < int(m_pages.size()) ? m_pages[size_t(row)].key : QString();
+}
+
+bool MainWindow::showPage(const QString &key)
+{
+    for (int i = 0; i < int(m_pages.size()); ++i)
+        if (m_pages[size_t(i)].key == key) {
+            m_nav->setCurrentRow(i);
+            return true;
+        }
+    return false;
+}
+
+QString MainWindow::pageKeyFor(const QStringList &t, bool hasTouch)
+{
+    const QString first = t.value(0), second = t.value(1);
+    if (first == QLatin1String("touch") || first == QLatin1String("flicks") || (first == QLatin1String("keys") && hasTouch))
+        return QStringLiteral("touch");
+    if (first == QLatin1String("hardware") || first == QLatin1String("positions"))
+        return QStringLiteral("keyboard");
+    if (first == QLatin1String("deadKeys"))
+        return QStringLiteral("deadkeys");
+    if (first == QLatin1String("metadata") || first == QLatin1String("settings"))
+        return first;
+    if (first == QLatin1String("targets")) {
+        if (second == QLatin1String("windows") || second == QLatin1String("macos") || second == QLatin1String("xkb")
+            || second == QLatin1String("ios"))
+            return second;
+        if (second == QLatin1String("android") || second == QLatin1String("androidime"))
+            return QStringLiteral("android");
+        if (second == QLatin1String("chromeos") || second == QLatin1String("keyman"))
+            return QStringLiteral("chromeosKeyman");
+        return QStringLiteral("targets");
+    }
+    return QStringLiteral("json");
+}
+
+void MainWindow::navigate(const QString &pointer)
+{
+    const QStringList tokens = m_doc->splitPointer(pointer);
+    if (tokens.isEmpty())
+        return;
+    const QString key = pageKeyFor(tokens, m_doc->exists(QStringLiteral("/touch")));
+    showPage(key);
+    if (Page *p = pageIfCreated(key))
+        p->select(pointer);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Actions and menus
+
+void MainWindow::createActions()
+{
+    const bool mac = m_settings->platform() == QLatin1String("macos");
+    const bool windows = m_settings->platform() == QLatin1String("windows");
+    auto make = [this](const QString &text, const QString &name, auto slot) {
+        auto *a = new QAction(text, this);
+        a->setObjectName(name);
+        connect(a, &QAction::triggered, this, slot);
+        addAction(a); // shortcuts work while the menu bar is hidden or native
+        return a;
+    };
+    m_new = make(tr("&New"), QStringLiteral("newAction"), [this] { guard([this] { newLayout(); }); });
+    m_new->setShortcut(QKeySequence::New);
+    m_open = make(tr("&Open…"), QStringLiteral("openAction"), [this] { guard([this] { showOpenDialog(); }); });
+    m_open->setShortcut(QKeySequence::Open);
+    m_save = make(tr("&Save"), QStringLiteral("saveAction"), [this] { saveThen(nullptr); });
+    m_save->setShortcut(QKeySequence::Save);
+    m_saveAs = make(tr("Save &As…"), QStringLiteral("saveAsAction"), [this] { saveAs(nullptr); });
+    m_saveAs->setShortcut(QKeySequence::SaveAs);
+    m_close = make(tr("&Close"), QStringLiteral("closeAction"), [this] { guard([this] { closeLayout(); }); });
+    m_close->setShortcut(QKeySequence::Close);
+    m_quit = make(windows ? tr("E&xit") : tr("&Quit"), QStringLiteral("quitAction"), [this] { close(); });
+    m_quit->setShortcut(QKeySequence::Quit);
+    m_quit->setMenuRole(QAction::QuitRole);
+    m_clearRecent = new QAction(tr("&Clear Menu"), this);
+    connect(m_clearRecent, &QAction::triggered, m_settings, &AppSettings::clearRecent);
+
+    m_undo = make(tr("&Undo"), QStringLiteral("undoAction"), [this] { m_doc->undo(); });
+    m_undo->setShortcut(QKeySequence::Undo);
+    m_redo = make(tr("&Redo"), QStringLiteral("redoAction"), [this] { m_doc->redo(); });
+    m_redo->setShortcut(QKeySequence::Redo);
+    // Cut, Copy, Paste and Select All act on the focused text field (a focused field takes the keys itself).
+    auto forward = [](const char *method) {
+        return [method] {
+            QWidget *w = QApplication::focusWidget();
+            if (w && w->metaObject()->indexOfMethod(QByteArray(method) + "()") >= 0)
+                QMetaObject::invokeMethod(w, method);
+        };
+    };
+    m_cut = make(tr("Cu&t"), QStringLiteral("cutAction"), forward("cut"));
+    m_cut->setShortcut(QKeySequence::Cut);
+    m_copy = make(tr("&Copy"), QStringLiteral("copyAction"), forward("copy"));
+    m_copy->setShortcut(QKeySequence::Copy);
+    m_paste = make(tr("&Paste"), QStringLiteral("pasteAction"), forward("paste"));
+    m_paste->setShortcut(QKeySequence::Paste);
+    m_selectAll = make(tr("Select &All"), QStringLiteral("selectAllAction"), forward("selectAll"));
+    m_selectAll->setShortcut(QKeySequence::SelectAll);
+    m_prefs = make(mac ? tr("Settings…") : tr("&Preferences…"), QStringLiteral("preferencesAction"), [this] { showSettings(); });
+    m_prefs->setShortcut(QKeySequence::Preferences);
+    m_prefs->setMenuRole(QAction::PreferencesRole);
+
+    m_problems = make(tr("&Problems Panel"), QStringLiteral("problemsAction"), [] {});
+    m_problems->setCheckable(true);
+    m_problems->setChecked(true);
+    m_problems->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")));
+    m_appearance = new QActionGroup(this);
+    const std::pair<QString, QString> modes[] = {{QStringLiteral("system"), tr("Follow &System")},
+                                                 {QStringLiteral("light"), tr("&Light")},
+                                                 {QStringLiteral("dark"), tr("&Dark")}};
+    for (const auto &[mode, text] : modes) {
+        auto *a = new QAction(text, m_appearance);
+        a->setObjectName(QStringLiteral("appearance_") + mode);
+        a->setData(mode);
+        a->setCheckable(true);
+        a->setChecked(m_settings->appearance() == mode);
+        connect(a, &QAction::triggered, this, [this, mode] { m_settings->setAppearance(mode); });
+    }
+
+    m_validate = make(tr("&Validate"), QStringLiteral("validateAction"), [this] {
+        m_problems->setChecked(true);
+        m_cli->validate();
+    });
+    m_validate->setShortcut(QKeySequence(Qt::Key_F7));
+
+    m_spec = make(tr("Format &Specification"), QStringLiteral("specAction"), [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/yakbd/kbl-spec/blob/main/SPEC.md")));
+    });
+    m_cliHelp = make(tr("Command-Line &Tool"), QStringLiteral("cliHelpAction"), [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/yakbd/yakbd-cli#readme")));
+    });
+    m_about = make(tr("&About YAKBD Editor"), QStringLiteral("aboutAction"), [this] { showAbout(); });
+    m_about->setMenuRole(QAction::AboutRole);
+}
+
+void MainWindow::createMenus()
+{
+    QMenu *file = menuBar()->addMenu(tr("&File"));
+    file->setObjectName(QStringLiteral("fileMenu"));
+    file->addAction(m_new);
+    file->addAction(m_open);
+    m_recentMenu = file->addMenu(tr("Open &Recent"));
+    m_recentMenu->setObjectName(QStringLiteral("recentMenu"));
+    file->addSeparator();
+    file->addAction(m_save);
+    file->addAction(m_saveAs);
+    file->addSeparator();
+    file->addAction(m_close);
+    file->addSeparator();
+    file->addAction(m_quit);
+
+    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    edit->setObjectName(QStringLiteral("editMenu"));
+    edit->addAction(m_undo);
+    edit->addAction(m_redo);
+    edit->addSeparator();
+    edit->addAction(m_cut);
+    edit->addAction(m_copy);
+    edit->addAction(m_paste);
+    edit->addAction(m_selectAll);
+    edit->addSeparator();
+    edit->addAction(m_prefs);
+
+    QMenu *view = menuBar()->addMenu(tr("&View"));
+    view->setObjectName(QStringLiteral("viewMenu"));
+    view->addAction(m_problems);
+    view->addSeparator();
+    QMenu *appearance = view->addMenu(tr("&Appearance"));
+    appearance->setObjectName(QStringLiteral("appearanceMenu"));
+    appearance->addActions(m_appearance->actions());
+
+    // Layout › Target, Pin, Derive and the Build commands join Validate here with the Problems panel.
+    m_layoutMenu = menuBar()->addMenu(tr("&Layout"));
+    m_layoutMenu->setObjectName(QStringLiteral("layoutMenu"));
+    m_layoutMenu->addAction(m_validate);
+
+    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->setObjectName(QStringLiteral("helpMenu"));
+    help->addAction(m_spec);
+    help->addAction(m_cliHelp);
+    help->addSeparator();
+    help->addAction(m_about);
+}
+
+void MainWindow::rebuildRecentMenu()
+{
+    m_recentMenu->clear();
+    const QStringList recent = m_settings->recentFiles();
+    for (int i = 0; i < recent.size(); ++i) {
+        const QString path = recent[i];
+        QAction *a = m_recentMenu->addAction((i < 9 ? QStringLiteral("&%1  ").arg(i + 1) : QString()) + m_settings->fileName(path));
+        a->setToolTip(m_settings->nativePath(path));
+        connect(a, &QAction::triggered, this, [this, path] { openRecent(path); });
+    }
+    m_recentMenu->addSeparator();
+    m_recentMenu->addAction(m_clearRecent);
+    m_recentMenu->setEnabled(!recent.isEmpty());
+}
+
+void MainWindow::createStatusBar()
+{
+    m_statusText = new QLabel(this);
+    m_statusText->setObjectName(QStringLiteral("statusText"));
+    m_statusText->setMinimumWidth(1); // long messages elide instead of widening the window
+    statusBar()->addWidget(m_statusText, 1);
+    m_busy = new QProgressBar(this);
+    m_busy->setRange(0, 0);
+    m_busy->setMaximumWidth(80);
+    m_busy->setMaximumHeight(14);
+    m_busy->setTextVisible(false);
+    m_busy->setAccessibleName(tr("Working"));
+    statusBar()->addPermanentWidget(m_busy);
+    m_cliStatus = new QToolButton(this);
+    m_cliStatus->setObjectName(QStringLiteral("cliStatus"));
+    m_cliStatus->setAutoRaise(true);
+    connect(m_cliStatus, &QToolButton::clicked, this, &MainWindow::showSettings);
+    statusBar()->addPermanentWidget(m_cliStatus);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Window content
+
+QWidget *MainWindow::createEmptyState()
+{
+    auto *page = new QWidget(this);
+    page->setObjectName(QStringLiteral("emptyState"));
+    auto *outer = new QHBoxLayout(page);
+    auto *column = new QWidget(page);
+    column->setMaximumWidth(460);
+    outer->addStretch(1);
+    outer->addWidget(column, 3);
+    outer->addStretch(1);
+    auto *v = new QVBoxLayout(column);
+    v->addStretch(1);
+    auto *title = new QLabel(tr("No layout open"), column);
+    title->setFont(ui::font(ui::Title));
+    v->addWidget(title);
+    auto *text = new QLabel(tr("Open a .kbl.json layout, or an MSKLC .klc file, a CLDR keyboard or a Windows layout DLL "
+                               "to convert it. New starts from a small QWERTY template."), column);
+    text->setWordWrap(true);
+    v->addWidget(text);
+    auto *buttons = new QHBoxLayout;
+    auto *open = new QPushButton(m_open->text().remove(QLatin1Char('&')), column);
+    open->setObjectName(QStringLiteral("emptyOpen"));
+    open->setDefault(true);
+    connect(open, &QPushButton::clicked, m_open, &QAction::trigger);
+    auto *create = new QPushButton(m_new->text().remove(QLatin1Char('&')), column);
+    create->setObjectName(QStringLiteral("emptyNew"));
+    connect(create, &QPushButton::clicked, m_new, &QAction::trigger);
+    buttons->addWidget(open);
+    buttons->addWidget(create);
+    buttons->addStretch(1);
+    v->addLayout(buttons);
+    m_recentHeading = new QLabel(tr("Recent"), column);
+    m_recentHeading->setFont(ui::font(ui::Subtitle));
+    v->addSpacing(8);
+    v->addWidget(m_recentHeading);
+    m_recentList = new QVBoxLayout;
+    m_recentList->setSpacing(0);
+    v->addLayout(m_recentList);
+    m_cliProblem = new QLabel(column);
+    m_cliProblem->setObjectName(QStringLiteral("cliProblem"));
+    m_cliProblem->setWordWrap(true);
+    v->addWidget(m_cliProblem);
+    v->addStretch(2);
+    page->setFocusProxy(open);
+    return page;
+}
+
+void MainWindow::rebuildEmptyState()
+{
+    while (QLayoutItem *item = m_recentList->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    const QStringList recent = m_settings->recentFiles().mid(0, 5);
+    for (const QString &path : recent) {
+        auto *b = new QCommandLinkButton(m_settings->fileName(path), m_settings->nativePath(path), m_empty);
+        connect(b, &QCommandLinkButton::clicked, this, [this, path] { openRecent(path); });
+        m_recentList->addWidget(b);
+    }
+    m_recentHeading->setVisible(!recent.isEmpty());
+}
+
+QWidget *MainWindow::createEditor()
+{
+    auto *editor = new QSplitter(Qt::Horizontal, this);
+    editor->setObjectName(QStringLiteral("editor"));
+    editor->setChildrenCollapsible(false);
+
+    auto *side = new QWidget(editor);
+    side->setObjectName(QStringLiteral("navigationPane"));
+    auto *sv = new QVBoxLayout(side);
+    sv->setContentsMargins(0, 0, 0, 0);
+    m_layoutName = new QLabel(side);
+    m_layoutName->setObjectName(QStringLiteral("layoutName"));
+    m_layoutName->setFont(ui::font(ui::Subtitle));
+    m_layoutName->setContentsMargins(8, 8, 8, 0);
+    m_layoutName->setMinimumWidth(1);
+    sv->addWidget(m_layoutName);
+    m_converted = new QLabel(side);
+    m_converted->setObjectName(QStringLiteral("convertedNote"));
+    m_converted->setFont(ui::font(ui::Caption));
+    m_converted->setWordWrap(true);
+    m_converted->setContentsMargins(8, 0, 8, 0);
+    sv->addWidget(m_converted);
+    m_nav = new QListWidget(side);
+    m_nav->setObjectName(QStringLiteral("sidebar"));
+    m_nav->setAccessibleName(tr("Sections"));
+    m_nav->setProperty("winuiNavigationView", true);
+    m_nav->setFrameShape(QFrame::NoFrame);
+    for (const PageEntry &e : m_pages)
+        m_nav->addItem(e.title);
+    sv->addWidget(m_nav, 1);
+    side->setMinimumWidth(156);
+    side->setMaximumWidth(260);
+
+    m_split = new QSplitter(Qt::Vertical, editor);
+    m_split->setChildrenCollapsible(false);
+    m_stack = new QStackedWidget(m_split);
+    m_stack->setObjectName(QStringLiteral("pages"));
+    m_split->addWidget(m_stack);
+    // Stands in for the Problems panel (report filters, list, Output) until it is built.
+    m_problemsPanel = new QWidget(m_split);
+    m_problemsPanel->setObjectName(QStringLiteral("problemsPanel"));
+    auto *pv = new QVBoxLayout(m_problemsPanel);
+    auto *pl = new QLabel(tr("Problems"), m_problemsPanel);
+    pl->setFont(ui::font(ui::Subtitle));
+    pv->addWidget(pl);
+    pv->addStretch(1);
+    m_split->addWidget(m_problemsPanel);
+    m_split->setStretchFactor(0, 4);
+    m_split->setStretchFactor(1, 1);
+    connect(m_problems, &QAction::toggled, m_problemsPanel, &QWidget::setVisible);
+
+    editor->addWidget(side);
+    editor->addWidget(m_split);
+    editor->setStretchFactor(1, 1);
+    editor->setSizes({width() < 1100 ? 156 : 190, width()});
+
+    connect(m_nav, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (Page *p = ensurePage(row))
+            m_stack->setCurrentWidget(p);
+    });
+    m_nav->setCurrentRow(0);
+    return editor;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// State
+
+void MainWindow::syncDocument()
+{
+    const bool loaded = m_doc->loaded();
+    if (loaded) {
+        setWindowTitle(m_doc->displayName() + QStringLiteral("[*] – ") + QGuiApplication::applicationDisplayName());
+        setWindowModified(m_doc->dirty());
+        // The forms use the schema of the file's format version.
+        m_schema->setVersion(m_doc->formatVersion());
+        const QString name = m_doc->valueAt(QStringLiteral("/metadata/name")).toString();
+        m_layoutName->setText(name.isEmpty() ? m_doc->displayName() : name);
+        m_converted->setText(tr("Converted from %1, not saved yet").arg(m_settings->fileName(m_importedFrom)));
+        m_converted->setVisible(!m_importedFrom.isEmpty());
+    } else {
+        setWindowTitle(QGuiApplication::applicationDisplayName());
+        setWindowModified(false);
+    }
+    QWidget *want = loaded ? m_editor : m_empty;
+    if (m_central->currentWidget() != want) {
+        m_central->setCurrentWidget(want);
+        if (isVisible())
+            (loaded ? static_cast<QWidget *>(m_nav) : m_empty)->setFocus();
+    }
+    for (QAction *a : {m_save, m_saveAs, m_close})
+        a->setEnabled(loaded);
+    m_validate->setEnabled(loaded && m_cli->available() && !m_cli->busy());
+}
+
+void MainWindow::syncUndo()
+{
+    m_undo->setText(m_doc->undoText().isEmpty() ? tr("&Undo") : tr("&Undo %1").arg(m_doc->undoText()));
+    m_redo->setText(m_doc->redoText().isEmpty() ? tr("&Redo") : tr("&Redo %1").arg(m_doc->redoText()));
+    m_undo->setEnabled(m_doc->canUndo());
+    m_redo->setEnabled(m_doc->canRedo());
+}
+
+void MainWindow::syncCli()
+{
+    const bool ok = m_cli->available();
+    m_cliStatus->setText(ok ? tr("yakbd %1").arg(m_cli->version()) : tr("yakbd not found"));
+    m_cliStatus->setToolTip(ok ? m_settings->nativePath(m_cli->program()) : m_cli->problem());
+    m_cliStatus->setAccessibleName(m_cliStatus->text());
+    m_busy->setVisible(m_cli->busy());
+    m_cliProblem->setText(m_cli->problem() + QLatin1Char(' ')
+                          + tr("Editing works without it; checking, converting and building need it."));
+    m_cliProblem->setVisible(!ok);
+    m_validate->setEnabled(m_doc->loaded() && ok && !m_cli->busy());
+}
+
+void MainWindow::status(const QString &text)
+{
+    m_statusText->setText(text);
+    m_statusText->setToolTip(text);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Commands
 
 bool MainWindow::openPath(const QString &path)
 {
-    if (!m_doc->open(path))
+    if (Cli::needsImport(path)) {
+        if (!m_cli->available()) {
+            const QString why = tr("Opening %1 needs the yakbd tool: %2").arg(m_settings->fileName(path), m_cli->problem());
+            status(why);
+            m_asker->error(this, why);
+            return false;
+        }
+        m_report->clear();
+        status(tr("Converting %1…").arg(m_settings->fileName(path)));
+        return m_cli->importLayout(path);
+    }
+    if (!m_doc->open(path)) {
+        status(m_doc->lastError());
+        m_asker->error(this, m_doc->lastError());
         return false;
+    }
+    m_settings->addRecent(path);
+    m_settings->setLastFolder(m_settings->folderOf(path));
+    m_importedFrom.clear();
     m_report->clear();
-    setWindowTitle(m_doc->displayName() + QStringLiteral(" - YAKBD Editor"));
+    syncDocument();
+    status(tr("Opened %1").arg(m_doc->displayName()));
     return true;
+}
+
+void MainWindow::openRecent(const QString &path)
+{
+    guard([this, path] { openPath(path); });
+}
+
+void MainWindow::showOpenDialog()
+{
+    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.klc *.xml *.dll)"),
+                                     tr("YAKBD layouts (*.kbl.json)"),
+                                     tr("MSKLC source files (*.klc)"),
+                                     tr("CLDR keyboards (*.xml)"),
+                                     tr("Windows layout DLLs (*.dll)"),
+                                     tr("All files (*)")};
+    m_asker->openFile(this, tr("Open Layout"), m_settings->lastFolder(), filters, [this](const QString &path) {
+        if (!path.isEmpty())
+            openPath(path);
+    });
+}
+
+void MainWindow::newLayout()
+{
+    m_doc->newDocument();
+    m_report->clear();
+    m_importedFrom.clear();
+    syncDocument();
+    status(tr("New layout from the template; choose Save As to name it"));
+}
+
+void MainWindow::closeLayout()
+{
+    m_doc->close();
+    m_report->clear();
+    m_importedFrom.clear();
+    syncDocument();
+}
+
+void MainWindow::guard(std::function<void()> action)
+{
+    if (!m_doc->loaded() || !m_doc->dirty()) {
+        action();
+        return;
+    }
+    m_asker->unsaved(this, m_doc->displayName(), [this, action](Asker::Unsaved answer) {
+        if (answer == Asker::Unsaved::Save)
+            saveThen(action);
+        else if (answer == Asker::Unsaved::Discard)
+            action();
+    });
+}
+
+void MainWindow::saveThen(std::function<void()> action)
+{
+    if (m_doc->filePath().isEmpty()) {
+        saveAs(std::move(action));
+        return;
+    }
+    if (!m_doc->save()) {
+        m_asker->error(this, m_doc->lastError());
+        return;
+    }
+    status(tr("Saved %1").arg(m_doc->displayName()));
+    if (action)
+        action();
+}
+
+void MainWindow::saveAs(std::function<void()> then)
+{
+    const QString folder = m_settings->lastFolder();
+    const QString suggested = (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + m_doc->fileNameForCli();
+    m_asker->saveFile(this, tr("Save Layout As"), suggested, {tr("YAKBD layouts (*.kbl.json)")}, QStringLiteral("kbl.json"),
+                      [this, then](QString path) {
+                          if (path.isEmpty())
+                              return;
+                          if (!path.endsWith(QLatin1String(".kbl.json"))) {
+                              if (path.endsWith(QLatin1String(".json")))
+                                  path.chop(5);
+                              path += QStringLiteral(".kbl.json");
+                          }
+                          if (!m_doc->saveAs(path)) {
+                              m_asker->error(this, m_doc->lastError());
+                              return;
+                          }
+                          m_settings->addRecent(path);
+                          m_settings->setLastFolder(m_settings->folderOf(path));
+                          m_importedFrom.clear();
+                          syncDocument();
+                          status(tr("Saved %1").arg(m_doc->displayName()));
+                          if (then)
+                              then();
+                      });
 }
 
 void MainWindow::buildLayout(const QString &folder)
 {
+    status(tr("Building…"));
     m_cli->compile(folder);
 }
 
 void MainWindow::buildArchive(const QString &file)
 {
+    const QString label = m_cli->targetInfo().value(QStringLiteral("label")).toString();
+    status(m_cli->target() == QLatin1String("windows") ? tr("Building the installer…") : tr("Building the %1 archive…").arg(label));
     m_cli->buildInstaller(file);
+}
+
+void MainWindow::showSettings()
+{
+    if (!m_settingsWindow)
+        m_settingsWindow = new SettingsWindow(m_settings, m_cli, [this]() -> Asker & { return *m_asker; }, this);
+    m_settingsWindow->show();
+    m_settingsWindow->raise();
+    m_settingsWindow->activateWindow();
+}
+
+void MainWindow::showAbout()
+{
+    auto *box = new QMessageBox(this);
+    box->setObjectName(QStringLiteral("aboutBox"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowTitle(tr("About YAKBD Editor"));
+    box->setIconPixmap(QApplication::windowIcon().pixmap(56, 56));
+    box->setTextFormat(Qt::RichText);
+    box->setText(QStringLiteral("<b>%1</b><br>%2").arg(tr("YAKBD Editor"), tr("Version %1").arg(m_settings->version())));
+    box->setInformativeText(
+        QStringLiteral("<p>%1</p><p>%2<br>%3</p><p>%4</p>")
+            .arg(tr("Edits .kbl.json keyboard layouts. Checking, converting and building are done by the yakbd "
+                    "command-line tool."),
+                 tr("yakbd: %1").arg(m_cli->available() ? m_cli->version() : tr("not found")),
+                 tr("Qt %1, style %2").arg(m_settings->qtVersion(), QApplication::style()->name()),
+                 tr("MIT-0 licence. Uses Qt under the GNU LGPL v3, dynamically linked; see the NOTICE file. "
+                    "<a href=\"https://github.com/yakbd\">github.com/yakbd</a>")));
+    box->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    box->setStandardButtons(QMessageBox::Close);
+    box->open();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_forceClose || !m_doc->loaded() || !m_doc->dirty()) {
+        m_forceClose = false;
+        if (m_settingsWindow)
+            m_settingsWindow->close();
+        event->accept();
+        return;
+    }
+    event->ignore();
+    guard([this] {
+        m_forceClose = true;
+        QTimer::singleShot(0, this, &QWidget::close); // not from inside this close event
+    });
 }
 
 } // namespace kbl

@@ -31,9 +31,14 @@ yakbd_test(tst_document)
 yakbd_test(tst_cli)
 yakbd_test(tst_appsettings)
 
+# The widgets (offscreen; on Windows and macOS with the native platform).
+qt_add_executable(tst_mainwindow tst_mainwindow.cpp)
+target_link_libraries(tst_mainwindow PRIVATE kblui Qt6::Test)
+add_test(NAME tst_mainwindow COMMAND tst_mainwindow)
+set_tests_properties(tst_mainwindow PROPERTIES ENVIRONMENT "${test_env}")
+
 # Screenshots in light and dark under Xvfb with the GTK platform theme (Linux, when xvfb-run exists).
-# Off until the Widgets main window grabs again (--grab).
-option(YAKBD_GUI_SCREENSHOTS "Register the screenshots test (needs the Widgets main window's --grab)" OFF)
+option(YAKBD_GUI_SCREENSHOTS "Register the screenshots test" ON)
 find_program(XVFB_RUN xvfb-run)
 if(YAKBD_GUI_SCREENSHOTS AND XVFB_RUN AND UNIX AND NOT APPLE)
   add_test(NAME screenshots

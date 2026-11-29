@@ -47,10 +47,19 @@ qt_add_resources(kblcore yakbd
     resources/icons/yakbd.svg
 )
 
-# qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built (removed in W12).
+# The widgets: the main window, its pages and dialogs (the app and the widget tests link them).
+add_library(kblui STATIC
+  src/ui/asker.cpp src/ui/asker.h
+  src/ui/mainwindow.cpp src/ui/mainwindow.h
+  src/ui/page.cpp src/ui/page.h
+  src/ui/settingswindow.cpp src/ui/settingswindow.h
+  src/ui/ui.h
+)
+target_link_libraries(kblui PUBLIC kblcore Qt6::Widgets)
+
+# qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE
   src/main.cpp
-  src/ui/mainwindow.cpp src/ui/mainwindow.h
 )
 set_target_properties(yakbd-gui PROPERTIES
   OUTPUT_NAME yakbd-gui
@@ -80,7 +89,7 @@ if(WIN32)
     target_sources(yakbd-gui PRIVATE packaging/windows/yakbd-gui.manifest)
   endif()
 endif()
-target_link_libraries(yakbd-gui PRIVATE kblcore Qt6::Widgets Qt6::Svg)
+target_link_libraries(yakbd-gui PRIVATE kblui Qt6::Widgets Qt6::Svg)
 
 include(GNUInstallDirs)
 install(TARGETS yakbd-gui

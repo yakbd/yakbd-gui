@@ -1,7 +1,8 @@
 # tests/
 
-Qt Test (`tst_jsontree`, `tst_document`, `tst_cli`, `tst_appsettings`) and `screenshots.sh` + `pngstat` (light and
-dark shots must exist, not be blank and differ; off on branch `widgets` until `--grab` returns, `-DYAKBD_GUI_SCREENSHOTS=ON`).
+Qt Test (`tst_jsontree`, `tst_document`, `tst_cli`, `tst_appsettings`, widget tests `tst_mainwindow`, ...) and
+`screenshots.sh` + `pngstat` (light and dark shots must exist, not be blank and differ). Widget tests find widgets
+by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and assert against the document.
 `tst_qml`/`qml/tst_views.qml` and `tst_window` (QML) are no longer built; the Widgets tests replace them. Run all with
 `ctest --test-dir build --output-on-failure`; one with `ctest --test-dir build -R tst_document --output-on-failure`.
 

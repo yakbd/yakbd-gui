@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QApplication>
 #include <QIcon>
+#include <QImage>
+#include <QPixmap>
 #include <QStyle>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -225,16 +227,7 @@ int main(int argc, char *argv[])
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
-    // Qt Widgets port: the window is still a stub; these flags need the full window and stop here rather
-    // than run a window that cannot do what they ask.
-    for (const QCommandLineOption *o : {&grab, &page, &select, &openDialog})
-        if (cl.isSet(*o)) {
-            std::fprintf(stderr, "--%s is not available yet (the Widgets main window is not finished)\n",
-                         qPrintable(o->names().first()));
-            return 2;
-        }
-
-    if (cl.isSet(noSettings) || cl.isSet(buildOpt))
+    if (cl.isSet(noSettings) || cl.isSet(grab) || cl.isSet(buildOpt))
         AppSettings::setPersistent(false);
     AppSettings settings;
     settings.setStyleName(app.style()->name());
@@ -261,9 +254,15 @@ int main(int argc, char *argv[])
         std::printf("check open FAIL %s\n", qPrintable(doc.lastError()));
         return 1;
     }
-    // --build waits for the first validation after opening (the finished window starts it on open).
+    if (cl.isSet(page) && !win.showPage(cl.value(page)))
+        std::fprintf(stderr, "--page %s: no such page\n", qPrintable(cl.value(page)));
+    if (cl.isSet(select))
+        doc.navigate(cl.value(select));
+    // --build waits for the first validation after opening.
     if (cl.isSet(validate) || cl.isSet(buildOpt))
         cli.validate();
+    if (cl.isSet(openDialog))
+        QTimer::singleShot(800, &win, [&win] { win.showOpenDialog(); });
 
     if (cl.isSet(buildOpt) && (files.isEmpty()
                                 || !buildCheck(&win, &cli, &doc, &report, cl.value(buildOpt),
@@ -271,5 +270,18 @@ int main(int argc, char *argv[])
         return 1;
 
     win.show();
+    if (cl.isSet(grab)) {
+        const QString out = cl.value(grab);
+        QTimer::singleShot(cl.value(grabDelay).toInt(), &app, [&, out] {
+            const QImage img = win.grab().toImage();
+            const bool ok = !img.isNull() && img.save(out);
+            std::printf("grab %s %dx%d style=%s platform=%s dark=%d target=%s report=%s %s\n", qPrintable(out), img.width(),
+                        img.height(), qPrintable(app.style()->name()), qPrintable(QGuiApplication::platformName()),
+                        int(settings.dark()), qPrintable(cli.target()), qPrintable(reportCounts(report)),
+                        ok ? "saved" : "FAILED");
+            std::fflush(stdout);
+            QCoreApplication::exit(ok ? 0 : 3);
+        });
+    }
     return app.exec();
 }

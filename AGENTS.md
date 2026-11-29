@@ -37,7 +37,7 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
   2 = unknown target or command, `compile`/`installer -target T -h` for the rest; `tst_cli` targetList checks both
   agree). It passes `-target`; Windows keeps the command lines of the CLI before targets (`validate -windows`, no
   `-target`), so the pinned release still works. Only `compile` gets `-runtime`.
-- Branch `widgets`: the UI moves to Qt Widgets in `src/ui/` (`MainWindow` is still a stub: no pages or menus yet);
+- Branch `widgets`: the UI moves to Qt Widgets in `src/ui/` (`MainWindow`: actions, menus, navigation with pages created on first show, one `addPage` line each, placeholders until a page is written; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`; `settingswindow.*` is Preferences);
   `qml/` is the former QML module `Yakbd`, kept unbuilt as the port's reference (own AGENTS.md); `resources/`: schemas,
   New template, icon (`:/yakbd/...`, in `kblcore`). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`:
   packages and the release (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.
