@@ -9,7 +9,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
-#include <QIntValidator>
+#include <QRegularExpressionValidator>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -116,8 +116,8 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
         buttons->addStretch(1);
         v->addLayout(buttons);
         v->addStretch(2);
-        connect(m_cli, &Cli::busyChanged, this, &TouchPage::reload);
-        connect(m_cli, &Cli::programChanged, this, &TouchPage::reload);
+        connect(m_cli, &Cli::busyChanged, this, &TouchPage::syncDerive);
+        connect(m_cli, &Cli::programChanged, this, &TouchPage::syncDerive);
     }
     outer->addWidget(m_empty);
 
@@ -200,7 +200,8 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
         m_minWidth->setObjectName(QStringLiteral("touchMinWidth"));
         m_minWidth->setAccessibleName(tr("Minimum device width in millimetres"));
         m_minWidth->setPlaceholderText(tr("any"));
-        m_minWidth->setValidator(new QIntValidator(1, 999, m_minWidth));
+        // Empty is accepted: it removes the member.
+        m_minWidth->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("^$|[1-9]\\d{0,2}")), m_minWidth));
         m_minWidth->setMaximumWidth(64);
         from->setBuddy(m_minWidth);
         connect(m_minWidth, &QLineEdit::editingFinished, this, [this] {
@@ -209,6 +210,7 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
             if (text != (have.isValid() ? QString::number(have.toInt()) : QString()))
                 setMember(QStringLiteral("minDeviceWidth"), text.isEmpty() ? QVariant() : QVariant(text.toInt()),
                           tr("Minimum width"));
+            m_minWidth->setModified(false);
         });
         bar->addWidget(m_minWidth);
         bar->addWidget(subtle(tr("mm wide"), column));
@@ -442,13 +444,7 @@ void TouchPage::reload()
     const bool any = !sets.isEmpty();
     m_empty->setVisible(m_doc->loaded() && !any);
     m_content->setVisible(any);
-    {
-        const bool hardware = m_doc->countAt(QStringLiteral("/hardware/layers")) > 0;
-        m_derive->setEnabled(hardware && !m_cli->deriveTarget().isEmpty() && !m_cli->busy()
-                             && !m_doc->exists(QStringLiteral("/touch")));
-        m_derive->setToolTip(!hardware ? tr("The layout has no hardware layers")
-                                       : tr("Needs a yakbd tool with an on-screen target (Android on-screen or iOS)"));
-    }
+    syncDerive();
     if (!any) {
         emit placeChanged();
         return;
@@ -476,6 +472,15 @@ void TouchPage::reload()
     emit placeChanged();
 }
 
+void TouchPage::syncDerive()
+{
+    const bool hardware = m_doc->countAt(QStringLiteral("/hardware/layers")) > 0;
+    m_derive->setEnabled(hardware && !m_cli->deriveTarget().isEmpty() && !m_cli->busy()
+                         && !m_doc->exists(QStringLiteral("/touch")));
+    m_derive->setToolTip(!hardware ? tr("The layout has no hardware layers")
+                                   : tr("Needs a yakbd tool with an on-screen target (Android on-screen or iOS)"));
+}
+
 void TouchPage::syncSet(const QVariantMap &set)
 {
     m_deviceClass->setItemText(0, set.value(QStringLiteral("shownClass")).toString() == QLatin1String("tablet")
@@ -485,7 +490,8 @@ void TouchPage::syncSet(const QVariantMap &set)
     const QString orientation = set.value(QStringLiteral("orientation")).toString();
     selectData(m_orientation, orientation);
     const QVariant width = set.value(QStringLiteral("minDeviceWidth"));
-    if (!m_minWidth->hasFocus())
+    // Text being typed stays; it belongs to this set (showSet drops it when the set changes).
+    if (!(m_minWidth->hasFocus() && m_minWidth->isModified()))
         m_minWidth->setText(width.isValid() && !width.isNull() ? QString::number(width.toInt()) : QString());
     {
         const QSignalBlocker block(m_systemRow);
@@ -525,6 +531,7 @@ void TouchPage::syncRowTools()
 
 void TouchPage::showSet(int set)
 {
+    m_minWidth->setModified(false);
     m_set = qMax(0, set);
     m_layer = 0;
     m_openedKey.clear();

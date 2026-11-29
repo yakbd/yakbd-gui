@@ -57,6 +57,7 @@ protected:
 private:
     QWidget *createPanel();
     void reload();
+    void syncDerive();
     void syncSet(const QVariantMap &set);
     void syncLayers(const QVariantList &layers);
     void syncRowTools();

@@ -21,6 +21,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStyle>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
@@ -126,9 +127,12 @@ private slots:
         QSignalSpy edit(deck(), &KeyDeck::editRequested);
         QTest::keyClick(deck(), Qt::Key_Return);
         QCOMPARE(edit.count(), 1);
-        // The row tools sit just before the keys in the tab order.
+        // The row tools sit just before the keys in the tab order (where Tab reaches buttons at all: not by default
+        // on macOS).
         auto *addBelow = find<QToolButton>("touchAddRowBelow");
         QVERIFY(addBelow->isEnabled());
+        if (QGuiApplication::styleHints()->tabFocusBehavior() != Qt::TabFocusAllControls)
+            QSKIP("Tab reaches only text fields and lists on this platform");
         for (int i = 0; i < 6 && !addBelow->hasFocus(); ++i)
             QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : win, Qt::Key_Backtab);
         QVERIFY2(addBelow->hasFocus(), "Tab does not reach Add Row Below");
@@ -312,6 +316,34 @@ private slots:
         QCOMPARE(doc->touchLayers(1).size(), last);
         QCOMPARE(page()->layerIndex(), 0);
         QCOMPARE(doc->undoStack()->count(), steps + 6);
+    }
+
+    void minWidthBelongsToItsSet()
+    {
+        auto *sets = find<QTabBar>("touchSetRow");
+        auto *minWidth = find<QLineEdit>("touchMinWidth");
+        sets->setCurrentIndex(1);
+        const int steps = doc->undoStack()->count();
+        // Typed but not committed, then another set: the text is dropped, never written to the other set.
+        minWidth->setFocus();
+        minWidth->selectAll();
+        QTest::keyClicks(minWidth, QStringLiteral("55"));
+        sets->setCurrentIndex(0);
+        QCOMPARE(page()->setIndex(), 0);
+        QVERIFY(minWidth->text().isEmpty()); // set 0 has none
+        deck()->setFocus();
+        QTRY_VERIFY(deck()->hasFocus());
+        QVERIFY(!doc->exists(QStringLiteral("/touch/0/minDeviceWidth")));
+        QCOMPARE(doc->undoStack()->count(), steps);
+        // Emptied: the member goes.
+        sets->setCurrentIndex(1);
+        QVERIFY(!minWidth->text().isEmpty());
+        minWidth->setFocus();
+        minWidth->selectAll();
+        QTest::keyClick(minWidth, Qt::Key_Delete);
+        QTest::keyClick(minWidth, Qt::Key_Return);
+        QVERIFY(!doc->exists(QStringLiteral("/touch/1/minDeviceWidth")));
+        QCOMPARE(doc->undoStack()->count(), steps + 1);
     }
 
     void emptyStateAndFollowsTheDocument()

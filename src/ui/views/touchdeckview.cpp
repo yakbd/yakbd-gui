@@ -67,6 +67,7 @@ QString TouchDeckView::placeName(int row, int index)
 
 void TouchDeckView::refresh()
 {
+    endDrag(); // the keys change under a drag (undo by keyboard): it ends
     std::vector<Key> keys;
     m_rows.clear();
     const QVariantMap layout = m_doc->touchLayout(m_set, m_layer);
