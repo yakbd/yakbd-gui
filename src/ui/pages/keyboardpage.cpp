@@ -1,0 +1,233 @@
+#include "keyboardpage.h"
+
+#include "kbldocument.h"
+#include "keypanel.h"
+#include "ui/views/keydeckview.h"
+
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QPainter>
+#include <QSignalBlocker>
+#include <QTabBar>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace kbl {
+
+namespace {
+
+// A key cap of the legend, drawn as the keyboard draws it.
+class Swatch : public QWidget
+{
+public:
+    Swatch(KeyDeck::Key key, QWidget *parent) : QWidget(parent), m_key(std::move(key)) { setFixedSize(24, 22); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        KeyDeck::paintCap(p, QRectF(rect()).adjusted(1, 1, -1, -1), m_key, 29, false, palette());
+    }
+
+private:
+    KeyDeck::Key m_key;
+};
+
+} // namespace
+
+KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_doc(doc)
+{
+    auto *outer = new QHBoxLayout(this);
+    auto *left = new QVBoxLayout;
+    outer->addLayout(left, 1);
+
+    auto *bar = new QHBoxLayout;
+    auto *label = new QLabel(tr("Layer"), this);
+    bar->addWidget(label);
+    m_tabs = new QTabBar(this);
+    m_tabs->setObjectName(QStringLiteral("layerRow"));
+    m_tabs->setAccessibleName(tr("Layers"));
+    m_tabs->setUsesScrollButtons(true);
+    m_tabs->setExpanding(false);
+    m_tabs->setElideMode(Qt::ElideNone);
+    m_tabs->setDrawBase(false);
+    m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    label->setBuddy(m_tabs);
+    bar->addWidget(m_tabs, 1);
+    m_allLayers = new QToolButton(this);
+    m_allLayers->setObjectName(QStringLiteral("allLayersButton"));
+    m_allLayers->setText(tr("All Layers…"));
+    m_allLayers->setAccessibleName(tr("All layers"));
+    m_allLayers->setPopupMode(QToolButton::InstantPopup);
+    m_layerMenu = new QMenu(m_allLayers);
+    m_layerMenu->setObjectName(QStringLiteral("layerMenu"));
+    m_allLayers->setMenu(m_layerMenu);
+    bar->addWidget(m_allLayers);
+    left->addLayout(bar);
+    connect(m_tabs, &QTabBar::currentChanged, this, [this](int i) {
+        if (i >= 0)
+            setLayerIndex(i);
+    });
+    connect(m_layerMenu, &QMenu::aboutToShow, this, [this] {
+        m_layerMenu->clear();
+        for (const QVariant &v : m_doc->layers()) {
+            const QVariantMap m = v.toMap();
+            const int index = m.value(QStringLiteral("index")).toInt();
+            const QString id = m.value(QStringLiteral("id")).toString();
+            QAction *a = m_layerMenu->addAction(m.value(QStringLiteral("label")).toString()
+                                                + (id.isEmpty() ? QString() : QStringLiteral("  (%1)").arg(id)));
+            a->setCheckable(true);
+            a->setChecked(index == m_layer);
+            connect(a, &QAction::triggered, this, [this, index] { setLayerIndex(index); });
+        }
+    });
+
+    m_noLayers = new QLabel(tr("This layout has no hardware layers. Add them in the JSON page (hardware.layers)."), this);
+    m_noLayers->setWordWrap(true);
+    left->addWidget(m_noLayers);
+
+    m_deck = new KeyDeckView(doc, this);
+    m_deck->setObjectName(QStringLiteral("keyboardView"));
+    left->addWidget(m_deck);
+
+    m_legend = new QWidget(this);
+    auto *legend = new QHBoxLayout(m_legend);
+    legend->setContentsMargins(0, 0, 0, 0);
+    const auto addLegend = [&](KeyDeck::Key k, const QString &text) {
+        legend->addWidget(new Swatch(std::move(k), m_legend));
+        auto *l = new QLabel(text, m_legend);
+        l->setWordWrap(true);
+        legend->addWidget(l, 1);
+    };
+    KeyDeck::Key text, dead, fallback, none;
+    text.label = QStringLiteral("a");
+    dead.label = QStringLiteral("´");
+    dead.dead = true;
+    fallback.label = QStringLiteral("a");
+    fallback.fallback = true;
+    addLegend(text, tr("types text"));
+    addLegend(dead, tr("dead key"));
+    addLegend(fallback, tr("from the layer without Caps Lock"));
+    addLegend(none, tr("no binding in this layer"));
+    left->addWidget(m_legend);
+    left->addStretch(1);
+
+    m_panelBox = new QFrame(this);
+    static_cast<QFrame *>(m_panelBox)->setFrameShape(QFrame::StyledPanel);
+    auto *pv = new QVBoxLayout(m_panelBox);
+    pv->setContentsMargins(0, 0, 0, 0);
+    m_panel = new KeyPanel(doc, m_panelBox);
+    pv->addWidget(m_panel);
+    outer->addWidget(m_panelBox);
+
+    connect(m_deck, &KeyDeck::selectedChanged, this, [this](const QString &id) { m_panel->setTarget(m_layer, id); });
+    connect(m_deck, &KeyDeck::editRequested, m_panel, &KeyPanel::focusBinding);
+    connect(m_panel, &KeyPanel::selectLayer, this, &KeyboardPage::setLayerIndex);
+
+    connect(doc, &KblDocument::changed, this, &KeyboardPage::reload);
+    // Another document (opened, new or closed: its undo history is empty) starts on the first layer with no key
+    // selected; Save As keeps both.
+    const auto restart = [this] {
+        m_layer = 0;
+        m_deck->setSelected(QString());
+        reload();
+    };
+    connect(doc, &KblDocument::loadedChanged, this, restart);
+    connect(doc, &KblDocument::filePathChanged, this, [this, restart] {
+        if (m_doc->undoStack()->count() == 0)
+            restart();
+        else if (m_layer >= m_doc->layers().size())
+            setLayerIndex(0);
+    });
+    reload();
+    setFocusProxy(m_deck);
+}
+
+void KeyboardPage::reload()
+{
+    syncLayers();
+    m_deck->setLayer(m_layer);
+    m_deck->refresh();
+    m_panel->setTarget(m_layer, m_deck->selected());
+    m_panel->refresh();
+}
+
+void KeyboardPage::syncLayers()
+{
+    const QVariantList layers = m_doc->layers();
+    const QSignalBlocker block(m_tabs);
+    while (m_tabs->count() > layers.size())
+        m_tabs->removeTab(m_tabs->count() - 1);
+    for (int i = 0; i < layers.size(); ++i) {
+        const QVariantMap m = layers[i].toMap();
+        const QString label = m.value(QStringLiteral("label")).toString();
+        if (i >= m_tabs->count())
+            m_tabs->addTab(label);
+        else if (m_tabs->tabText(i) != label)
+            m_tabs->setTabText(i, label);
+        const QString id = m.value(QStringLiteral("id")).toString();
+        m_tabs->setTabToolTip(i, (id.isEmpty() ? QString() : tr("Layer “%1”: ").arg(id))
+                                     + tr("%1, %2 binding(s)").arg(m.value(QStringLiteral("modifiers")).toString())
+                                           .arg(m.value(QStringLiteral("count")).toInt()));
+        m_tabs->setAccessibleTabName(i, tr("Layer %1").arg(label));
+    }
+    if (m_layer >= layers.size())
+        m_layer = 0;
+    if (!layers.isEmpty())
+        m_tabs->setCurrentIndex(m_layer);
+    const bool any = !layers.isEmpty();
+    m_noLayers->setVisible(m_doc->loaded() && !any);
+    m_tabs->setVisible(any);
+    m_allLayers->setVisible(any);
+    m_deck->setVisible(any);
+    m_legend->setVisible(any);
+}
+
+void KeyboardPage::setLayerIndex(int layer)
+{
+    const int count = m_doc->layers().size();
+    layer = qBound(0, layer, qMax(0, count - 1));
+    if (layer == m_layer && m_deck->layer() == layer)
+        return;
+    m_layer = layer;
+    {
+        const QSignalBlocker block(m_tabs);
+        if (layer < m_tabs->count())
+            m_tabs->setCurrentIndex(layer);
+    }
+    m_panel->setTarget(layer, m_deck->selected());
+    m_deck->setLayer(layer);
+}
+
+QString KeyboardPage::selected() const
+{
+    return m_deck->selected();
+}
+
+void KeyboardPage::setSelected(const QString &position)
+{
+    m_deck->setSelected(position);
+}
+
+void KeyboardPage::select(const QString &pointer)
+{
+    const QStringList t = m_doc->splitPointer(pointer);
+    if (t.value(0) == QLatin1String("hardware") && t.value(1) == QLatin1String("layers") && t.size() >= 3) {
+        setLayerIndex(t[2].toInt());
+        if (t.value(3) == QLatin1String("bindings") && t.size() >= 5)
+            setSelected(t[4]);
+    } else if (t.value(0) == QLatin1String("positions") && t.size() >= 2) {
+        setSelected(t[1]);
+    }
+    m_deck->setFocus(Qt::OtherFocusReason);
+}
+
+void KeyboardPage::resizeEvent(QResizeEvent *event)
+{
+    Page::resizeEvent(event);
+    m_panelBox->setFixedWidth(qBound(220, int(width() * 0.3), 330));
+}
+
+} // namespace kbl

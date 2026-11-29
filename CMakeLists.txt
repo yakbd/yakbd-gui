@@ -52,8 +52,12 @@ add_library(kblui STATIC
   src/ui/asker.cpp src/ui/asker.h
   src/ui/mainwindow.cpp src/ui/mainwindow.h
   src/ui/page.cpp src/ui/page.h
+  src/ui/pages/keyboardpage.cpp src/ui/pages/keyboardpage.h
+  src/ui/pages/keypanel.cpp src/ui/pages/keypanel.h
   src/ui/settingswindow.cpp src/ui/settingswindow.h
   src/ui/ui.h
+  src/ui/views/keydeck.cpp src/ui/views/keydeck.h
+  src/ui/views/keydeckview.cpp src/ui/views/keydeckview.h
 )
 target_link_libraries(kblui PUBLIC kblcore Qt6::Widgets)
 # Generated forms, form pages, the JSON page, the Dead Keys page.

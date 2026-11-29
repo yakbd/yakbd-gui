@@ -42,6 +42,11 @@ target_link_libraries(tst_forms PRIVATE kblui Qt6::Test)
 add_test(NAME tst_forms COMMAND tst_forms)
 set_tests_properties(tst_forms PROPERTIES ENVIRONMENT "${test_env}")
 
+qt_add_executable(tst_keyboard tst_keyboard.cpp)
+target_link_libraries(tst_keyboard PRIVATE kblui Qt6::Test)
+add_test(NAME tst_keyboard COMMAND tst_keyboard)
+set_tests_properties(tst_keyboard PROPERTIES ENVIRONMENT "${test_env}")
+
 # Screenshots in light and dark under Xvfb with the GTK platform theme (Linux, when xvfb-run exists).
 option(YAKBD_GUI_SCREENSHOTS "Register the screenshots test" ON)
 find_program(XVFB_RUN xvfb-run)

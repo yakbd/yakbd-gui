@@ -7,6 +7,7 @@
 #include "pages/deadkeyspage.h"
 #include "pages/formpage.h"
 #include "pages/jsonpage.h"
+#include "pages/keyboardpage.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
 #include "settingswindow.h"
@@ -97,7 +98,7 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::registerPages()
 {
-    addPage(QStringLiteral("keyboard"), tr("Keyboard"), nullptr);
+    addPage(QStringLiteral("keyboard"), tr("Keyboard"), [this] { return new KeyboardPage(m_doc); });
     addPage(QStringLiteral("touch"), tr("Touch Layout"), nullptr);
     addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
     addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });
