@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QQuickStyle>
 #include <QSettings>
 #include <QStyleHints>
 #include <QUrl>
@@ -143,7 +142,7 @@ void AppSettings::apply()
     // Where the platform cannot switch (no platform theme, as in a bare X session), Fusion gets our palette.
     // With "system" and an unknown scheme the app stays light (Fusion's default).
     const bool followed = want == Qt::ColorScheme::Unknown || hints->colorScheme() == want;
-    if (!followed && style() == QLatin1String("Fusion")) {
+    if (!followed && m_styleName.compare(QLatin1String("fusion"), Qt::CaseInsensitive) == 0) {
         QGuiApplication::setPalette(fusionPalette(want == Qt::ColorScheme::Dark));
         m_ownPalette = true;
     } else if (m_ownPalette) {
@@ -192,9 +191,9 @@ QString AppSettings::platform() const
 #endif
 }
 
-QString AppSettings::style() const
+void AppSettings::setStyleName(const QString &name)
 {
-    return QQuickStyle::name();
+    m_styleName = name;
 }
 
 QString AppSettings::version() const

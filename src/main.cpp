@@ -3,38 +3,22 @@
 #include "kbldocument.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
+#include "ui/mainwindow.h"
 
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QIcon>
-#include <QQmlApplicationEngine>
-#include <QQmlContext>
-#include <QQuickStyle>
-#include <QQuickWindow>
+#include <QStyle>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QtQml/qqmlextensionplugin.h>
 #include <cstdio>
 #include <memory>
 
-Q_IMPORT_QML_PLUGIN(YakbdPlugin)
-
 using namespace kbl;
-
-static const char *defaultStyle()
-{
-#if defined(Q_OS_WIN)
-    return "FluentWinUI3";
-#elif defined(Q_OS_MACOS)
-    return "macOS";
-#else
-    return "Fusion";
-#endif
-}
 
 // --self-test FILE: open, edit a key, save, reopen and validate with the CLI, without a window. Used to check
 // a package on a machine where nobody watches the screen (CI runners, the Windows guest).
@@ -132,7 +116,7 @@ static QString reportCounts(const ReportModel &r)
 // --build DIR: the steps a person takes for the picked target, through the window's own functions (the ones the
 // Build dialogs call): the first validation after opening, Build, Build Installer/Archive, then Save As of the
 // unedited layout, which must write the opened bytes. One "check" line per step; the exit code says whether all passed.
-static bool buildCheck(QQuickWindow *win, Cli *cli, KblDocument *doc, ReportModel *report, const QString &dir,
+static bool buildCheck(MainWindow *win, Cli *cli, KblDocument *doc, ReportModel *report, const QString &dir,
                        const QString &file, const QString &requested)
 {
     const QString target = cli->target();
@@ -169,13 +153,13 @@ static bool buildCheck(QQuickWindow *win, Cli *cli, KblDocument *doc, ReportMode
         const QString what = message + QStringLiteral(" (") + reportCounts(*report) + QLatin1Char(')');
         if (op == QLatin1String("validate")) {
             line(QStringLiteral("validate"), ok, what);
-            QMetaObject::invokeMethod(win, "buildLayout", Q_ARG(QVariant, built));
+            win->buildLayout(built);
         } else if (op == QLatin1String("compile")) {
             QStringList made = QDir(outDir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
             const bool there = oneFile ? QFileInfo(built).size() > 0 : !made.isEmpty();
             line(QStringLiteral("build"), ok && there, what + QStringLiteral(" files: ") + made.join(QLatin1Char(',')));
             if (info.value(QStringLiteral("installer")).toBool())
-                QMetaObject::invokeMethod(win, "buildArchive", Q_ARG(QVariant, archive));
+                win->buildArchive(archive);
             else
                 finish();
         } else if (op == QLatin1String("installer")) {
@@ -194,8 +178,6 @@ static bool buildCheck(QQuickWindow *win, Cli *cli, KblDocument *doc, ReportMode
 
 int main(int argc, char *argv[])
 {
-    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
-        QQuickStyle::setStyle(QString::fromLatin1(defaultStyle()));
     QGuiApplication::setOrganizationName(QStringLiteral("YAKBD"));
     QGuiApplication::setOrganizationDomain(QStringLiteral("yakbd.github.io"));
     QGuiApplication::setApplicationName(QStringLiteral("YAKBD Editor"));
@@ -218,8 +200,8 @@ int main(int argc, char *argv[])
             }
             return selfTest(file, target);
         }
-    QGuiApplication app(argc, argv);
-    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Yakbd/icons/yakbd.svg")));
+    QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/yakbd/icons/yakbd.svg")));
 
     QCommandLineParser cl;
     cl.setApplicationDescription(QStringLiteral("Editor for .kbl.json keyboard layouts"));
@@ -243,9 +225,19 @@ int main(int argc, char *argv[])
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
-    if (cl.isSet(noSettings) || cl.isSet(grab) || cl.isSet(buildOpt))
+    // Qt Widgets port: the window is still a stub; these flags need the full window and stop here rather
+    // than run a window that cannot do what they ask.
+    for (const QCommandLineOption *o : {&grab, &page, &select, &openDialog})
+        if (cl.isSet(*o)) {
+            std::fprintf(stderr, "--%s is not available yet (the Widgets main window is not finished)\n",
+                         qPrintable(o->names().first()));
+            return 2;
+        }
+
+    if (cl.isSet(noSettings) || cl.isSet(buildOpt))
         AppSettings::setPersistent(false);
     AppSettings settings;
+    settings.setStyleName(app.style()->name());
     if (cl.isSet(appearance))
         settings.setAppearance(cl.value(appearance));
     settings.apply();
@@ -259,50 +251,25 @@ int main(int argc, char *argv[])
     Cli cli(&doc, &report, &settings);
     cli.locate();
 
-    QQmlApplicationEngine engine;
-    QQmlContext *ctx = engine.rootContext();
-    ctx->setContextProperty(QStringLiteral("doc"), &doc);
-    ctx->setContextProperty(QStringLiteral("report"), &report);
-    ctx->setContextProperty(QStringLiteral("schema"), &schema);
-    ctx->setContextProperty(QStringLiteral("cli"), &cli);
-    ctx->setContextProperty(QStringLiteral("appSettings"), &settings);
-    engine.loadFromModule("Yakbd", "Main");
-    if (engine.rootObjects().isEmpty())
-        return 1;
-    auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    MainWindow win(&doc, &report, &schema, &cli, &settings);
     if (cl.isSet(size)) {
         const QStringList wh = cl.value(size).split(QLatin1Char('x'));
         if (wh.size() == 2)
-            win->resize(wh[0].toInt(), wh[1].toInt());
+            win.resize(wh[0].toInt(), wh[1].toInt());
     }
-    if (!files.isEmpty())
-        QMetaObject::invokeMethod(win, "openPath", Q_ARG(QVariant, QFileInfo(files.first()).absoluteFilePath()));
-    if (cl.isSet(page))
-        QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, cl.value(page)));
-    if (cl.isSet(select))
-        doc.navigate(cl.value(select));
-    if (cl.isSet(validate))
+    if (!files.isEmpty() && !win.openPath(QFileInfo(files.first()).absoluteFilePath()) && cl.isSet(buildOpt)) {
+        std::printf("check open FAIL %s\n", qPrintable(doc.lastError()));
+        return 1;
+    }
+    // --build waits for the first validation after opening (the finished window starts it on open).
+    if (cl.isSet(validate) || cl.isSet(buildOpt))
         cli.validate();
-    if (cl.isSet(openDialog))
-        QTimer::singleShot(800, win, [win] { QMetaObject::invokeMethod(win, "showOpenDialog"); });
 
     if (cl.isSet(buildOpt) && (files.isEmpty()
-                                || !buildCheck(win, &cli, &doc, &report, cl.value(buildOpt),
+                                || !buildCheck(&win, &cli, &doc, &report, cl.value(buildOpt),
                                                QFileInfo(files.first()).absoluteFilePath(), cl.value(targetOpt))))
         return 1;
 
-    if (cl.isSet(grab)) {
-        const QString out = cl.value(grab);
-        QTimer::singleShot(cl.value(grabDelay).toInt(), &app, [&, out] {
-            const QImage img = win->grabWindow();
-            const bool ok = !img.isNull() && img.save(out);
-            std::printf("grab %s %dx%d style=%s platform=%s dark=%d target=%s report=%s %s\n", qPrintable(out), img.width(),
-                        img.height(), qPrintable(QQuickStyle::name()), qPrintable(QGuiApplication::platformName()),
-                        int(settings.dark()), qPrintable(cli.target()), qPrintable(reportCounts(report)),
-                        ok ? "saved" : "FAILED");
-            std::fflush(stdout);
-            QCoreApplication::exit(ok ? 0 : 3);
-        });
-    }
+    win.show();
     return app.exec();
 }

@@ -176,7 +176,7 @@ private slots:
     void versionMembersMatchTheSchemas()
     {
         auto targets = [](const char *v) {
-            QFile f(QStringLiteral(":/qt/qml/Yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
+            QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
             if (!f.open(QIODevice::ReadOnly))
                 return QStringList();
             ParseError e;
@@ -199,7 +199,7 @@ private slots:
         QCOMPARE(added(v2, v1), KblDocument::kVersion02Members);
         QCOMPARE(added(v3, v2), KblDocument::kVersion03Members);
         auto kinds = [](const char *v) {
-            QFile f(QStringLiteral(":/qt/qml/Yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
+            QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
             ParseError e;
             JPtr root = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
             QStringList out;

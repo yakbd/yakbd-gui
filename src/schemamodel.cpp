@@ -6,9 +6,9 @@ namespace kbl {
 
 SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
 {
-    loadFile(QStringLiteral(":/qt/qml/Yakbd/schema/0.1/kbl.schema.json"));
-    loadFile(QStringLiteral(":/qt/qml/Yakbd/schema/0.2/kbl.schema.json"));
-    loadFile(QStringLiteral(":/qt/qml/Yakbd/schema/0.3/kbl.schema.json"));
+    loadFile(QStringLiteral(":/yakbd/schema/0.1/kbl.schema.json"));
+    loadFile(QStringLiteral(":/yakbd/schema/0.2/kbl.schema.json"));
+    loadFile(QStringLiteral(":/yakbd/schema/0.3/kbl.schema.json"));
 }
 
 bool SchemaModel::loadFile(const QString &path)

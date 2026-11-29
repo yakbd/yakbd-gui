@@ -153,7 +153,7 @@ bool KblDocument::save()
 
 void KblDocument::newDocument()
 {
-    QFile f(QStringLiteral(":/qt/qml/Yakbd/templates/new.kbl.json"));
+    QFile f(QStringLiteral(":/yakbd/templates/new.kbl.json"));
     if (f.open(QIODevice::ReadOnly))
         loadBytes(f.readAll(), QString(), true);
 }

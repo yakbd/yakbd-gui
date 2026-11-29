@@ -22,7 +22,7 @@ class AppSettings : public QObject
     // The runtime each target that builds on a prebuilt YAKBD runtime uses (`yakbd compile -runtime`), by target name.
     Q_PROPERTY(QVariantMap runtimes READ runtimes NOTIFY runtimesChanged)
     Q_PROPERTY(QString platform READ platform CONSTANT)
-    Q_PROPERTY(QString style READ style CONSTANT)
+    Q_PROPERTY(QString style READ style)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
 
@@ -51,7 +51,10 @@ public:
     Q_INVOKABLE void setRuntime(const QString &target, const QString &path);
 
     QString platform() const;
-    QString style() const;
+    // The active widget style's name (QStyle::name(), lower case: "fusion"); main.cpp hands it over before apply(),
+    // which gives Fusion our own palette where the platform cannot switch the colour scheme.
+    QString style() const { return m_styleName; }
+    void setStyleName(const QString &name);
     QString version() const;
     QString qtVersion() const { return QString::fromLatin1(qVersion()); }
 
@@ -79,6 +82,7 @@ private:
     QString m_lastFolder;
     QString m_target = QStringLiteral("windows");
     QVariantMap m_runtimes;
+    QString m_styleName;
     QPalette m_platformPalette;
     bool m_ownPalette = false;
 };

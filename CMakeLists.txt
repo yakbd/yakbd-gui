@@ -9,7 +9,7 @@ if(NOT YAKBD_GUI_VERSION_FULL MATCHES "^${PROJECT_VERSION}(-[0-9A-Za-z.]+)?$")
 endif()
 
 if(WIN32)
-  # Windows packages are one flat folder: the exe, Qt DLLs, plugins/ and qml/ beside it (and yakbd.exe). Set
+  # Windows packages are one flat folder: the exe, Qt DLLs and plugins/ beside it (and yakbd.exe). Set
   # before Qt's project setup, which records the install directories for its deployment script.
   set(CMAKE_INSTALL_BINDIR "." CACHE PATH "Executables (Windows: the package root)")
 endif()
@@ -18,11 +18,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Qt is pinned to one release (tools/qt-pins.cmake); the build accepts that minor series only.
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Widgets Svg)
 qt_standard_project_setup(REQUIRES 6.12)
-set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
-option(YAKBD_GUI_TESTS "Build the tests (needs Qt Test and Qt Quick Test)" ON)
+option(YAKBD_GUI_TESTS "Build the tests (needs Qt Test)" ON)
 
 # The document model, CLI bridge and report: no UI, shared by the app and the tests.
 add_library(kblcore STATIC
@@ -34,12 +33,25 @@ add_library(kblcore STATIC
   src/appsettings.cpp src/appsettings.h
 )
 target_include_directories(kblcore PUBLIC src)
-target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::QuickControls2)
+target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui)
 target_compile_definitions(kblcore PUBLIC YAKBD_GUI_VERSION="${YAKBD_GUI_VERSION_FULL}")
+# The bundled schemas (generated forms), the New template and the app icon, at :/yakbd/...
+qt_add_resources(kblcore yakbd
+  PREFIX /yakbd
+  BASE resources
+  FILES
+    resources/templates/new.kbl.json
+    resources/schema/0.1/kbl.schema.json
+    resources/schema/0.2/kbl.schema.json
+    resources/schema/0.3/kbl.schema.json
+    resources/icons/yakbd.svg
+)
 
-add_subdirectory(qml)
-
-qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE src/main.cpp)
+# qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built (removed in W12).
+qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE
+  src/main.cpp
+  src/ui/mainwindow.cpp src/ui/mainwindow.h
+)
 set_target_properties(yakbd-gui PROPERTIES
   OUTPUT_NAME yakbd-gui
   MACOSX_BUNDLE_BUNDLE_NAME "YAKBD Editor"  # the application menu: "About YAKBD Editor", "Quit YAKBD Editor"
@@ -68,14 +80,14 @@ if(WIN32)
     target_sources(yakbd-gui PRIVATE packaging/windows/yakbd-gui.manifest)
   endif()
 endif()
-target_link_libraries(yakbd-gui PRIVATE kblcore Qt6::Quick Qt6::QuickControls2 yakbduiplugin)
+target_link_libraries(yakbd-gui PRIVATE kblcore Qt6::Widgets Qt6::Svg)
 
 include(GNUInstallDirs)
 install(TARGETS yakbd-gui
   BUNDLE DESTINATION .
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-qt_generate_deploy_qml_app_script(
+qt_generate_deploy_app_script(
   TARGET yakbd-gui
   OUTPUT_SCRIPT deploy_script
   NO_TRANSLATIONS
@@ -84,7 +96,7 @@ qt_generate_deploy_qml_app_script(
 install(SCRIPT ${deploy_script})
 if(UNIX AND NOT APPLE)
   install(FILES packaging/linux/io.github.yakbd.gui.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-  install(FILES qml/icons/yakbd.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+  install(FILES resources/icons/yakbd.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
     RENAME io.github.yakbd.gui.svg)
 endif()
 if(UNIX AND NOT APPLE)

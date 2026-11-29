@@ -1,6 +1,6 @@
-// Renders qml/icons/yakbd.svg into packaging/windows/yakbd.ico and packaging/macos/yakbd.icns (PNG entries).
+// Renders resources/icons/yakbd.svg into packaging/windows/yakbd.ico and packaging/macos/yakbd.icns (PNG entries).
 //   cmake -S tools/make-icons -B build-icons -DCMAKE_PREFIX_PATH=<Qt> && cmake --build build-icons
-//   QT_QPA_PLATFORM=offscreen build-icons/make-icons qml/icons/yakbd.svg packaging/windows/yakbd.ico packaging/macos/yakbd.icns
+//   QT_QPA_PLATFORM=offscreen build-icons/make-icons resources/icons/yakbd.svg packaging/windows/yakbd.ico packaging/macos/yakbd.icns
 #include <QGuiApplication>
 #include <QImage>
 #include <QPainter>

@@ -1,7 +1,8 @@
 # tests/
 
-Qt Test (`tst_jsontree`, `tst_document`, `tst_cli`, `tst_window`), Qt Quick Test (`tst_qml` + `qml/tst_views.qml`)
-and `screenshots.sh` + `pngstat` (light and dark shots must exist, not be blank and differ). Run all with
+Qt Test (`tst_jsontree`, `tst_document`, `tst_cli`, `tst_appsettings`) and `screenshots.sh` + `pngstat` (light and
+dark shots must exist, not be blank and differ; off on branch `widgets` until `--grab` returns, `-DYAKBD_GUI_SCREENSHOTS=ON`).
+`tst_qml`/`qml/tst_views.qml` and `tst_window` (QML) are no longer built; the Widgets tests replace them. Run all with
 `ctest --test-dir build --output-on-failure`; one with `ctest --test-dir build -R tst_document --output-on-failure`.
 
 - Test data is `data/*.kbl.json`, found through `YAKBD_TESTDATA`; it must stay LF (`.gitattributes`) because save
