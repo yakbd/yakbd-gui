@@ -56,6 +56,12 @@ add_library(kblui STATIC
   src/ui/ui.h
 )
 target_link_libraries(kblui PUBLIC kblcore Qt6::Widgets)
+# Generated forms, form pages, the JSON page, the Dead Keys page.
+target_sources(kblui PRIVATE
+  src/ui/forms/schemaform.cpp src/ui/forms/schemaform.h
+  src/ui/pages/deadkeyspage.cpp src/ui/pages/deadkeyspage.h
+  src/ui/pages/formpage.cpp src/ui/pages/formpage.h
+  src/ui/pages/jsonpage.cpp src/ui/pages/jsonpage.h)
 
 # qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE

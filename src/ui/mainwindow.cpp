@@ -4,6 +4,9 @@
 #include "cli.h"
 #include "kbldocument.h"
 #include "page.h"
+#include "pages/deadkeyspage.h"
+#include "pages/formpage.h"
+#include "pages/jsonpage.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
 #include "settingswindow.h"
@@ -96,17 +99,17 @@ void MainWindow::registerPages()
 {
     addPage(QStringLiteral("keyboard"), tr("Keyboard"), nullptr);
     addPage(QStringLiteral("touch"), tr("Touch Layout"), nullptr);
-    addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), nullptr);
-    addPage(QStringLiteral("metadata"), tr("Metadata"), nullptr);
-    addPage(QStringLiteral("settings"), tr("Behaviour"), nullptr);
-    addPage(QStringLiteral("windows"), tr("Windows Target"), nullptr);
-    addPage(QStringLiteral("macos"), tr("macOS Target"), nullptr);
-    addPage(QStringLiteral("xkb"), tr("Linux Target"), nullptr);
-    addPage(QStringLiteral("android"), tr("Android Target"), nullptr);
-    addPage(QStringLiteral("ios"), tr("iOS Target"), nullptr);
-    addPage(QStringLiteral("chromeosKeyman"), tr("ChromeOS, Keyman"), nullptr);
-    addPage(QStringLiteral("targets"), tr("Other Targets"), nullptr);
-    addPage(QStringLiteral("json"), tr("JSON"), nullptr);
+    addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
+    addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });
+    addPage(QStringLiteral("settings"), tr("Behaviour"), [this] { return FormPage::create(QStringLiteral("settings"), m_doc, m_schema); });
+    addPage(QStringLiteral("windows"), tr("Windows Target"), [this] { return FormPage::create(QStringLiteral("windows"), m_doc, m_schema); });
+    addPage(QStringLiteral("macos"), tr("macOS Target"), [this] { return FormPage::create(QStringLiteral("macos"), m_doc, m_schema); });
+    addPage(QStringLiteral("xkb"), tr("Linux Target"), [this] { return FormPage::create(QStringLiteral("xkb"), m_doc, m_schema); });
+    addPage(QStringLiteral("android"), tr("Android Target"), [this] { return FormPage::create(QStringLiteral("android"), m_doc, m_schema); });
+    addPage(QStringLiteral("ios"), tr("iOS Target"), [this] { return FormPage::create(QStringLiteral("ios"), m_doc, m_schema); });
+    addPage(QStringLiteral("chromeosKeyman"), tr("ChromeOS, Keyman"), [this] { return FormPage::create(QStringLiteral("chromeosKeyman"), m_doc, m_schema); });
+    addPage(QStringLiteral("targets"), tr("Other Targets"), [this] { return FormPage::create(QStringLiteral("targets"), m_doc, m_schema); });
+    addPage(QStringLiteral("json"), tr("JSON"), [this] { return new JsonPage(m_doc, m_schema); });
 }
 
 void MainWindow::addPage(const QString &key, const QString &title, std::function<Page *()> create)
