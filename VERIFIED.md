@@ -1,9 +1,9 @@
 # What is verified
 
-Status on 2026-11-27: Qt 6.12.1, bundled yakbd CLI 0.1.0-preview.3 (earlier sections: 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest
-run). The sections below were checked on 0.1.0 development builds in the development repository before publication
-(date and runner image given). From the first release, 0.1.0-preview.1, runs of this repository's workflows are
-cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
+Status on 2026-11-29: Qt 6.12.1, bundled yakbd CLI 0.3.0-preview.1 (earlier sections: 0.2.0-preview.1, 0.1.0-preview.3,
+0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
+development builds in the development repository before publication (date and runner image given). From the first release,
+0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
 
 Earlier versions shipped different files: up to 0.1.0-preview.1 one `yakbd-setup.exe` with the editor and the CLI in
 one folder, plus a Windows zip and a Linux tarball. The history sections below name those files as they were then.
@@ -87,10 +87,10 @@ local MinGW (llvm-mingw) cross build; releases are built with MSVC, which these 
 
 | check | where | result |
 |---|---|---|
-| all tests: core, CLI integration with yakbd 0.2.0-preview.1, the widget tests (`tst_mainwindow`, `tst_forms`, `tst_keyboard`, `tst_problems`, `tst_touch`, `tst_touchkey`, `tst_a11y`, `tst_contrast`, `tst_winshell`), screenshots light and dark | Ubuntu 22.04 build container (`tools/docker/build.Dockerfile`), offscreen and Xvfb | pass, 14 of 14 |
+| all tests: core, CLI integration with the pinned yakbd 0.3.0-preview.1 (earlier runs: 0.2.0-preview.1), the widget tests (`tst_mainwindow`, `tst_forms`, `tst_keyboard`, `tst_problems`, `tst_touch`, `tst_touchkey`, `tst_a11y`, `tst_contrast`, `tst_winshell`), screenshots light and dark | Ubuntu 22.04 build container (`tools/docker/build.Dockerfile`), offscreen and Xvfb | pass, 14 of 14 |
 | AppImage: `--self-test`, offscreen window, X11 + GTK light and dark windows, the AppImage's self-test | Ubuntu 22.04, 24.04, 26.04, Debian 12, Fedora 43 in containers (`tools/distro-check.sh`) | pass |
 | AppImage on KDE Plasma (X11, Breeze light and dark), KDE's file dialog through the portal, Wayland (weston; KWin dark and light) | `tools/desktop-check.sh`, Docker | pass |
-| the cross-built tests and editor checks in the VM at 150 % display scale: all widget and core tests, self-test, Windows build steps, WinUI3Style grabs light and dark, Alt+F menu frames, fallback to `windows11` without the plugin, high contrast (Fusion), UI Automation smoke | offline Windows 11 x64 VM (`tools/win-test-bundle.sh`, `tests/windows/run.ps1`) | pass, 207 passed, 3 skipped (pinned CLI without `targets -json` and the Android target; no standard Preferences shortcut on Windows) |
+| the cross-built tests and editor checks in the VM at 150 % display scale: all widget and core tests, self-test, Windows build steps, WinUI3Style grabs light and dark, Alt+F menu frames, fallback to `windows11` without the plugin, high contrast (Fusion), UI Automation smoke | offline Windows 11 x64 VM (`tools/win-test-bundle.sh`, `tests/windows/run.ps1`) | pass, 207 passed, 3 skipped with yakbd 0.2.0-preview.1 (no `targets -json`, no Android target); with yakbd 0.3.0-preview.1 at 150 % and 100 %: 209 passed, 1 skipped (no standard Preferences shortcut on Windows) |
 | the package layout (`YAKBD\Editor\` with Qt in `qt\` as a private assembly, the WinUI3Style plugin in `qt\plugins\styles\`, the CLI in `YAKBD\CLI\`) with a PATH of Windows only: no DLL beside the exe, self-test with `..\CLI\yakbd.exe`, Qt and the plugin loaded from `qt\`, `style=winui3` | same VM, MinGW build of that layout | pass |
 | Problems table header under the Mica style sheet: labels whole (the style sheet gives header sections their padding) | WinUI3Style built for Linux, the same style sheet, Xvfb | pass |
 
@@ -98,8 +98,9 @@ The VM ran a build that cleared the window's palette for Mica instead of the sty
 (the style sheet with its header rule) differs in that and has not run in the VM yet.
 
 Not run yet for the Widgets editor: the MSVC builds of WinUI3Style and QWindowKit (x64 and ARM64) and the release
-workflow's Windows jobs (their tests run offscreen there, the VM used the Windows platform); macOS (the `macos`
-style, the native menu bar, the `.dmg` with the style plugin).
+workflow's Windows jobs (their tests run offscreen there, the VM used the Windows platform). macOS (the `macos` style,
+the `.dmg`, all tests, window grabs and the desktop checks) passed in Packages run
+[46263809514](https://github.com/yakbd/yakbd-gui/actions/runs/46263809514).
 
 ## Linux
 

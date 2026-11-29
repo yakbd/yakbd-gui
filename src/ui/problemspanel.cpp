@@ -3,6 +3,7 @@
 #include "cli.h"
 #include "kbldocument.h"
 #include "reportmodel.h"
+#include "ui.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
@@ -156,7 +157,7 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     for (int i = 0; i < 5; ++i)
         m_tabs->addTab(QString());
     header->addWidget(m_tabs);
-    m_state = new QLabel(this);
+    m_state = new ui::ElidedLabel(this); // ends in "…" when narrow; the tooltip has the whole text
     m_state->setObjectName(QStringLiteral("reportState"));
     m_state->setForegroundRole(QPalette::PlaceholderText);
     m_state->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
