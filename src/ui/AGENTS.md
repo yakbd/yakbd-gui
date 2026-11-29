@@ -1,0 +1,40 @@
+# src/ui/: the editor's widgets (Qt Widgets)
+
+Static library `kblui`, linked into the app and the widget tests. `MainWindow` owns every action (defined once:
+menus, buttons and shortcuts use the same QAction), the menus, the navigation list and the page stack
+(`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
+the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
+in `MainWindow`); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
+`pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` and one
+`FormPage` per form page (headings, notes and pointers in `FormPage::create`); `forms/schemaform.*` builds forms
+from the bundled schemas; `views/`: `KeyDeck` (painted keys, selection, arrow keys, accessibility) with
+`KeyDeckView` (hardware) and `TouchDeckView` (touch rows). `platform*.cpp`: the style per OS, and on Windows the
+QWindowKit title bar (`titlebar.*`) with Mica; `icons.*`: Fluent System Icons tinted with the palette; `ui.h`: the
+font roles and small shared widgets.
+
+## Gotchas
+
+- Pages outlive documents: read the document again on `changed`, `loadedChanged` and `filePathChanged` (an empty undo
+  stack there means another document: start from its first layer, nothing selected).
+- Every dialog goes through the `Asker` seam (`asker.h`): `open()` and signals, never `exec()` or the static
+  `QFileDialog`/`QMessageBox` helpers, so an unattended run never hangs and tests answer with a fake `Asker`.
+- Text fields commit on Enter or focus loss as one undo step; a pending edit is committed to the key or field it was
+  typed for before the selection, layer or place changes.
+- Colours come from the palette only (high contrast, dark mode); severity is a shape, not a colour alone. Under Mica
+  (Windows) the window's own Window brush is transparent: read the application palette for the colour it shows.
+- The only style sheet is the Mica one (`platform_win.cpp`): it clears the window's own background. A transparent
+  Window brush in the window's palette instead reaches every child (keys and selected tabs turn black), and
+  WinUI3Style overrides palettes set on the panes. The sheet puts every widget under `QStyleSheetStyle`, whose header
+  layout cuts WinUI3Style's labels, hence its `QHeaderView::section` padding rule; add no other style sheets.
+- Scroll areas are `Qt::NoFocus` and pages set no focus proxy; `MainWindow::orderTabs` sets the Tab order (navigation,
+  page, Problems panel). A page that can be taller than a small window scrolls (Keyboard, Touch Layout, forms) and
+  keeps the selected key in view.
+- Deck geometry is physical and never mirrored right to left. Touch deck keys are places ("Row R key I"), not key ids
+  (one key may sit in several places).
+- `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
+  them together.
+- An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
+- `resources/schema/<version>/kbl.schema.json` are copies of the spec's generated schemas; replace them from
+  `yakbd/kbl-spec`, never edit them by hand.
+- User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
+  `docs/targets.md` quote them, so a rename updates those too.

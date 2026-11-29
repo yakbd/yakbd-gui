@@ -17,6 +17,8 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle>
 #include <QTabBar>
 #include <QTest>
@@ -284,6 +286,38 @@ private slots:
         doc->undo();
         QCOMPARE(doc->positionInfo(QStringLiteral("KeyQ")).value(QStringLiteral("scanCode")).toString(), before);
         QCOMPARE(scan->text(), before);
+    }
+
+    // In a small window the keyboard is never cut off: the column scrolls, and a key selected by the arrow keys is
+    // scrolled into view.
+    void smallWindowScrolls()
+    {
+        const QSize before = win->size();
+        // Wide and low: the keys grow with the width, the height is the smallest the window allows.
+        const QSize small(1360, win->minimumSize().expandedTo(win->minimumSizeHint()).height());
+        win->resize(small);
+        QTRY_COMPARE(win->size(), small);
+        auto *scroll = win->findChild<QScrollArea *>(QStringLiteral("keyboardScroll"));
+        QVERIFY(scroll);
+        QCOMPARE(scroll->focusPolicy(), Qt::NoFocus);
+        KeyDeckView *view = deck();
+        QTRY_VERIFY(view->height() >= view->heightForWidth(view->width()));
+        QVERIFY2(view->geometry().bottom() < scroll->widget()->height(), "the column holds the whole keyboard");
+        if (scroll->verticalScrollBar()->maximum() == 0) {
+            win->resize(before);
+            QSKIP("the keyboard fits this style's smallest window: nothing to scroll to");
+        }
+        view->setFocus();
+        QTRY_VERIFY(view->hasFocus());
+        view->setSelected(QStringLiteral("KeyQ"));
+        for (int i = 0; i < 6; ++i)
+            QTest::keyClick(view, Qt::Key_Down);
+        const int index = view->indexOf(view->selected());
+        QVERIFY(index >= 0);
+        const QRect key = view->keyRect(index);
+        const QRect shown(view->mapFrom(scroll->viewport(), QPoint(0, 0)), scroll->viewport()->size());
+        QVERIFY2(shown.contains(key), qPrintable(QStringLiteral("%1 not in view").arg(view->selected())));
+        win->resize(before);
     }
 };
 

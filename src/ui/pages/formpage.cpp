@@ -45,13 +45,14 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
                     "Defaults writes the chosen values into the file."),
          "/targets/xkb", {}},
         {"android", QT_TR_NOOP("Android Target"),
-         QT_TR_NOOP("Choices for the two Android builds: a physical-keyboard layout (key character map in an APK) and "
-                    "an on-screen keyboard (an input-method APK built on the YAKBD runtime). Empty fields use the "
-                    "default rules; Layout › Pin … Defaults writes the chosen values into the file."),
+         QT_TR_NOOP("Choices for the two Android builds, each a folder of sources for your own Android app: a "
+                    "physical-keyboard layout (a key character map) and an on-screen keyboard (an input method). "
+                    "Empty fields use the default rules; Layout › Pin … Defaults writes the chosen values into the "
+                    "file."),
          "/targets", {QStringLiteral("android"), QStringLiteral("androidime")}},
         {"ios", QT_TR_NOOP("iOS Target"),
-         QT_TR_NOOP("Choices for the iOS build: an Xcode project for one app with one keyboard extension, built on the "
-                    "YAKBD runtime. Empty fields use the default rules; with iOS as the target (Layout › Target), "
+         QT_TR_NOOP("Choices for the iOS build: the sources of one keyboard extension to add to your own app. Empty "
+                    "fields use the default rules; with iOS as the target (Layout › Target), "
                     "Layout › Pin iOS Defaults writes the chosen values into the file."),
          "/targets/ios", {}},
         {"chromeosKeyman", QT_TR_NOOP("ChromeOS and Keyman Targets"),

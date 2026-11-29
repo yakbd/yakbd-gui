@@ -9,6 +9,7 @@ class QLabel;
 class QTabBar;
 class QToolButton;
 class QMenu;
+class QScrollArea;
 
 namespace kbl {
 
@@ -37,8 +38,10 @@ protected:
 private:
     void syncLayers();
     void reload();
+    void revealSelected();
 
     KblDocument *m_doc;
+    QScrollArea *m_scroll;
     int m_layer = 0;
     QTabBar *m_tabs;
     QToolButton *m_allLayers;

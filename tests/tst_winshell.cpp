@@ -146,6 +146,10 @@ private slots:
         auto *bar = static_cast<ui::TitleBar *>(win.menuWidget());
         QCOMPARE(bar->titleLabel()->text(), ui::TitleBar::displayTitle(&win));
         QVERIFY(!bar->titleLabel()->text().isEmpty());
+        // Under Mica header sections take their vertical padding from the style sheet (QStyleSheetStyle's own
+        // layout cut the WinUI3Style labels).
+        if (win.property("yakbdMica").toBool())
+            QVERIFY(win.styleSheet().contains(QLatin1String("QHeaderView::section")));
 #else
         QCOMPARE(win.menuWidget(), static_cast<QWidget *>(menus));
 #endif

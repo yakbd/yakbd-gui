@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QToolButton>
@@ -40,13 +41,23 @@ private:
 KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_doc(doc)
 {
     auto *outer = new QHBoxLayout(this);
-    auto *left = new QVBoxLayout;
-    outer->addLayout(left, 1);
+    // The left column scrolls, so that the whole keyboard stays reachable in a small window.
+    m_scroll = new QScrollArea(this);
+    m_scroll->setObjectName(QStringLiteral("keyboardScroll"));
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the tabs, the deck and the panel
+    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *column = new QWidget(m_scroll);
+    auto *left = new QVBoxLayout(column);
+    left->setContentsMargins(0, 0, 0, 0);
+    m_scroll->setWidget(column);
+    outer->addWidget(m_scroll, 1);
 
     auto *bar = new QHBoxLayout;
-    auto *label = new QLabel(tr("Layer"), this);
+    auto *label = new QLabel(tr("Layer"), column);
     bar->addWidget(label);
-    m_tabs = new QTabBar(this);
+    m_tabs = new QTabBar(column);
     m_tabs->setObjectName(QStringLiteral("layerRow"));
     m_tabs->setAccessibleName(tr("Layers"));
     m_tabs->setUsesScrollButtons(true);
@@ -56,7 +67,7 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     label->setBuddy(m_tabs);
     bar->addWidget(m_tabs, 1);
-    m_allLayers = new QToolButton(this);
+    m_allLayers = new QToolButton(column);
     m_allLayers->setObjectName(QStringLiteral("allLayersButton"));
     m_allLayers->setText(tr("All Layers…"));
     m_allLayers->setAccessibleName(tr("All layers"));
@@ -84,15 +95,15 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
         }
     });
 
-    m_noLayers = new QLabel(tr("This layout has no hardware layers. Add them in the JSON page (hardware.layers)."), this);
+    m_noLayers = new QLabel(tr("This layout has no hardware layers. Add them in the JSON page (hardware.layers)."), column);
     m_noLayers->setWordWrap(true);
     left->addWidget(m_noLayers);
 
-    m_deck = new KeyDeckView(doc, this);
+    m_deck = new KeyDeckView(doc, column);
     m_deck->setObjectName(QStringLiteral("keyboardView"));
     left->addWidget(m_deck);
 
-    m_legend = new QWidget(this);
+    m_legend = new QWidget(column);
     auto *legend = new QHBoxLayout(m_legend);
     legend->setContentsMargins(0, 0, 0, 0);
     const auto addLegend = [&](KeyDeck::Key k, const QString &text) {
@@ -122,7 +133,10 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     pv->addWidget(m_panel);
     outer->addWidget(m_panelBox);
 
-    connect(m_deck, &KeyDeck::selectedChanged, this, [this](const QString &id) { m_panel->setTarget(m_layer, id); });
+    connect(m_deck, &KeyDeck::selectedChanged, this, [this](const QString &id) {
+        m_panel->setTarget(m_layer, id);
+        revealSelected();
+    });
     connect(m_deck, &KeyDeck::editRequested, m_panel, &KeyPanel::focusBinding);
     connect(m_panel, &KeyPanel::selectLayer, this, &KeyboardPage::setLayerIndex);
 
@@ -221,6 +235,16 @@ void KeyboardPage::select(const QString &pointer)
         setSelected(t[1]);
     }
     m_deck->setFocus(Qt::OtherFocusReason);
+}
+
+void KeyboardPage::revealSelected()
+{
+    // Arrow keys and the panel select keys the window may have scrolled out of view.
+    const QRect r = m_deck->keyRect(m_deck->indexOf(m_deck->selected()));
+    if (r.isValid()) {
+        const QPoint c = m_deck->mapTo(m_scroll->widget(), r.center());
+        m_scroll->ensureVisible(c.x(), c.y(), r.width() / 2 + 8, r.height() / 2 + 8);
+    }
 }
 
 void KeyboardPage::resizeEvent(QResizeEvent *event)

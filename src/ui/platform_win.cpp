@@ -58,6 +58,9 @@ private:
 
 } // namespace
 
+const char kMicaStyleSheet[] = "QMainWindow { background: transparent; }\n"
+                               "QHeaderView::section { padding-top: 0px; padding-bottom: 0px; }";
+
 bool installWindowChrome(QMainWindow *window, QMenuBar *menus)
 {
     window->setAttribute(Qt::WA_DontCreateNativeAncestors);
@@ -75,11 +78,15 @@ bool installWindowChrome(QMainWindow *window, QMenuBar *menus)
 
     // Mica shows through where the window paints no background of its own. Not under high contrast: the window
     // then paints the system's contrast colours (Fusion), and Windows draws no backdrop materials anyway.
+    // The style sheet clears only the window's own background (a transparent Window brush in the window's palette
+    // would reach every child: keys and selected tabs painted with it turn black). It puts every widget under
+    // QStyleSheetStyle, whose header layout cuts the WinUI3Style labels at the bottom unless the sections get their
+    // vertical padding from a rule (the sections are then a little taller than the style's own, the text whole).
     const auto syncMica = [window, agent] {
         const bool want = !highContrast();
         const bool mica = agent->setWindowAttribute(QStringLiteral("mica"), want) && want;
         window->setProperty("yakbdMica", mica);
-        window->setStyleSheet(mica ? QStringLiteral("QMainWindow { background: transparent; }") : QString());
+        window->setStyleSheet(mica ? QString::fromLatin1(kMicaStyleSheet) : QString());
     };
     syncMica();
     QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged,
