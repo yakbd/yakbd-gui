@@ -181,7 +181,7 @@ private slots:
     // The platform's Preferences shortcut (⌘, on macOS) opens Preferences, where the platform has one.
     void preferencesShortcut()
     {
-        const QKeySequence keys(QKeySequence::Preferences);
+        const QKeySequence keys = win->findChild<QAction *>(QStringLiteral("preferencesAction"))->shortcut();
 #ifdef Q_OS_MACOS
         QVERIFY2(!keys.isEmpty(), "macOS has ⌘, for Settings");
 #endif

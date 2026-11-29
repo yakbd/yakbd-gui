@@ -285,7 +285,9 @@ void MainWindow::createActions()
     m_selectAll = make(tr("Select &All"), QStringLiteral("selectAllAction"), forward("selectAll"));
     m_selectAll->setShortcut(QKeySequence::SelectAll);
     m_prefs = make(mac ? tr("Settings…") : tr("&Preferences…"), QStringLiteral("preferencesAction"), [this] { showSettings(); });
-    m_prefs->setShortcut(QKeySequence::Preferences);
+    // ⌘, on macOS even when the platform theme gives no key bindings (offscreen runs); elsewhere the platform's
+    // standard key, which Windows and most Linux desktops do not have.
+    m_prefs->setShortcut(mac ? QKeySequence(Qt::CTRL | Qt::Key_Comma) : QKeySequence(QKeySequence::Preferences));
     m_prefs->setMenuRole(QAction::PreferencesRole);
 
     m_problems = make(tr("&Problems Panel"), QStringLiteral("problemsAction"), [] {});
