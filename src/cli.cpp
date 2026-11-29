@@ -589,6 +589,15 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
         message = n ? tr("Derived a touch layout from the hardware layers") : had ? tr("The layout has touch layer sets already")
                                                                                   : tr("No touch layout could be derived; see Problems");
     }
+    // A command that fails without a report error says why on its last "yakbd <command>: " line (no kmc, no runtime).
+    QString reason;
+    if (!ok) {
+        const QString prefix = QStringLiteral("yakbd %1: ").arg(op);
+        const QStringList lines = output.split(QLatin1Char('\n'));
+        for (auto it = lines.crbegin(); it != lines.crend() && reason.isEmpty(); ++it)
+            if (it->startsWith(prefix))
+                reason = it->mid(prefix.size()).trimmed();
+    }
     if (message.isEmpty()) {
         const int errors = m_report->errorCount(), warnings = m_report->warningCount();
         if (op == QLatin1String("validate"))
@@ -596,11 +605,13 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
                       : ok              ? tr("Valid, with %n warning(s)", nullptr, warnings)
                                         : tr("%n error(s), %1 warning(s)", nullptr, errors).arg(warnings);
         else if (op == QLatin1String("compile"))
-            message = !ok      ? tr("The build failed: %n error(s)", nullptr, errors)
+            message = !ok && errors == 0 && !reason.isEmpty() ? tr("The build failed: %1").arg(reason)
+                      : !ok      ? tr("The build failed: %n error(s)", nullptr, errors)
                       : windows ? tr("Built the layout DLLs")
                                 : tr("Built the %1 layout in %2").arg(label, QDir::toNativeSeparators(m_outPath));
         else if (op == QLatin1String("installer"))
-            message = !ok      ? tr("The installer was not built: %n error(s)", nullptr, errors)
+            message = !ok && errors == 0 && !reason.isEmpty() ? tr("The installer was not built: %1").arg(reason)
+                      : !ok      ? tr("The installer was not built: %n error(s)", nullptr, errors)
                       : windows ? tr("Built the installer")
                                 : tr("Built %1").arg(QDir::toNativeSeparators(m_outPath));
         else

@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -382,6 +383,12 @@ private slots:
         r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("keyman"))); });
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
         QVERIFY(!QDir(tmp.filePath(QStringLiteral("keyman"))).isEmpty());
+        // Without kmc the package is not built, and the message says why (the tool's reason, not "0 error(s)").
+        if (QStandardPaths::findExecutable(QStringLiteral("kmc")).isEmpty()) {
+            r = run(cli, [&] { return cli.buildInstaller(tmp.filePath(QStringLiteral("keyman.kmp"))); });
+            QVERIFY(!r.value(1).toBool());
+            QVERIFY2(r.value(2).toString().contains(QLatin1String("kmc")), qPrintable(r.value(2).toString()));
+        }
 
         // Edits the Touch Layout page makes, as it makes them, leave a layout the tool accepts.
         doc.setValueAt(QStringLiteral("/touch/0/minDeviceWidth"), 40, QStringLiteral("Minimum width"));
