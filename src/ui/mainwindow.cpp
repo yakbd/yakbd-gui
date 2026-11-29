@@ -8,6 +8,7 @@
 #include "pages/formpage.h"
 #include "pages/jsonpage.h"
 #include "pages/keyboardpage.h"
+#include "pages/touchpage.h"
 #include "problemspanel.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
@@ -122,7 +123,7 @@ MainWindow::~MainWindow() = default;
 void MainWindow::registerPages()
 {
     addPage(QStringLiteral("keyboard"), tr("Keyboard"), [this] { return new KeyboardPage(m_doc); });
-    addPage(QStringLiteral("touch"), tr("Touch Layout"), nullptr);
+    addPage(QStringLiteral("touch"), tr("Touch Layout"), [this] { return new TouchPage(m_doc, m_cli); });
     addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
     addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });
     addPage(QStringLiteral("settings"), tr("Behaviour"), [this] { return FormPage::create(QStringLiteral("settings"), m_doc, m_schema); });

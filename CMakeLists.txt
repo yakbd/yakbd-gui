@@ -67,6 +67,10 @@ target_sources(kblui PRIVATE
   src/ui/pages/deadkeyspage.cpp src/ui/pages/deadkeyspage.h
   src/ui/pages/formpage.cpp src/ui/pages/formpage.h
   src/ui/pages/jsonpage.cpp src/ui/pages/jsonpage.h)
+# The Touch Layout page and its deck.
+target_sources(kblui PRIVATE
+  src/ui/pages/touchpage.cpp src/ui/pages/touchpage.h
+  src/ui/views/touchdeckview.cpp src/ui/views/touchdeckview.h)
 
 # qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE
