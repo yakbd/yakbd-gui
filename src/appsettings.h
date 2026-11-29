@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QPalette>
+#include <QPointer>
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -46,10 +47,12 @@ public:
     void setTarget(const QString &t);
 
     QString platform() const;
-    // The active widget style's name (QStyle::name(), lower case: "fusion"); main.cpp hands it over before apply(),
-    // which gives Fusion our own palette where the platform cannot switch the colour scheme.
+    // The active widget style: its name (QStyle::name(), lower case: "fusion") and the style object. main.cpp hands
+    // them over before apply(), which gives Fusion our own palette where the platform cannot switch the colour
+    // scheme, and tells a style with a light/dark switch of its own (an enum property "themeMode" with the keys
+    // System, Light, Dark, as WinUI3Style has) the appearance: such a style does not follow the colour scheme.
     QString style() const { return m_styleName; }
-    void setStyleName(const QString &name);
+    void setStyleName(const QString &name, QObject *style = nullptr);
     QString version() const;
     QString qtVersion() const { return QString::fromLatin1(qVersion()); }
 
@@ -76,6 +79,7 @@ private:
     QString m_lastFolder;
     QString m_target = QStringLiteral("windows");
     QString m_styleName;
+    QPointer<QObject> m_style;
     QPalette m_platformPalette;
     bool m_ownPalette = false;
 };

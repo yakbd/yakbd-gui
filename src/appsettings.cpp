@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QMetaProperty>
 #include <QSettings>
 #include <QStyleHints>
 #include <QUrl>
@@ -135,6 +136,16 @@ void AppSettings::apply()
         want = Qt::ColorScheme::Light;
     else if (m_appearance == QLatin1String("dark"))
         want = Qt::ColorScheme::Dark;
+    // A style with its own theme switch (WinUI3Style reads the Windows app setting itself, whatever the colour
+    // scheme says) gets the appearance first, so that it already paints in it when the scheme change arrives.
+    if (m_style) {
+        const QMetaObject *mo = m_style->metaObject();
+        const QMetaProperty mode = mo->property(mo->indexOfProperty("themeMode"));
+        const char *key = want == Qt::ColorScheme::Light ? "Light" : want == Qt::ColorScheme::Dark ? "Dark" : "System";
+        const int value = mode.isEnumType() ? mode.enumerator().keyToValue(key) : -1;
+        if (value >= 0)
+            mode.write(m_style, value);
+    }
     if (want == Qt::ColorScheme::Unknown)
         hints->unsetColorScheme();
     else
@@ -193,9 +204,10 @@ QString AppSettings::platform() const
 #endif
 }
 
-void AppSettings::setStyleName(const QString &name)
+void AppSettings::setStyleName(const QString &name, QObject *style)
 {
     m_styleName = name;
+    m_style = style;
 }
 
 QString AppSettings::version() const

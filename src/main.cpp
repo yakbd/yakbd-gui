@@ -239,7 +239,7 @@ int main(int argc, char *argv[])
     if (cl.isSet(noSettings) || cl.isSet(grab) || cl.isSet(buildOpt))
         AppSettings::setPersistent(false);
     AppSettings settings;
-    settings.setStyleName(app.style()->name());
+    settings.setStyleName(app.style()->name(), app.style());
     if (cl.isSet(appearance))
         settings.setAppearance(cl.value(appearance));
     settings.apply();
@@ -247,7 +247,7 @@ int main(int argc, char *argv[])
     QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged,
                      &settings, [&settings, styleGiven] {
                          if (ui::applyPreferredStyle(styleGiven)) {
-                             settings.setStyleName(QApplication::style()->name());
+                             settings.setStyleName(QApplication::style()->name(), QApplication::style());
                              settings.apply();
                          }
                      });

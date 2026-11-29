@@ -9,6 +9,26 @@
 
 using namespace kbl;
 
+// Stands in for WinUI3Style (offscreen has no plugin): the same property name, enum keys and their order.
+class ThemedStyle : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(Mode themeMode READ themeMode WRITE setThemeMode)
+public:
+    enum Mode { System, Light, Dark };
+    Q_ENUM(Mode)
+    Mode themeMode() const { return m_mode; }
+    void setThemeMode(Mode m)
+    {
+        m_mode = m;
+        ++writes;
+    }
+    int writes = 0;
+
+private:
+    Mode m_mode = Light; // not System, so the first apply() must write it
+};
+
 class TestAppSettings : public QObject
 {
     Q_OBJECT
@@ -58,6 +78,31 @@ private slots:
         s.setAppearance(QStringLiteral("dark"));
         QCOMPARE(QGuiApplication::palette().color(QPalette::Window), before);
         s.setAppearance(QStringLiteral("system"));
+    }
+
+    // A style with a theme switch of its own (WinUI3Style's themeMode) follows the appearance, at once and when it
+    // changes; a style without one gets no dynamic property.
+    void styleThemeModeFollowsAppearance()
+    {
+        ThemedStyle style;
+        AppSettings s;
+        s.setStyleName(QStringLiteral("winui3"), &style);
+        s.apply();
+        QCOMPARE(style.themeMode(), ThemedStyle::System);
+        s.setAppearance(QStringLiteral("dark"));
+        QCOMPARE(style.themeMode(), ThemedStyle::Dark);
+        QCOMPARE(style.writes, 2);
+        s.setAppearance(QStringLiteral("light"));
+        QCOMPARE(style.themeMode(), ThemedStyle::Light);
+        s.setAppearance(QStringLiteral("system"));
+        QCOMPARE(style.themeMode(), ThemedStyle::System);
+
+        QObject plain;
+        AppSettings t;
+        t.setStyleName(QStringLiteral("windows11"), &plain);
+        t.setAppearance(QStringLiteral("dark"));
+        QVERIFY(plain.dynamicPropertyNames().isEmpty());
+        t.setAppearance(QStringLiteral("system"));
     }
 };
 

@@ -89,6 +89,39 @@ private slots:
 #endif
     }
 
+    // View › Appearance on Windows: WinUI3Style takes light or dark from the Windows app setting unless it is told
+    // (themeMode); the style, the application palette and AppSettings::dark() agree after every switch in one run.
+    void appearanceDrivesWinUI3Style()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("Windows only: WinUI3Style is a Windows plugin");
+#else
+        ui::applyPreferredStyle(false);
+        QStyle *style = QApplication::style();
+        if (!style->property("themeMode").isValid())
+            QSKIP("the active style has no themeMode (no WinUI3Style plugin)");
+        AppSettings::setPersistent(false);
+        AppSettings settings;
+        settings.setStyleName(style->name(), style);
+        settings.apply();
+        const bool systemDark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+        qInfo("appearance system: themeMode %d, window %s", style->property("themeMode").toInt(),
+              qPrintable(QApplication::palette().color(QPalette::Window).name()));
+        for (const char *mode : {"dark", "light", "dark", "system"}) {
+            settings.setAppearance(QLatin1String(mode));
+            QCoreApplication::processEvents();
+            const QColor window = QApplication::palette().color(QPalette::Window);
+            const bool dark = window.lightness() < 128;
+            const bool want = qstrcmp(mode, "dark") == 0 || (qstrcmp(mode, "system") == 0 && systemDark);
+            qInfo("appearance %s: themeMode %d, window %s, dark() %d", mode, style->property("themeMode").toInt(),
+                  qPrintable(window.name()), int(settings.dark()));
+            QCOMPARE(style->property("themeMode").toInt(), qstrcmp(mode, "light") == 0 ? 1 : qstrcmp(mode, "dark") == 0 ? 2 : 0);
+            QCOMPARE(dark, want);
+            QCOMPARE(settings.dark(), want);
+        }
+#endif
+    }
+
     void titleBarWidgets()
     {
         QMainWindow window;
