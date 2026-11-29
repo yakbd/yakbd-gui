@@ -6,12 +6,14 @@
 #include "kbldocument.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
+#include "ui/asker.h"
 #include "ui/mainwindow.h"
 #include "ui/page.h"
 #include "ui/settingswindow.h"
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
@@ -421,6 +423,26 @@ private slots:
         QTRY_VERIFY(box->isVisible());
         QVERIFY(box->text().contains(settings->version()));
         box->close();
+    }
+
+    // The real dialogs return at once (never exec()) and answer through the callback, once.
+    void dialogAskerDoesNotBlock()
+    {
+        DialogAsker real;
+        QList<Asker::Unsaved> answers;
+        real.unsaved(win, QStringLiteral("x"), [&](Asker::Unsaved a) { answers << a; });
+        QVERIFY(answers.isEmpty());
+        auto *box = win->findChild<QMessageBox *>(QStringLiteral("unsavedBox"));
+        QVERIFY(box);
+        box->button(QMessageBox::Discard)->click();
+        QTRY_COMPARE(answers, QList<Asker::Unsaved>{Asker::Unsaved::Discard});
+        QStringList paths;
+        real.openFile(win, QStringLiteral("Open Layout"), tmp.path(), {}, [&](const QString &p) { paths << p; });
+        QVERIFY(paths.isEmpty());
+        auto *dialog = win->findChild<QDialog *>(QStringLiteral("openDialog"));
+        QVERIFY(dialog);
+        dialog->reject();
+        QTRY_COMPARE(paths, QStringList{QString()});
     }
 
     void cleanupTestCase()
