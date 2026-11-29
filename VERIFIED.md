@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-11-29: Qt 6.12.1, bundled yakbd CLI 0.3.0-preview.1 (earlier sections: 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-11-29: Qt 6.12.1, bundled yakbd CLI 0.3.0-preview.2 (earlier sections: 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -87,7 +87,7 @@ local MinGW (llvm-mingw) cross build; releases are built with MSVC, which these 
 
 | check | where | result |
 |---|---|---|
-| all tests: core, CLI integration with the pinned yakbd 0.3.0-preview.1 (earlier runs: 0.2.0-preview.1), the widget tests (`tst_mainwindow`, `tst_forms`, `tst_keyboard`, `tst_problems`, `tst_touch`, `tst_touchkey`, `tst_a11y`, `tst_contrast`, `tst_winshell`), screenshots light and dark | Ubuntu 22.04 build container (`tools/docker/build.Dockerfile`), offscreen and Xvfb | pass, 14 of 14 |
+| all tests: core, CLI integration with the pinned yakbd 0.3.0-preview.2 (earlier runs: 0.3.0-preview.1, 0.2.0-preview.1), the widget tests (`tst_mainwindow`, `tst_forms`, `tst_keyboard`, `tst_problems`, `tst_touch`, `tst_touchkey`, `tst_a11y`, `tst_contrast`, `tst_winshell`), screenshots light and dark | Ubuntu 22.04 build container (`tools/docker/build.Dockerfile`), offscreen and Xvfb | pass, 14 of 14 |
 | AppImage: `--self-test`, offscreen window, X11 + GTK light and dark windows, the AppImage's self-test | Ubuntu 22.04, 24.04, 26.04, Debian 12, Fedora 43 in containers (`tools/distro-check.sh`) | pass |
 | AppImage on KDE Plasma (X11, Breeze light and dark), KDE's file dialog through the portal, Wayland (weston; KWin dark and light) | `tools/desktop-check.sh`, Docker | pass |
 | the cross-built tests and editor checks in the VM at 150 % display scale: all widget and core tests, self-test, Windows build steps, WinUI3Style grabs light and dark, Alt+F menu frames, fallback to `windows11` without the plugin, high contrast (Fusion), UI Automation smoke | offline Windows 11 x64 VM (`tools/win-test-bundle.sh`, `tests/windows/run.ps1`) | pass, 207 passed, 3 skipped with yakbd 0.2.0-preview.1 (no `targets -json`, no Android target); with yakbd 0.3.0-preview.1 at 150 % and 100 %: 209 passed, 1 skipped (no standard Preferences shortcut on Windows) |
