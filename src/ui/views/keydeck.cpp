@@ -283,9 +283,18 @@ void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, b
     const qreal radius = qMax(4.0, unit * 0.12);
     // A top face with a thin outline over a darker edge. Both are the fill blended towards the text colour, so the
     // cap stands out in every palette (Fusion light, where Mid is close to Button, and high contrast) alike.
-    const QColor fill = k.dead ? pal.color(QPalette::Base)
-                        : k.modifier ? pal.color(QPalette::Window)
-                                     : pal.color(QPalette::Button);
+    // WinUI3Style's fills are translucent (dark Button = white at a few percent): flatten them onto the deck's
+    // background, or the edge below shows through and the blends below come out opaque white.
+    const auto over = [](const QColor &c, const QColor &under) {
+        const qreal a = c.alphaF();
+        return QColor::fromRgbF(c.redF() * a + under.redF() * (1 - a), c.greenF() * a + under.greenF() * (1 - a),
+                                c.blueF() * a + under.blueF() * (1 - a));
+    };
+    const QColor window = over(pal.color(QPalette::Window), Qt::black);
+    const QColor deck = ui::highContrast() ? window : over(pal.color(QPalette::AlternateBase), window);
+    const QColor fill = over(k.dead ? pal.color(QPalette::Base)
+                             : k.modifier ? pal.color(QPalette::Window)
+                                          : pal.color(QPalette::Button), deck);
     const auto towardsText = [&](qreal amount) {
         const QColor a = fill, b = pal.color(QPalette::ButtonText);
         return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * amount, a.greenF() + (b.greenF() - a.greenF()) * amount,
