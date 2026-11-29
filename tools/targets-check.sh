@@ -77,6 +77,10 @@ for layout in "$@"; do
         say PASS "$id $s" "${r#check $s $t PASS }"
       elif [ $want -ne 0 ] && echo "$r" | grep -q " FAIL "; then
         say PASS "$id $s" "refused, as yakbd refuses the layout"
+      elif [ $s = archive ] && echo "$r" | grep -q " FAIL " && \
+           { [ "$t" = windows ] && ipick= || ipick="-target $t"; "$cli" installer $ipick -o "$log.installer" "$layout" > "$log.installer.txt" 2>&1; [ $? -eq 1 ]; }; then
+        # yakbd's own installer fails too (Keyman's needs kmc on PATH): the editor shows what the tool says
+        say PASS "$id $s" "refused, as yakbd installer refuses it: $(tail -1 "$log.installer.txt")"
       else
         say FAIL "$id $s" "$r (yakbd validate exits $want)"
       fi

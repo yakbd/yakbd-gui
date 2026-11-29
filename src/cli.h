@@ -79,6 +79,10 @@ public:
 
     // For tests: wait until the running command ends.
     bool waitForFinished(int msecs = 60000);
+    // The entries of targets after Windows, from `yakbd targets -json` (ok false: this CLI does not have it), or from
+    // probing each command's exit code and -h (older CLIs). probeTargets uses the first when it can; public for tests.
+    QVariantList listedTargets(bool *ok) const;
+    QVariantList probedTargets() const;
 
 signals:
     void programChanged();

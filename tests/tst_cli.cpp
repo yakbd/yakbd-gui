@@ -283,6 +283,26 @@ private slots:
         }
     }
 
+    // A yakbd with `targets -json` is asked once; what it lists is what probing each command finds (older CLIs).
+    void targetList()
+    {
+        KblDocument doc;
+        ReportModel report;
+        Cli cli(&doc, &report, nullptr);
+        cli.locate();
+        bool listed = false;
+        const QVariantList list = cli.listedTargets(&listed);
+        if (!listed)
+            QSKIP("this yakbd has no targets -json");
+        QCOMPARE(list, cli.probedTargets());
+        QCOMPARE(cli.targets().mid(1), list);
+        for (const QVariant &t : list)
+            if (t.toMap().value(QStringLiteral("name")) == QLatin1String("keyman")) {
+                QVERIFY(t.toMap().value(QStringLiteral("pin")).toBool());
+                QCOMPARE(t.toMap().value(QStringLiteral("installerSuffix")).toString(), QStringLiteral(".kmp"));
+            }
+    }
+
     // The 0.3 targets, with a yakbd that has them: what each build writes (a file or a folder), what it builds on
     // (-runtime) and whether it has an installer come from the tool's own help; each builds the 0.3 example. Without
     // a runtime the on-screen targets say so instead of running. Derive from Hardware adds only the touch layout.

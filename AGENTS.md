@@ -32,9 +32,11 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
   0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`qml/schema/<version>/`, the file's
   version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
-  which ones it has (exit code 2 = unknown target or command) and passes `-target`; Windows keeps the command lines
-  of the CLI before targets (`validate -windows`, no `-target`), so the pinned release still works. A build's output
-  kind (folder or one file), suffix and `-runtime` come from `compile -target T -h`; only `compile` gets `-runtime`.
+  which ones it has, their commands, output kind (folder or one file), suffix and `-runtime` with one
+  `yakbd targets -json` (`listedTargets`); a CLI without it (the pinned release) is probed (`probedTargets`: exit code
+  2 = unknown target or command, `compile`/`installer -target T -h` for the rest; `tst_cli` targetList checks both
+  agree). It passes `-target`; Windows keeps the command lines of the CLI before targets (`validate -windows`, no
+  `-target`), so the pinned release still works. Only `compile` gets `-runtime`.
 - `qml/`: the QML module `Yakbd` (own AGENTS.md). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`:
   packages and the release (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.
 - `docs/`: `targets.md`, `touch.md` (the Touch Layout page), `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,

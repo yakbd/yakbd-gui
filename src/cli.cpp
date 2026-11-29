@@ -8,6 +8,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -81,9 +85,10 @@ QString Cli::queryVersion(const QString &program, QString *problem)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Targets. The editor knows the names and wording of the targets; which of them this CLI builds, and which commands
-// each has, it asks the CLI by the exit codes of docs/targets.md §1: an unknown target, or a command the target does
-// not have, is a usage error (exit 2), while a known one fails on the missing layout file (exit 1).
+// Targets. The editor knows the names and wording of the targets; which of them this CLI builds, which commands each
+// has and what they write, it asks the CLI: `yakbd targets -json` (yakbd-cli docs/commands.md) when the CLI has it,
+// else by the exit codes of docs/targets.md §1 (an unknown target, or a command the target does not have, is a usage
+// error, exit 2, while a known one fails on the missing layout file, exit 1) and the -h of compile and installer.
 
 namespace {
 struct TargetWords {
@@ -141,21 +146,91 @@ void Cli::probeTargets()
     m_targets << windows;
     if (!available())
         return;
+    bool listed = false;
+    const QVariantList others = listedTargets(&listed);
+    m_targets << (listed ? others : probedTargets());
+}
+
+// The entry of targets for one target, from what the CLI says it has.
+static QVariantMap targetEntry(const TargetWords &t, const QString &label, bool pin, bool installer, const QString &installerSuffix,
+                               const QString &compileKind, const QString &compileSuffix, const QString &runtime)
+{
+    const QString name = QLatin1String(t.name);
+    QVariantMap info{{QStringLiteral("name"), name}, {QStringLiteral("label"), label}};
+    info[QStringLiteral("pin")] = pin;
+    info[QStringLiteral("installer")] = installer;
+    info[QStringLiteral("installerSuffix")] = installerSuffix;
+    info[QStringLiteral("installerFilter")] = QCoreApplication::translate("Cli", t.filter);
+    // compileKind: "dir" (a folder the build goes into), "folder" (the folder the build becomes; the editor builds it
+    // into a new folder inside the one picked) or "file".
+    const bool file = compileKind == QLatin1String("file");
+    info[QStringLiteral("compileOutput")] = file ? QStringLiteral("file") : QStringLiteral("folder");
+    info[QStringLiteral("compileOwnFolder")] = compileKind == QLatin1String("folder");
+    info[QStringLiteral("compileSuffix")] = file ? compileSuffix : QString();
+    info[QStringLiteral("compileFilter")] = QCoreApplication::translate("Cli", t.filter);
+    info[QStringLiteral("runtime")] = runtime;
+    // A build that is one file of the installer's type is its own installer (an Android APK): one command is enough.
+    if (file && !compileSuffix.isEmpty() && compileSuffix == installerSuffix)
+        info[QStringLiteral("installer")] = false;
+    info[QStringLiteral("derive")] = false;
+    for (const char *d : kDeriveTargets)
+        if (name == QLatin1String(d))
+            info[QStringLiteral("derive")] = pin;
+    return info;
+}
+
+QVariantList Cli::listedTargets(bool *ok) const
+{
+    *ok = false;
+    // `yakbd targets -json` (docs/commands.md of yakbd-cli): one run instead of the probes below. Older CLIs (the
+    // pinned 0.2.0-preview.1) do not have it: exit code 2.
+    QProcess p;
+    p.start(m_program, {QStringLiteral("targets"), QStringLiteral("-json")});
+    if (!p.waitForFinished(10000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+        p.kill();
+        p.waitForFinished(1000);
+        return {};
+    }
+    const QJsonObject root = QJsonDocument::fromJson(p.readAllStandardOutput()).object();
+    if (root.value(QStringLiteral("format")).toInt() != 1)
+        return {};
+    QHash<QString, QJsonObject> byName;
+    for (const QJsonValue &v : root.value(QStringLiteral("targets")).toArray())
+        byName.insert(v.toObject().value(QStringLiteral("name")).toString(), v.toObject());
+    QVariantList out;
+    for (const auto &t : kTargets) {
+        const QString name = QLatin1String(t.name);
+        if (name == QLatin1String("windows") || !byName.contains(name))
+            continue;
+        const QJsonObject cmds = byName.value(name).value(QStringLiteral("commands")).toObject();
+        if (!cmds.contains(QStringLiteral("validate")))
+            continue;
+        const QJsonObject compile = cmds.value(QStringLiteral("compile")).toObject();
+        const QJsonObject installer = cmds.value(QStringLiteral("installer")).toObject();
+        out << targetEntry(t, targetLabel(name), cmds.contains(QStringLiteral("pin")), cmds.contains(QStringLiteral("installer")),
+                           installer.value(QStringLiteral("suffix")).toString(), compile.value(QStringLiteral("output")).toString(),
+                           compile.value(QStringLiteral("suffix")).toString(), compile.value(QStringLiteral("runtime")).toString());
+    }
+    *ok = true;
+    return out;
+}
+
+QVariantList Cli::probedTargets() const
+{
+    QVariantList out;
     const QString none = QDir::temp().filePath(QStringLiteral("yakbd-gui-no-such-folder/none.kbl.json"));
     auto has = [&](const QString &command, const QString &name) {
         return runProbe(m_program, {command, QStringLiteral("-target"), name, QStringLiteral("-q"), none}) == 1;
     };
     // A CLI from before targets (0.1.0-preview.3) has no -target flag: Windows only, as before.
     if (!has(QStringLiteral("validate"), QStringLiteral("windows")))
-        return;
+        return out;
     for (const auto &t : kTargets) {
         const QString name = QLatin1String(t.name);
         if (name == QLatin1String("windows") || !has(QStringLiteral("validate"), name))
             continue;
-        QVariantMap info{{QStringLiteral("name"), name}, {QStringLiteral("label"), targetLabel(name)}};
-        info[QStringLiteral("pin")] = has(QStringLiteral("pin"), name);
+        const bool pin = has(QStringLiteral("pin"), name);
         const bool installer = has(QStringLiteral("installer"), name);
-        info[QStringLiteral("installer")] = installer;
         // The installer's file name suffix, from its -o flag's help ("output file (default <bundleName>.zip)").
         QString help, suffix;
         if (installer)
@@ -163,8 +238,6 @@ void Cli::probeTargets()
         static const QRegularExpression re(QStringLiteral("-o string\\s+[^\\n]*\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
         if (const auto m = re.match(help); m.hasMatch())
             suffix = m.captured(1);
-        info[QStringLiteral("installerSuffix")] = suffix;
-        info[QStringLiteral("installerFilter")] = QCoreApplication::translate("Cli", t.filter);
         // What compile writes and what it builds on, from its -o and -runtime flags: "output directory" or "output
         // folder" is a folder, anything else ("output file (default <name>.apk)") one file; a -runtime flag means the
         // target builds on a prebuilt runtime, a file or a folder as its help says.
@@ -173,28 +246,21 @@ void Cli::probeTargets()
         static const QRegularExpression outRe(QStringLiteral("\\n\\s*-o string\\s+([^\\n]*)"));
         const QString outHelp = outRe.match(compileHelp).captured(1);
         const bool folder = outHelp.isEmpty() || outHelp.contains(QLatin1String("directory")) || outHelp.contains(QLatin1String("folder"));
-        info[QStringLiteral("compileOutput")] = folder ? QStringLiteral("folder") : QStringLiteral("file");
         // "output folder (default <name>)" is the folder the build becomes; "output directory: ... <dir>/<name>" a folder
-        // the build goes into. The editor builds the first kind into a new folder inside the one picked.
-        info[QStringLiteral("compileOwnFolder")] = folder && !outHelp.contains(QLatin1String("<dir>/"));
+        // the build goes into.
+        const QString kind = !folder                                  ? QStringLiteral("file")
+                             : outHelp.contains(QLatin1String("<dir>/")) ? QStringLiteral("dir")
+                                                                         : QStringLiteral("folder");
         static const QRegularExpression defRe(QStringLiteral("\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
         const QString compileSuffix = folder ? QString() : defRe.match(outHelp).captured(1);
-        info[QStringLiteral("compileSuffix")] = compileSuffix;
-        info[QStringLiteral("compileFilter")] = QCoreApplication::translate("Cli", t.filter);
         static const QRegularExpression rtRe(QStringLiteral("\\n\\s*-runtime string\\s+([^\\n]*)"));
         const auto rt = rtRe.match(compileHelp);
-        info[QStringLiteral("runtime")] = !rt.hasMatch() ? QString()
-                                          : rt.captured(1).contains(QLatin1String("folder")) ? QStringLiteral("folder")
-                                                                                             : QStringLiteral("file");
-        // A build that is one file of the installer's type is its own installer (an Android APK): one command is enough.
-        if (!folder && !compileSuffix.isEmpty() && compileSuffix == suffix)
-            info[QStringLiteral("installer")] = false;
-        info[QStringLiteral("derive")] = false;
-        for (const char *d : kDeriveTargets)
-            if (name == QLatin1String(d))
-                info[QStringLiteral("derive")] = info.value(QStringLiteral("pin")).toBool();
-        m_targets << info;
+        const QString runtime = !rt.hasMatch() ? QString()
+                                : rt.captured(1).contains(QLatin1String("folder")) ? QStringLiteral("folder")
+                                                                                   : QStringLiteral("file");
+        out << targetEntry(t, targetLabel(name), pin, installer, suffix, kind, compileSuffix, runtime);
     }
+    return out;
 }
 
 QString Cli::target() const

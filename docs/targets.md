@@ -13,7 +13,7 @@ One layout file is one keyboard on each target.
 | Android (on-screen) | `androidime` | one APK: an on-screen keyboard (input method) built on the YAKBD Android runtime |
 | iOS | `ios` | a folder with an Xcode project for one app with one keyboard extension, built on the YAKBD iOS runtime |
 | ChromeOS | `chromeos` | an input-method extension folder, and its zip |
-| Keyman | `keyman` | a Keyman package folder: its sources, and the `.kmp` when Keyman's `kmc` is installed |
+| Keyman | `keyman` | a Keyman package folder: its sources, and the `.kmp` when Keyman's `kmc` is installed; the archive is the `.kmp` alone (needs `kmc`) |
 
 ## Picking the target
 
@@ -23,13 +23,15 @@ The target is picked in two places, which always agree:
 - The list beside **Validate** in the Problems panel.
 
 The editor remembers the pick. It offers only the targets the `yakbd` tool next to it can build; a tool from before
-targets (yakbd 0.1.0-preview.3 and earlier) builds for Windows only, and the editor then works as it always did.
+targets (yakbd 0.1.0-preview.3 and earlier) builds for Windows only, and the editor then works as it always did. It asks
+the tool once, `yakbd targets -json`; a tool without that command (yakbd 0.2.0-preview.1 and earlier) is asked command
+by command.
 
 ## What follows the target
 
 - **Validate** (F7, and shortly after every change): `yakbd validate -target <target>` (Windows: `-windows`).
 - **Layout › Pin … Defaults**: `yakbd pin -target <target>`; the values the tool chose are added to the file, as one
-  undo step. Greyed out for a target without `pin` (Keyman).
+  undo step. Greyed out for a target without `pin`.
 - **Layout › Build …** (Ctrl+B): into a folder, or, for the Android targets, into one `.apk` file you name.
 - **Layout › Build … Archive** (Ctrl+Shift+B): one file (Windows: Build Installer). Greyed out for a target without an
   installer, and left out where the build is already the one file to install (Android).
