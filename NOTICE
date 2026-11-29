@@ -94,6 +94,27 @@ resources/icons/yakbd.svg is the project's own drawing (MIT-0). packaging/window
 and packaging/macos/yakbd.icns (PNG images of 32 to 1024 px) are renders of that SVG made with Qt's SVG renderer;
 tools/make-icons/ rebuilds them (see its main.cpp).
 
+Fluent System Icons
+-------------------
+resources/icons/fluent/*.svg are unchanged SVG files from Microsoft's Fluent UI System Icons
+(https://github.com/microsoft/fluentui-system-icons, commit a3de63245b4fa49c30e20d9838593a105affe774), renamed from
+ic_fluent_<name>_regular.svg to <name>_regular.svg, MIT licence (third_party/licenses/FluentSystemIcons-MIT.txt),
+Copyright (c) 2020 Microsoft Corporation. Only the icons the editor uses are in this repository.
+
+QWindowKit (Windows builds)
+---------------------------
+The Windows editor contains QWindowKit (https://github.com/stdware/qwindowkit, at the commit pinned in
+tools/windows-pins.cmake), linked statically, Apache License 2.0 (third_party/licenses/Apache-2.0.txt), Copyright
+2023-present Stdware Collections. It draws the window frame around the editor's own title bar.
+
+WinUI3Style (Windows builds)
+----------------------------
+The Windows editor loads the widget style plugin styles/qwinui3style.dll, an unmodified build of WinUI3Style
+(https://github.com/JulienMaille/WinUI3Style, at the commit pinned in tools/windows-pins.cmake, built by
+tools/winui3style.cmake), GNU Lesser General Public License version 2.1 (third_party/licenses/LGPL-2.1.txt). It is
+its own library, never linked into the editor; you may replace it with your own build. Its source is the pinned
+commit's source archive (the URL in tools/windows-pins.cmake); on request the maintainers provide it as for Qt.
+
 Other code
 ----------
 The editor's JSON reader and writer, document model and views are its own; no third-party C++ library is

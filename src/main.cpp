@@ -4,6 +4,7 @@
 #include "reportmodel.h"
 #include "schemamodel.h"
 #include "ui/mainwindow.h"
+#include "ui/platform.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -11,6 +12,8 @@
 #include <QApplication>
 #include <QIcon>
 #include <QImage>
+#include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 #include <QStyle>
 #include <QTemporaryDir>
@@ -202,7 +205,12 @@ int main(int argc, char *argv[])
             }
             return selfTest(file, target);
         }
+#ifdef Q_OS_WIN
+    QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings); // QWindowKit's title bar
+#endif
+    const bool styleGiven = ui::styleArgument(argc, argv); // QApplication removes -style
     QApplication app(argc, argv);
+    ui::applyPreferredStyle(styleGiven);
     app.setWindowIcon(QIcon(QStringLiteral(":/yakbd/icons/yakbd.svg")));
 
     QCommandLineParser cl;
@@ -270,7 +278,15 @@ int main(int argc, char *argv[])
     if (cl.isSet(grab)) {
         const QString out = cl.value(grab);
         QTimer::singleShot(cl.value(grabDelay).toInt(), &app, [&, out] {
-            const QImage img = win.grab().toImage();
+            // Under Mica (Windows) the window paints no background of its own: show it over the window colour.
+            QImage img = win.grab().toImage();
+            if (win.property("yakbdMica").toBool() && !img.isNull()) {
+                QImage flat(img.size(), QImage::Format_RGB32);
+                flat.setDevicePixelRatio(img.devicePixelRatio());
+                flat.fill(QGuiApplication::palette().color(QPalette::Window));
+                QPainter(&flat).drawImage(0, 0, img);
+                img = flat;
+            }
             const bool ok = !img.isNull() && img.save(out);
             std::printf("grab %s %dx%d style=%s platform=%s dark=%d target=%s report=%s %s\n", qPrintable(out), img.width(),
                         img.height(), qPrintable(app.style()->name()), qPrintable(QGuiApplication::platformName()),

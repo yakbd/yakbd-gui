@@ -1,0 +1,29 @@
+// Per-OS look: the widget style the editor asks for, and the Windows window chrome (QWindowKit title bar, Mica).
+#pragma once
+
+#include <QString>
+#include <QStringList>
+
+class QMainWindow;
+class QMenuBar;
+
+namespace kbl::ui {
+
+// The style key the editor asks for on an OS ("windows", "macos", "linux") from the keys QStyleFactory offers:
+// Windows "winui3" (the WinUI3Style plugin in plugins/styles), else Qt's "windows11"; none elsewhere (Qt picks
+// "macos" itself, the platform theme picks on Linux). Empty = leave the style as Qt chose it.
+QString preferredStyle(const QString &os, const QStringList &available);
+
+// Sets preferredStyle() for this OS unless the command line (-style) or QT_STYLE_OVERRIDE names a style.
+// Call after the QApplication exists; styleGiven = "-style" was among the arguments (Qt removes it).
+void applyPreferredStyle(bool styleGiven);
+// True when argv holds -style / -style=... / --style (check before QApplication removes it).
+bool styleArgument(int argc, char **argv);
+
+// Windows: replaces the system title bar with the editor's own (TitleBar holding menus), through QWindowKit, and
+// asks for Mica. Returns false elsewhere (and on Windows when QWindowKit is not built in): the caller then sets
+// menus as the window's ordinary menu bar. After a true return the window property "yakbdMica" says whether DWM
+// accepted Mica (it still draws a plain colour without GPU composition or with transparency effects off).
+bool installWindowChrome(QMainWindow *window, QMenuBar *menus);
+
+} // namespace kbl::ui

@@ -15,6 +15,7 @@ class QActionGroup;
 class QLabel;
 class QListWidget;
 class QMenu;
+class QMenuBar;
 class QProgressBar;
 class QSplitter;
 class QStackedWidget;
@@ -70,6 +71,8 @@ public:
     // The page widget for a key, if it was created (pages are created when first shown).
     Page *pageIfCreated(const QString &key) const;
     QString currentPageKey() const;
+    // The menu bar (on Windows it sits in the window's own title bar, so QMainWindow::menuBar() would not find it).
+    QMenuBar *menuBar() const { return m_menuBar; }
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -125,6 +128,7 @@ private:
             *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
             *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr;
     QActionGroup *m_appearance = nullptr;
+    QMenuBar *m_menuBar = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_layoutMenu = nullptr;
     QMenu *m_targetMenu = nullptr;

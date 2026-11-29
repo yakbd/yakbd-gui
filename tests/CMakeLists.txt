@@ -61,6 +61,15 @@ target_link_libraries(tst_touchkey PRIVATE kblui Qt6::Test)
 add_test(NAME tst_touchkey COMMAND tst_touchkey)
 set_tests_properties(tst_touchkey PROPERTIES ENVIRONMENT "${test_env}")
 
+# Per-OS shell: style choice, title bar, tinted icons (the Windows cases run in the Windows guest).
+qt_add_executable(tst_winshell tst_winshell.cpp)
+target_link_libraries(tst_winshell PRIVATE kblui Qt6::Test)
+if(YAKBD_QWINDOWKIT)
+  target_compile_definitions(tst_winshell PRIVATE YAKBD_TEST_TITLE_BAR)
+endif()
+add_test(NAME tst_winshell COMMAND tst_winshell)
+set_tests_properties(tst_winshell PROPERTIES ENVIRONMENT "${test_env}")
+
 # Screenshots in light and dark under Xvfb with the GTK platform theme (Linux, when xvfb-run exists).
 option(YAKBD_GUI_SCREENSHOTS "Register the screenshots test" ON)
 find_program(XVFB_RUN xvfb-run)

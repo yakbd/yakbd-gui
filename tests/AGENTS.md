@@ -11,9 +11,12 @@ by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and
 - `tst_cli` and the screenshots run the real `yakbd` from `YAKBD_CLI` (the pinned release on Linux x86-64); without
   one `tst_cli` skips (QSKIP), so a green run without a CLI proves less.
 - Tests run `offscreen`, which reports no colour scheme: light/dark shots need xcb under Xvfb with
-  `QT_QPA_PLATFORMTHEME=gtk3` (`screenshots.sh` does that). `tst_window` uses the native platform on Windows and
-  macOS (⌘ shortcuts, appearance switch) and writes its results to a file, because Windows hides a GUI program's
-  output from ctest.
+  `QT_QPA_PLATFORMTHEME=gtk3` (`screenshots.sh` does that).
+- Windows: `tools/win-build.sh` cross-builds the editor and the test exes on Linux, `tools/win-test-bundle.sh` makes
+  a bundle; `windows/run.ps1` runs each exe with `-platform windows` (`tst_appsettings` offscreen) and its own result
+  files, the editor checks (self-test, `--build`, light/dark grabs, Alt+F menu frames, style fallback) and
+  `windows/uia-smoke.ps1`, then writes `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
+  `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
 - Tests of a newer target skip when the CLI lacks it (`tst_cli` touchTargets; CI on push runs the pinned release,
   which has none of the 0.3 targets): the Targets check workflow with a yakbd-cli branch is the run that covers them.

@@ -1,0 +1,83 @@
+// Windows window chrome through QWindowKit: the editor's TitleBar replaces the system title bar (Snap Layouts on the
+// Maximize button, system menu on the icon, drag and double-click on the free space), and Mica is asked for once.
+// One owner for the backdrop: QWindowKit; the style is not told to set one too.
+#include "platform.h"
+
+#include "titlebar.h"
+
+#include <QEvent>
+#include <QGuiApplication>
+#include <QLabel>
+#include <QMainWindow>
+#include <QMenuBar>
+#include <QPalette>
+
+#include <QWKWidgets/widgetwindowagent.h>
+
+namespace kbl::ui {
+
+namespace {
+
+// Keeps the frame's dark-mode flag (and with it the Mica tint) on the palette the editor shows.
+class DarkModeFollower : public QObject
+{
+public:
+    DarkModeFollower(QWidget *window, QWK::WidgetWindowAgent *agent) : QObject(window), m_window(window), m_agent(agent)
+    {
+        sync();
+        window->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_window
+            && (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange
+                || event->type() == QEvent::ThemeChange))
+            sync();
+        return false;
+    }
+
+private:
+    void sync()
+    {
+        // The application palette: under Mica the window's own Window brush is transparent.
+        const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
+        if (int(dark) != m_dark) {
+            m_dark = int(dark);
+            m_agent->setWindowAttribute(QStringLiteral("dark-mode"), dark);
+        }
+    }
+
+    QWidget *m_window;
+    QWK::WidgetWindowAgent *m_agent;
+    int m_dark = -1; // unknown until the first sync
+};
+
+} // namespace
+
+bool installWindowChrome(QMainWindow *window, QMenuBar *menus)
+{
+    window->setAttribute(Qt::WA_DontCreateNativeAncestors);
+    auto *agent = new QWK::WidgetWindowAgent(window);
+    agent->setup(window);
+
+    auto *bar = new TitleBar(window, menus);
+    agent->setTitleBar(bar);
+    agent->setHitTestVisible(menus, true);
+    agent->setSystemButton(QWK::WindowAgentBase::WindowIcon, bar->iconLabel());
+    agent->setSystemButton(QWK::WindowAgentBase::Minimize, bar->minimizeButton());
+    agent->setSystemButton(QWK::WindowAgentBase::Maximize, bar->maximizeButton());
+    agent->setSystemButton(QWK::WindowAgentBase::Close, bar->closeButton());
+    window->setMenuWidget(bar);
+
+    // Mica shows through where the window paints no background of its own.
+    const bool mica = agent->setWindowAttribute(QStringLiteral("mica"), true);
+    window->setProperty("yakbdMica", mica);
+    if (mica)
+        window->setStyleSheet(QStringLiteral("QMainWindow { background: transparent; }"));
+    new DarkModeFollower(window, agent);
+    return true;
+}
+
+} // namespace kbl::ui

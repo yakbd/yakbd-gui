@@ -93,6 +93,11 @@ class TestMainWindow : public QObject
         return texts;
     }
     QAction *action(const char *name) const { return win->findChild<QAction *>(QLatin1String(name)); }
+    // The colour the window shows: its palette, or under Mica (Windows; transparent window brush) the application's.
+    QColor windowColour() const
+    {
+        return (win->property("yakbdMica").toBool() ? QApplication::palette() : win->palette()).color(QPalette::Window);
+    }
     QString centralName() const
     {
         return static_cast<QStackedWidget *>(win->centralWidget())->currentWidget()->objectName();
@@ -222,10 +227,10 @@ private slots:
         action("appearance_dark")->trigger();
         QCOMPARE(settings->appearance(), QStringLiteral("dark"));
         QVERIFY(settings->dark());
-        QTRY_VERIFY(win->palette().color(QPalette::Window).lightness() < 128);
+        QTRY_VERIFY(windowColour().lightness() < 128);
         settings->setAppearance(QStringLiteral("light"));
         QVERIFY(!settings->dark());
-        QTRY_VERIFY(win->palette().color(QPalette::Window).lightness() > 128);
+        QTRY_VERIFY(windowColour().lightness() > 128);
         QVERIFY(action("appearance_light")->isChecked());
         QVERIFY(!action("appearance_dark")->isChecked());
         settings->setAppearance(QStringLiteral("system"));

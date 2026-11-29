@@ -74,6 +74,33 @@ target_sources(kblui PRIVATE
 # The touch key panel.
 target_sources(kblui PRIVATE
   src/ui/pages/touchkeypanel.cpp src/ui/pages/touchkeypanel.h)
+# Per-OS look: style choice, the tinted Fluent icons (resources/icons/fluent, MIT), the Windows title bar.
+target_sources(kblui PRIVATE
+  src/ui/icons.cpp src/ui/icons.h
+  src/ui/platform.cpp src/ui/platform.h
+  src/ui/titlebar.cpp src/ui/titlebar.h)
+target_link_libraries(kblui PUBLIC Qt6::Svg)
+file(GLOB fluent_icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS resources/icons/fluent/*.svg)
+qt_add_resources(kblui fluent PREFIX /yakbd BASE resources FILES ${fluent_icons})
+if(WIN32)
+  # QWindowKit (Apache-2.0, tools/windows-pins.cmake), static: the title bar with the menus, Mica.
+  option(YAKBD_QWINDOWKIT "Windows: the editor's own title bar and Mica through QWindowKit" ON)
+endif()
+if(YAKBD_QWINDOWKIT)
+  include(tools/windows-pins.cmake)
+  include(FetchContent)
+  set(QT_NO_PRIVATE_MODULE_WARNING ON) # QWindowKit uses private Qt API on purpose
+  find_package(Qt6 REQUIRED COMPONENTS CorePrivate GuiPrivate WidgetsPrivate)
+  set(QWINDOWKIT_BUILD_STATIC ON CACHE BOOL "" FORCE)
+  set(QWINDOWKIT_BUILD_WIDGETS ON CACHE BOOL "" FORCE)
+  set(QWINDOWKIT_BUILD_QUICK OFF CACHE BOOL "" FORCE)
+  set(QWINDOWKIT_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(qwindowkit URL ${QWINDOWKIT_URL} URL_HASH SHA256=${QWINDOWKIT_SHA256})
+  FetchContent_MakeAvailable(qwindowkit)
+  target_sources(kblui PRIVATE src/ui/platform_win.cpp)
+  target_link_libraries(kblui PUBLIC QWindowKit::Widgets)
+  target_compile_definitions(kblui PRIVATE YAKBD_QWINDOWKIT)
+endif()
 
 # qml/ holds the former Qt Quick UI as reference for the Widgets port; it is not built.
 qt_add_executable(yakbd-gui WIN32 MACOSX_BUNDLE

@@ -3,12 +3,14 @@
 #include "appsettings.h"
 #include "cli.h"
 #include "kbldocument.h"
+#include "icons.h"
 #include "page.h"
 #include "pages/deadkeyspage.h"
 #include "pages/formpage.h"
 #include "pages/jsonpage.h"
 #include "pages/keyboardpage.h"
 #include "pages/touchpage.h"
+#include "platform.h"
 #include "problemspanel.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
@@ -53,6 +55,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     registerPages();
     createActions();
     createLayoutActions();
+    ui::setActionIcons(this);
     createMenus();
     createStatusBar();
     m_central = new QStackedWidget(this);
@@ -305,6 +308,7 @@ void MainWindow::createActions()
 
 void MainWindow::createMenus()
 {
+    m_menuBar = new QMenuBar(this);
     QMenu *file = menuBar()->addMenu(tr("&File"));
     file->setObjectName(QStringLiteral("fileMenu"));
     file->addAction(m_new);
@@ -358,6 +362,8 @@ void MainWindow::createMenus()
     help->addAction(m_cliHelp);
     help->addSeparator();
     help->addAction(m_about);
+    if (!ui::installWindowChrome(this, m_menuBar))
+        setMenuBar(m_menuBar);
 }
 
 void MainWindow::rebuildRecentMenu()
@@ -488,7 +494,7 @@ QWidget *MainWindow::createEditor()
     m_nav->setProperty("winuiNavigationView", true);
     m_nav->setFrameShape(QFrame::NoFrame);
     for (const PageEntry &e : m_pages)
-        m_nav->addItem(e.title);
+        m_nav->addItem(new QListWidgetItem(ui::icon(ui::pageIconName(e.key)), e.title));
     sv->addWidget(m_nav, 1);
     side->setMinimumWidth(156);
     side->setMaximumWidth(260);
