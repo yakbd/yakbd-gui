@@ -26,7 +26,7 @@ class Cli : public QObject
     Q_PROPERTY(QString operation READ operation NOTIFY busyChanged)
     Q_PROPERTY(QString log READ log NOTIFY logChanged)
     // The targets this CLI builds for, Windows first: [{name, label, pin, installer, installerSuffix, installerFilter,
-    // compileOutput ("folder" or "file"), compileSuffix, compileFilter, runtime ("", "file" or "folder"), derive}].
+    // compileOutput ("folder" or "file"), compileSuffix, compileFilter, derive}].
     Q_PROPERTY(QVariantList targets READ targets NOTIFY programChanged)
     // The picked target (AppSettings.target when this CLI has it, else windows) and its entry of targets.
     Q_PROPERTY(QString target READ target NOTIFY targetChanged)
@@ -51,9 +51,6 @@ public:
     // Picks the target (into AppSettings.target when the Cli has settings).
     Q_INVOKABLE void setTarget(const QString &name);
     Q_INVOKABLE QString targetLabel(const QString &name) const;
-    // The runtime a target builds on (`compile -runtime`): AppSettings.runtimes, or the Cli's own without settings.
-    Q_INVOKABLE QString runtimeFor(const QString &name) const;
-    Q_INVOKABLE void setRuntime(const QString &name, const QString &path);
     // The target whose `pin` derives a touch layout from the hardware layers (rule touchFromHardware), "" for none.
     Q_PROPERTY(QString deriveTarget READ deriveTarget NOTIFY programChanged)
     QString deriveTarget() const;
@@ -116,7 +113,6 @@ private:
     QString m_runTarget;
     QString m_reportTarget;
     QString m_pick = QStringLiteral("windows"); // the pick without AppSettings (tests)
-    QVariantMap m_runtimes;                       // runtimes without AppSettings (tests)
     QString m_outPath;
     QPointer<QProcess> m_proc;
     std::unique_ptr<QTemporaryDir> m_tmp;

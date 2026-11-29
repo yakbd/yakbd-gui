@@ -153,7 +153,7 @@ void Cli::probeTargets()
 
 // The entry of targets for one target, from what the CLI says it has.
 static QVariantMap targetEntry(const TargetWords &t, const QString &label, bool pin, bool installer, const QString &installerSuffix,
-                               const QString &compileKind, const QString &compileSuffix, const QString &runtime)
+                               const QString &compileKind, const QString &compileSuffix)
 {
     const QString name = QLatin1String(t.name);
     QVariantMap info{{QStringLiteral("name"), name}, {QStringLiteral("label"), label}};
@@ -168,7 +168,6 @@ static QVariantMap targetEntry(const TargetWords &t, const QString &label, bool 
     info[QStringLiteral("compileOwnFolder")] = compileKind == QLatin1String("folder");
     info[QStringLiteral("compileSuffix")] = file ? compileSuffix : QString();
     info[QStringLiteral("compileFilter")] = QCoreApplication::translate("Cli", t.filter);
-    info[QStringLiteral("runtime")] = runtime;
     // A build that is one file of the installer's type is its own installer (an Android APK): one command is enough.
     if (file && !compileSuffix.isEmpty() && compileSuffix == installerSuffix)
         info[QStringLiteral("installer")] = false;
@@ -209,7 +208,7 @@ QVariantList Cli::listedTargets(bool *ok) const
         const QJsonObject installer = cmds.value(QStringLiteral("installer")).toObject();
         out << targetEntry(t, targetLabel(name), cmds.contains(QStringLiteral("pin")), cmds.contains(QStringLiteral("installer")),
                            installer.value(QStringLiteral("suffix")).toString(), compile.value(QStringLiteral("output")).toString(),
-                           compile.value(QStringLiteral("suffix")).toString(), compile.value(QStringLiteral("runtime")).toString());
+                           compile.value(QStringLiteral("suffix")).toString());
     }
     *ok = true;
     return out;
@@ -238,9 +237,8 @@ QVariantList Cli::probedTargets() const
         static const QRegularExpression re(QStringLiteral("-o string\\s+[^\\n]*\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
         if (const auto m = re.match(help); m.hasMatch())
             suffix = m.captured(1);
-        // What compile writes and what it builds on, from its -o and -runtime flags: "output directory" or "output
-        // folder" is a folder, anything else ("output file (default <name>.apk)") one file; a -runtime flag means the
-        // target builds on a prebuilt runtime, a file or a folder as its help says.
+        // What compile writes, from its -o flag: "output directory" or "output folder" is a folder, anything else
+        // ("output file (default <name>.apk)") one file.
         QString compileHelp;
         runProbe(m_program, {QStringLiteral("compile"), QStringLiteral("-target"), name, QStringLiteral("-h")}, &compileHelp);
         static const QRegularExpression outRe(QStringLiteral("\\n\\s*-o string\\s+([^\\n]*)"));
@@ -253,12 +251,7 @@ QVariantList Cli::probedTargets() const
                                                                          : QStringLiteral("folder");
         static const QRegularExpression defRe(QStringLiteral("\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
         const QString compileSuffix = folder ? QString() : defRe.match(outHelp).captured(1);
-        static const QRegularExpression rtRe(QStringLiteral("\\n\\s*-runtime string\\s+([^\\n]*)"));
-        const auto rt = rtRe.match(compileHelp);
-        const QString runtime = !rt.hasMatch() ? QString()
-                                : rt.captured(1).contains(QLatin1String("folder")) ? QStringLiteral("folder")
-                                                                                   : QStringLiteral("file");
-        out << targetEntry(t, targetLabel(name), pin, installer, suffix, kind, compileSuffix, runtime);
+        out << targetEntry(t, targetLabel(name), pin, installer, suffix, kind, compileSuffix);
     }
     return out;
 }
@@ -291,21 +284,6 @@ QVariantMap Cli::targetInfo() const
         if (t.toMap().value(QStringLiteral("name")).toString() == name)
             return t.toMap();
     return {};
-}
-
-QString Cli::runtimeFor(const QString &name) const
-{
-    return m_settings ? m_settings->runtimeFor(name) : m_runtimes.value(name).toString();
-}
-
-void Cli::setRuntime(const QString &name, const QString &path)
-{
-    if (m_settings)
-        m_settings->setRuntime(name, path);
-    else if (path.isEmpty())
-        m_runtimes.remove(name);
-    else
-        m_runtimes.insert(name, path);
 }
 
 QString Cli::deriveTarget() const
@@ -464,17 +442,6 @@ bool Cli::compile(const QString &outputFolder)
 {
     if (!m_doc->loaded() || busy())
         return false;
-    // A target built on a prebuilt runtime needs one (Preferences); without it the tool would refuse the command line.
-    QStringList runtime;
-    if (const QString kind = targetInfo().value(QStringLiteral("runtime")).toString(); !kind.isEmpty()) {
-        const QString path = runtimeFor(target());
-        if (path.isEmpty()) {
-            emit finished(QStringLiteral("compile"), false,
-                          tr("Building for %1 needs the YAKBD runtime it builds on: choose it in Preferences").arg(targetLabel(target())));
-            return false;
-        }
-        runtime = {QStringLiteral("-runtime"), path};
-    }
     m_tmp = newTemp();
     m_docFile = m_tmp->filePath(m_doc->fileNameForCli());
     m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
@@ -489,7 +456,6 @@ bool Cli::compile(const QString &outputFolder)
     }
     return start(QStringLiteral("compile"),
                  QStringList{QStringLiteral("compile")} + targetArgs(QStringLiteral("compile"))
-                     + runtime
                      + QStringList{QStringLiteral("-o"), m_outPath, QStringLiteral("-report"), m_reportFile, m_docFile},
                  true);
 }
@@ -589,7 +555,7 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
         message = n ? tr("Derived a touch layout from the hardware layers") : had ? tr("The layout has touch layer sets already")
                                                                                   : tr("No touch layout could be derived; see Problems");
     }
-    // A command that fails without a report error says why on its last "yakbd <command>: " line (no kmc, no runtime).
+    // A command that fails without a report error says why on its last "yakbd <command>: " line (no kmc).
     QString reason;
     if (!ok) {
         const QString prefix = QStringLiteral("yakbd %1: ").arg(op);

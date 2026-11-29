@@ -222,8 +222,7 @@ int main(int argc, char *argv[])
     QCommandLineOption openDialog(QStringLiteral("show-open-dialog"), QStringLiteral("Show the Open dialog after start (for checks of the native dialog)."));
     QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb, android, androidime, ios, chromeos, keyman (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
-    QCommandLineOption runtimeOpt(QStringLiteral("runtime"), QStringLiteral("The runtime the target builds on (as in Preferences), for this run."), QStringLiteral("path"));
-    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt, runtimeOpt});
+    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt});
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
@@ -236,8 +235,6 @@ int main(int argc, char *argv[])
     settings.apply();
     if (cl.isSet(targetOpt))
         settings.setTarget(cl.value(targetOpt));
-    if (cl.isSet(runtimeOpt))
-        settings.setRuntime(settings.target(), QFileInfo(cl.value(runtimeOpt)).absoluteFilePath());
     KblDocument doc;
     ReportModel report;
     SchemaModel schema;

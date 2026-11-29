@@ -54,6 +54,7 @@ add_library(kblui STATIC
   src/ui/page.cpp src/ui/page.h
   src/ui/pages/keyboardpage.cpp src/ui/pages/keyboardpage.h
   src/ui/pages/keypanel.cpp src/ui/pages/keypanel.h
+  src/ui/problemspanel.cpp src/ui/problemspanel.h
   src/ui/settingswindow.cpp src/ui/settingswindow.h
   src/ui/ui.h
   src/ui/views/keydeck.cpp src/ui/views/keydeck.h

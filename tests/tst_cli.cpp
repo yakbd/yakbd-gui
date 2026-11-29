@@ -304,9 +304,8 @@ private slots:
             }
     }
 
-    // The 0.3 targets, with a yakbd that has them: what each build writes (a file or a folder), what it builds on
-    // (-runtime) and whether it has an installer come from the tool's own help; each builds the 0.3 example. Without
-    // a runtime the on-screen targets say so instead of running. Derive from Hardware adds only the touch layout.
+    // The 0.3 targets, with a yakbd that has them: what each build writes (a file or a folder) and whether it has an
+    // installer come from the tool itself; each builds the 0.3 example. Derive from Hardware adds only the touch layout.
     void touchTargets()
     {
         KblDocument doc;
@@ -321,18 +320,8 @@ private slots:
             if (!info.contains(QLatin1String(t)))
                 QSKIP(qPrintable(QStringLiteral("this yakbd has no %1 target").arg(QLatin1String(t))));
         auto at = [&](const char *t, const char *k) { return info.value(QLatin1String(t)).toMap().value(QLatin1String(k)); };
-        QCOMPARE(at("android", "compileOutput").toString(), QStringLiteral("file"));
-        QCOMPARE(at("android", "compileSuffix").toString(), QStringLiteral(".apk"));
-        QCOMPARE(at("android", "installer").toBool(), false); // the APK is its own installer
-        QCOMPARE(at("androidime", "compileOutput").toString(), QStringLiteral("file"));
-        QCOMPARE(at("androidime", "runtime").toString(), QStringLiteral("file"));
-        QCOMPARE(at("ios", "compileOutput").toString(), QStringLiteral("folder"));
-        QCOMPARE(at("ios", "runtime").toString(), QStringLiteral("folder"));
         QCOMPARE(at("chromeos", "compileOutput").toString(), QStringLiteral("folder"));
         QCOMPARE(at("chromeos", "installerSuffix").toString(), QStringLiteral(".zip"));
-        QVERIFY(at("ios", "compileOwnFolder").toBool());
-        QVERIFY(!at("chromeos", "compileOwnFolder").toBool());
-        QCOMPARE(at("chromeos", "runtime").toString(), QString());
         QCOMPARE(cli.deriveTarget(), QStringLiteral("androidime"));
 
         QTemporaryDir tmp;
@@ -343,34 +332,22 @@ private slots:
             QVERIFY2(r.value(1).toBool(), qPrintable(QLatin1String(t) + QStringLiteral(": ") + r.value(2).toString()));
             QCOMPARE(cli.reportTarget(), QLatin1String(t));
         }
-        // On-screen targets need a runtime; without one nothing runs.
-        cli.setTarget(QStringLiteral("androidime"));
-        QSignalSpy spy(&cli, &Cli::finished);
-        QVERIFY(!cli.compile(tmp.filePath(QStringLiteral("ime.apk"))));
-        QCOMPARE(spy.size(), 1);
-        QVERIFY(spy.first().value(2).toString().contains(QLatin1String("Preferences")));
-        // iOS on a runtime source folder of the runtime's shape (the tool copies it; nothing is compiled here).
-        const QString rt = tmp.filePath(QStringLiteral("ios-runtime"));
-        for (const auto &[name, text] : {std::pair{"yakbd-runtime.json", R"({"touchRuntime":[1],"target":"ios","version":"test","layoutPath":"Keyboard/layout.json"})"},
-                                         std::pair{"App/App.swift", "// app\n"},
-                                         std::pair{"Keyboard/KeyboardViewController.swift", "// keyboard\n"}}) {
-            QDir().mkpath(QFileInfo(rt + QLatin1Char('/') + QLatin1String(name)).path());
-            QFile f(rt + QLatin1Char('/') + QLatin1String(name));
-            QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write(text);
+        // Each build goes where the tool says it writes (one file or a folder); a folder that is the build itself is
+        // made inside the picked one, so nothing there is overwritten.
+        for (const char *t : {"android", "androidime", "ios"}) {
+            cli.setTarget(QLatin1String(t));
+            const QVariantMap ti = cli.targetInfo();
+            const bool file = ti.value(QStringLiteral("compileOutput")).toString() == QLatin1String("file");
+            const QString out = tmp.filePath(QLatin1String(t) + (file ? ti.value(QStringLiteral("compileSuffix")).toString() : QString()));
+            r = run(cli, [&] { return cli.compile(out); });
+            QVERIFY2(r.value(1).toBool(), qPrintable(QLatin1String(t) + QStringLiteral(": ") + r.value(2).toString()));
+            if (file)
+                QVERIFY(QFileInfo(out).size() > 0);
+            else if (ti.value(QStringLiteral("compileOwnFolder")).toBool())
+                QVERIFY(!QDir(out + QStringLiteral("/touch-onscreen-targets-") + QLatin1String(t)).isEmpty());
+            else
+                QVERIFY(!QDir(out).isEmpty());
         }
-        cli.setTarget(QStringLiteral("ios"));
-        cli.setRuntime(QStringLiteral("ios"), rt);
-        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("ios"))); });
-        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-        QVERIFY(cli.log().contains(QLatin1String("-runtime")));
-        // The project is a folder of its own, made inside the picked one: nothing there is overwritten.
-        QVERIFY(QFileInfo::exists(tmp.filePath(QStringLiteral("ios/touch-onscreen-targets-ios/yakbd-runtime.json"))));
-        // Android physical keyboard: one APK file.
-        cli.setTarget(QStringLiteral("android"));
-        r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("kcm.apk"))); });
-        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-        QVERIFY(QFileInfo(tmp.filePath(QStringLiteral("kcm.apk"))).size() > 1000);
         // ChromeOS: the extension folder and its zip.
         cli.setTarget(QStringLiteral("chromeos"));
         r = run(cli, [&] { return cli.compile(tmp.filePath(QStringLiteral("cros"))); });

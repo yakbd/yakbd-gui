@@ -6,9 +6,7 @@
 # Writes <out>/summary.txt, one line per case: PASS or FAIL, the case, the reason.
 #   tools/targets-check.sh <editor executable> <out> [layout.kbl.json ...]
 # The editor finds yakbd as always ($YAKBD_CLI first). It needs a display (DISPLAY, WAYLAND_DISPLAY or
-# QT_QPA_PLATFORM=offscreen). TARGETS overrides the targets (default: every target the editor knows). The on-screen
-# targets build on a runtime: TARGETS_RUNTIME_androidime (an APK) and TARGETS_RUNTIME_ios (a folder) name it
-# (tools/runtime-stubs.sh writes stand-ins); without it their build steps fail with that reason.
+# QT_QPA_PLATFORM=offscreen). TARGETS overrides the targets (default: every target the editor knows).
 set -u
 gui=$1
 out=$2
@@ -45,12 +43,7 @@ for layout in "$@"; do
 
     # 1. The window: pick, validate, build, archive, save unchanged.
     rm -rf "$log.build"
-    eval "rt=\${TARGETS_RUNTIME_$t:-}"
-    if [ -n "$rt" ]; then
-      "$gui" --no-settings --target "$t" --runtime "$rt" --build "$log.build" "$layout" > "$log.gui.txt" 2>&1
-    else
-      "$gui" --no-settings --target "$t" --build "$log.build" "$layout" > "$log.gui.txt" 2>&1
-    fi
+    "$gui" --no-settings --target "$t" --build "$log.build" "$layout" > "$log.gui.txt" 2>&1
     step() { grep "^check $1 $t " "$log.gui.txt" | head -1; }
     v=$(step validate)
     case "$v" in

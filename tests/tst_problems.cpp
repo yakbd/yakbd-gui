@@ -1,0 +1,363 @@
+// The Problems panel and the Layout menu: the target picker and Layout › Target agree, the report's tabs filter it,
+// an entry that points into the file shows that part of the document, the report goes stale on a change and is
+// checked again shortly after, and Build asks for a folder or one file as the tool says its build is. Runs the real
+// yakbd (skipped without one); dialogs go through the window's Asker seam with canned answers.
+#include "appsettings.h"
+#include "cli.h"
+#include "kbldocument.h"
+#include "reportmodel.h"
+#include "schemamodel.h"
+#include "ui/asker.h"
+#include "ui/mainwindow.h"
+#include "ui/page.h"
+#include "ui/problemspanel.h"
+#include "ui/settingswindow.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPlainTextEdit>
+#include <QSignalSpy>
+#include <QStyle>
+#include <QTabBar>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QToolButton>
+#include <QTreeView>
+
+using namespace kbl;
+
+class FakeAsker : public Asker
+{
+public:
+    QString folderAnswer, saveAnswer;
+    int folderAsked = 0, saveAsked = 0;
+    QString lastSuggested, lastSuffix;
+    QStringList lastFilters;
+
+    void unsaved(QWidget *, const QString &, std::function<void(Unsaved)> done) override { done(Unsaved::Discard); }
+    void openFile(QWidget *, const QString &, const QString &, const QStringList &, PathDone done) override { done({}); }
+    void saveFile(QWidget *, const QString &, const QString &suggested, const QStringList &filters, const QString &suffix,
+                  PathDone done) override
+    {
+        ++saveAsked;
+        lastSuggested = suggested;
+        lastFilters = filters;
+        lastSuffix = suffix;
+        done(saveAnswer);
+    }
+    void folder(QWidget *, const QString &, const QString &, PathDone done) override
+    {
+        ++folderAsked;
+        done(folderAnswer);
+    }
+    void error(QWidget *, const QString &) override {}
+};
+
+class TestProblems : public QObject
+{
+    Q_OBJECT
+
+    AppSettings *settings = nullptr;
+    KblDocument *doc = nullptr;
+    ReportModel *report = nullptr;
+    SchemaModel *schema = nullptr;
+    Cli *cli = nullptr;
+    MainWindow *win = nullptr;
+    FakeAsker *asker = nullptr;
+    QTemporaryDir tmp;
+
+    static QString data(const char *name)
+    {
+        return QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QLatin1String(name));
+    }
+    QAction *action(const char *name) const { return win->findChild<QAction *>(QLatin1String(name)); }
+    template <typename T> T *child(const char *name) const { return win->findChild<T *>(QLatin1String(name)); }
+    QStringList targetNames() const
+    {
+        QStringList names;
+        for (const QVariant &t : cli->targets())
+            names << t.toMap().value(QStringLiteral("name")).toString();
+        return names;
+    }
+    // Waits until no check is pending or running.
+    bool settled(int ms = 30000)
+    {
+        auto *soon = child<QTimer>("validateSoon");
+        return QTest::qWaitFor([&] { return !cli->busy() && !soon->isActive(); }, ms);
+    }
+    bool openChecked(const char *name)
+    {
+        if (!win->openPath(data(name)))
+            return false;
+        QSignalSpy spy(cli, &Cli::finished);
+        return spy.wait(30000) && spy.first().value(0).toString() == QLatin1String("validate") && settled();
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(tmp.isValid());
+        AppSettings::setPersistent(false);
+        settings = new AppSettings(this);
+        settings->setStyleName(qApp->style()->name());
+        settings->apply();
+        doc = new KblDocument(this);
+        report = new ReportModel(this);
+        schema = new SchemaModel(this);
+        cli = new Cli(doc, report, settings, this);
+        cli->locate();
+        win = new MainWindow(doc, report, schema, cli, settings);
+        auto fake = std::make_unique<FakeAsker>();
+        asker = fake.get();
+        win->setAsker(std::move(fake));
+        win->show();
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+    }
+
+    // The Layout menu holds Target, then the commands; with no layout open they are off.
+    void layoutMenu()
+    {
+        auto *menu = child<QMenu>("layoutMenu");
+        QVERIFY(menu);
+        QStringList texts;
+        for (QAction *a : menu->actions())
+            if (!a->isSeparator())
+                texts << a->text().remove(QLatin1Char('&'));
+        QCOMPARE(texts.first(), QStringLiteral("Target"));
+        QCOMPARE(texts.mid(1, 3), (QStringList{QStringLiteral("Validate"), QStringLiteral("Pin Windows Defaults"),
+                                               QStringLiteral("Derive Touch Layout from Hardware")}));
+        QCOMPARE(texts.mid(4), (QStringList{QStringLiteral("Build Layout DLLs…"), QStringLiteral("Build Installer…")}));
+        QCOMPARE(action("compileAction")->shortcut(), QKeySequence(QStringLiteral("Ctrl+B")));
+        QCOMPARE(action("installerAction")->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+        for (const char *a : {"validateAction", "pinAction", "deriveAction", "compileAction", "installerAction"})
+            QVERIFY2(!action(a)->isEnabled(), a);
+        // Layout › Target lists what this yakbd builds for, the picked one checked.
+        const QStringList names = targetNames();
+        QCOMPARE(child<QMenu>("targetMenu")->actions().size(), names.size());
+        for (const QString &n : names)
+            QVERIFY(win->findChild<QAction *>(QStringLiteral("target_") + n));
+        QVERIFY(win->findChild<QAction *>(QStringLiteral("target_") + cli->target())->isChecked());
+        // Preferences no longer has runtimes: every target's build is what the tool writes on its own.
+        action("preferencesAction")->trigger();
+        auto *prefs = win->findChild<SettingsWindow *>(QStringLiteral("settingsWindow"));
+        QVERIFY(prefs);
+        for (QLineEdit *e : prefs->findChildren<QLineEdit *>())
+            QVERIFY2(!e->objectName().startsWith(QLatin1String("runtime")), qPrintable(e->objectName()));
+        prefs->close();
+    }
+
+    // The picker beside Validate, Layout › Target and the commands' names follow one pick; a new pick checks the
+    // layout again for that target.
+    void targetPicker()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        const QStringList names = targetNames();
+        if (!names.contains(QLatin1String("macos")))
+            QSKIP("this yakbd has no macos target");
+        QVERIFY(openChecked("macos-option-deadkeys.kbl.json"));
+        win->resize(760, win->height());
+        auto *picker = child<QComboBox>("targetPicker");
+        auto *validate = child<QToolButton>("validateButton");
+        QVERIFY(picker && validate);
+        QTRY_VERIFY(picker->isVisible());
+        QTRY_VERIFY(validate->mapTo(win, QPoint(validate->width(), 0)).x() <= win->width());
+        QVERIFY(picker->mapTo(win, QPoint(picker->width(), 0)).x() <= validate->mapTo(win, QPoint(0, 0)).x());
+        QCOMPARE(picker->count(), names.size());
+
+        // Picked in the menu: the picker follows, the report is stale until the new check is in.
+        action("target_macos")->trigger();
+        QCOMPARE(cli->target(), QStringLiteral("macos"));
+        QCOMPARE(picker->currentData().toString(), QStringLiteral("macos"));
+        QVERIFY(report->stale());
+        QCOMPARE(child<QLabel>("reportState")->text(), QStringLiteral("changed since the last check"));
+        QTRY_VERIFY_WITH_TIMEOUT(cli->reportTarget() == QLatin1String("macos") && settled(), 30000);
+        QVERIFY(!report->stale());
+        QVERIFY(report->lossCount() > 0);
+        QCOMPARE(action("pinAction")->text().remove(QLatin1Char('&')), QStringLiteral("Pin macOS Defaults"));
+        QCOMPARE(action("compileAction")->text().remove(QLatin1Char('&')), QStringLiteral("Build macOS Layout…"));
+        QVERIFY(action("pinAction")->isEnabled());
+
+        // Picked in the picker: the menu follows.
+        picker->setCurrentIndex(picker->findData(QStringLiteral("windows")));
+        emit picker->activated(picker->currentIndex());
+        QCOMPARE(cli->target(), QStringLiteral("windows"));
+        QVERIFY(action("target_windows")->isChecked());
+        QVERIFY(!action("target_macos")->isChecked());
+        QVERIFY(settled());
+        QCOMPARE(cli->reportTarget(), QStringLiteral("windows"));
+    }
+
+    // The tabs filter the report and show their counts; Output shows what the editor ran.
+    void tabsFilterAndOutput()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        auto *tabs = child<QTabBar>("problemsTabs");
+        QCOMPARE(tabs->count(), 5);
+        const QStringList filters = ProblemsPanel::filters();
+        for (int i = 0; i < 4; ++i) {
+            tabs->setCurrentIndex(i);
+            QCOMPARE(report->filter(), filters[i]);
+            QVERIFY(child<QTreeView>("problemsList")->isVisible() || child<QLabel>("problemsEmpty")->isVisible());
+        }
+        QVERIFY(report->defaultCount() > 0);
+        QCOMPARE(tabs->tabText(2), QStringLiteral("Defaults (%1)").arg(report->defaultCount()));
+        tabs->setCurrentIndex(3);
+        QCOMPARE(child<QTreeView>("problemsList")->model()->rowCount(), report->total());
+        tabs->setCurrentIndex(4);
+        auto *output = child<QPlainTextEdit>("outputLog");
+        QVERIFY(output->isVisible());
+        QVERIFY(output->toPlainText().contains(QLatin1String("$ yakbd validate")));
+        tabs->setCurrentIndex(0);
+        QCOMPARE(report->filter(), QStringLiteral("problems"));
+    }
+
+    // Enter or a double-click on an entry that points into the file shows its part of the document.
+    void problemsNavigateIntoPages()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        child<QTabBar>("problemsTabs")->setCurrentIndex(2); // Defaults: each names the field that overrides it
+        auto *list = child<QTreeView>("problemsList");
+        QTRY_VERIFY(list->isVisible());
+        int row = -1;
+        for (int i = 0; i < report->rowCount() && row < 0; ++i)
+            if (report->index(i).data(ReportModel::NavigableRole).toBool())
+                row = i;
+        QVERIFY2(row >= 0, "no entry points into the file");
+        const QString pointer = report->index(row).data(ReportModel::PointerRole).toString();
+        const QString page = MainWindow::pageKeyFor(doc->splitPointer(pointer), doc->exists(QStringLiteral("/touch")));
+        win->showPage(QStringLiteral("json") == page ? QStringLiteral("metadata") : QStringLiteral("json"));
+        QVERIFY(win->currentPageKey() != page);
+        list->setFocus();
+        list->setCurrentIndex(list->model()->index(row, 1));
+        QTest::keyClick(list, Qt::Key_Return);
+        QCOMPARE(win->currentPageKey(), page);
+        if (auto *placeholder = qobject_cast<PlaceholderPage *>(win->pageIfCreated(page)))
+            QCOMPARE(placeholder->selected(), pointer);
+        // A double-click does the same.
+        win->showPage(QStringLiteral("json") == page ? QStringLiteral("metadata") : QStringLiteral("json"));
+        const QRect cell = list->visualRect(list->model()->index(row, 1));
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, cell.center()); // the view acts on the cell it saw pressed
+        QTest::mouseDClick(list->viewport(), Qt::LeftButton, {}, cell.center());
+        QCOMPARE(win->currentPageKey(), page);
+        child<QTabBar>("problemsTabs")->setCurrentIndex(0);
+    }
+
+    // A change makes the report stale and is checked shortly after; so is the result of Pin.
+    void staleThenValidateSoon()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        QVERIFY(report->total() > 0);
+        QVERIFY(!report->stale());
+        QSignalSpy finished(cli, &Cli::finished);
+        doc->setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Changed"));
+        QVERIFY(report->stale());
+        QVERIFY(child<QTimer>("validateSoon")->isActive());
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() >= 1 && settled(), 30000);
+        QCOMPARE(finished.first().value(0).toString(), QStringLiteral("validate"));
+        QVERIFY(!report->stale());
+        // Pin writes the defaults into the file; the check after it sees them.
+        finished.clear();
+        const int defaults = report->defaultCount();
+        QVERIFY(defaults > 0);
+        action("pinAction")->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() >= 2 && settled(), 30000);
+        QCOMPARE(finished.at(0).value(0).toString(), QStringLiteral("pin"));
+        QVERIFY2(finished.at(0).value(1).toBool(), qPrintable(finished.at(0).value(2).toString()));
+        QCOMPARE(finished.at(1).value(0).toString(), QStringLiteral("validate"));
+        QVERIFY(report->defaultCount() < defaults);
+        // Closing the layout drops a pending check.
+        doc->setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Again"));
+        QVERIFY(child<QTimer>("validateSoon")->isActive());
+        doc->undo();
+        win->findChild<QAction *>(QStringLiteral("closeAction"))->trigger();
+        QVERIFY(!doc->loaded());
+        QVERIFY(!child<QTimer>("validateSoon")->isActive());
+    }
+
+    // Build asks for a folder or for one file, as the tool says each target's build is; Build Installer/Archive for
+    // one file with the tool's suffix. A cancelled dialog runs nothing.
+    void buildAsksFolderOrFile()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        QSignalSpy finished(cli, &Cli::finished);
+        for (const QVariant &v : cli->targets()) {
+            const QVariantMap t = v.toMap();
+            const QString name = t.value(QStringLiteral("name")).toString();
+            action(qPrintable(QStringLiteral("target_") + name))->trigger();
+            QVERIFY(settled());
+            finished.clear();
+            asker->folderAsked = asker->saveAsked = 0;
+            action("compileAction")->trigger();
+            if (t.value(QStringLiteral("compileOutput")).toString() == QLatin1String("file")) {
+                QCOMPARE(asker->saveAsked, 1);
+                QVERIFY(asker->lastSuggested.endsWith(t.value(QStringLiteral("compileSuffix")).toString()));
+            } else {
+                QCOMPARE(asker->folderAsked, 1);
+            }
+            if (t.value(QStringLiteral("installer")).toBool()) {
+                QVERIFY(action("installerAction")->isEnabled());
+                asker->saveAsked = 0;
+                action("installerAction")->trigger();
+                QCOMPARE(asker->saveAsked, 1);
+                const QString suffix = t.value(QStringLiteral("installerSuffix")).toString();
+                QVERIFY2(asker->lastSuggested.endsWith(QStringLiteral("minimal-qwerty") + suffix), qPrintable(asker->lastSuggested));
+                QCOMPARE(asker->lastSuffix, suffix.mid(1));
+                QVERIFY(suffix.isEmpty() || asker->lastFilters.first().contains(QLatin1Char('*') + suffix));
+            } else {
+                QVERIFY(!action("installerAction")->isEnabled());
+            }
+            QVERIFY(!cli->busy());
+            QCOMPARE(finished.size(), 0);
+        }
+        // Windows, for real: the DLLs land in the folder picked.
+        action("target_windows")->trigger();
+        QVERIFY(settled());
+        const QString out = tmp.filePath(QStringLiteral("dlls"));
+        QDir().mkpath(out);
+        asker->folderAnswer = out;
+        finished.clear();
+        action("compileAction")->trigger();
+        asker->folderAnswer.clear();
+        QVERIFY(finished.wait(60000));
+        QCOMPARE(finished.first().value(0).toString(), QStringLiteral("compile"));
+        QVERIFY2(finished.first().value(1).toBool(), qPrintable(finished.first().value(2).toString()));
+        QVERIFY(!QDir(out).isEmpty());
+        QVERIFY(settled());
+    }
+
+    // Derive is offered only where a target derives touch layouts and the file has hardware layers but no touch.
+    void deriveOnlyWithoutTouch()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        QCOMPARE(action("deriveAction")->isEnabled(), !cli->deriveTarget().isEmpty());
+        QVERIFY(openChecked("touch-qwerty.kbl.json"));
+        QVERIFY(!action("deriveAction")->isEnabled());
+    }
+
+    void cleanupTestCase()
+    {
+        settled();
+        delete win;
+    }
+};
+
+QTEST_MAIN(TestProblems)
+#include "tst_problems.moc"

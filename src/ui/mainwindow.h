@@ -18,6 +18,7 @@ class QMenu;
 class QProgressBar;
 class QSplitter;
 class QStackedWidget;
+class QTimer;
 class QToolButton;
 class QVBoxLayout;
 
@@ -27,6 +28,7 @@ class AppSettings;
 class Cli;
 class KblDocument;
 class Page;
+class ProblemsPanel;
 class ReportModel;
 class SchemaModel;
 class SettingsWindow;
@@ -98,6 +100,13 @@ private:
     void newLayout();
     void closeLayout();
     void openRecent(const QString &path);
+    // Layout menu: Target, Validate, Pin, Derive, Build, Build Installer/Archive; Validate soon after a change.
+    void createLayoutActions();
+    void rebuildTargetMenu();
+    void syncLayout();
+    void build();
+    void buildInstaller();
+    void validateSoon();
 
     KblDocument *m_doc;
     ReportModel *m_report;
@@ -114,10 +123,13 @@ private:
             *m_quit = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_cut = nullptr, *m_copy = nullptr,
             *m_paste = nullptr, *m_selectAll = nullptr, *m_prefs = nullptr, *m_validate = nullptr,
             *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
-            *m_clearRecent = nullptr;
+            *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr;
     QActionGroup *m_appearance = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_layoutMenu = nullptr;
+    QMenu *m_targetMenu = nullptr;
+    QActionGroup *m_targetGroup = nullptr;
+    QTimer *m_validateSoon = nullptr;
 
     QStackedWidget *m_central = nullptr; // the empty state or the editor
     QWidget *m_empty = nullptr;
@@ -130,7 +142,7 @@ private:
     QListWidget *m_nav = nullptr;
     QStackedWidget *m_stack = nullptr;
     QSplitter *m_split = nullptr;
-    QWidget *m_problemsPanel = nullptr;
+    ProblemsPanel *m_problemsPanel = nullptr;
 
     QLabel *m_statusText = nullptr;
     QProgressBar *m_busy = nullptr;

@@ -1,0 +1,59 @@
+// The Problems panel under the pages: the CLI's report (problems, losses, defaulted choices, all) with counts, the
+// target picker and Validate, and the Output of the commands the editor ran. Enter or a double-click on an entry
+// that points into the file shows that part of the document.
+#pragma once
+
+#include <QWidget>
+
+class QAction;
+class QComboBox;
+class QLabel;
+class QPlainTextEdit;
+class QStackedWidget;
+class QTabBar;
+class QToolButton;
+class QTreeView;
+
+namespace kbl {
+
+class Cli;
+class KblDocument;
+class ReportModel;
+
+class ProblemsPanel : public QWidget
+{
+    Q_OBJECT
+
+public:
+    // validate: the window's Validate action (the header's button uses it).
+    ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QAction *validate, QWidget *parent = nullptr);
+
+    // The tabs in order: the report's filters, then Output.
+    static QStringList filters();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void changeEvent(QEvent *event) override;
+
+private:
+    void syncTabs();
+    void syncState();
+    void syncTargets();
+    void syncEmpty();
+    void go(int row);
+
+    ReportModel *m_report;
+    Cli *m_cli;
+    KblDocument *m_doc;
+    QTabBar *m_tabs;
+    QLabel *m_state;
+    QComboBox *m_picker;
+    QToolButton *m_validate;
+    QStackedWidget *m_pages;
+    QStackedWidget *m_listOrEmpty;
+    QTreeView *m_list;
+    QLabel *m_empty;
+    QPlainTextEdit *m_output;
+};
+
+} // namespace kbl

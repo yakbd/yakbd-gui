@@ -45,15 +45,7 @@ open the field they concern (a touch key opens the Touch Layout page). After the
 "changed since the last check" until the new check is done.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
-(its `compile -h` and `installer -h`).
-
-## Runtimes (Android on-screen, iOS)
-
-The on-screen targets put the layout into a prebuilt YAKBD keyboard runtime: an APK for **Android (on-screen)**, a
-source folder for **iOS** (`yakbd compile -runtime`). Choose each one once in **Preferences › Runtimes**; Build asks
-for it when it is missing. The Android APKs are signed with a test key the tool generates (the Problems panel warns
-about it); sign a build for distribution with your own key with the `yakbd` tool. The iOS project is built and signed
-in Xcode with your Apple team.
+(`yakbd targets -json`, or its `compile -h` and `installer -h`).
 
 ## Format versions
 
@@ -72,7 +64,7 @@ and writes the lowest version that holds the file, as the `yakbd` tool does:
 
 ## For checks without a person
 
-- `--target NAME` picks the target for this run; `--runtime PATH` gives the runtime of that target for this run.
+- `--target NAME` picks the target for this run.
 - `--build DIR` opens the layout, waits for the first check, builds into `DIR/<target>/`, builds the installer or
   archive there, saves the unedited layout there (it must be byte-identical to the opened file), prints one `check`
   line per step (`check <step> <target> PASS|FAIL ...`, with the report's counts) and quits.
@@ -80,10 +72,7 @@ and writes the lowest version that holds the file, as the `yakbd` tool does:
   first touch key), saves, reopens and validates it for that target.
 - `tools/targets-check.sh <editor> <out> [layouts]` runs both for each layout and target, compares every result
   with what `yakbd` itself says about the layout, and writes `<out>/summary.txt` (one PASS/FAIL line per case).
-  `TARGETS_RUNTIME_androidime` and `TARGETS_RUNTIME_ios` name the runtimes; `tools/runtime-stubs.sh <yakbd-cli
-  checkout> <out>` writes stand-ins that build but do not type (the check is of the editor, not of the keyboards).
   The **Targets check** workflow (`.github/workflows/targets-check.yml`, started by hand) runs it on Linux
   (Ubuntu 22.04 under Xvfb) and on a macOS runner, with a `yakbd` built from a given yakbd-cli branch.
-  `TARGETS_CLI=<yakbd> TARGETS_RUNTIMES=<stubs> tools/desktop-check.sh dist` runs it on KDE Plasma (X11) with the
-  AppImage, and
+  `TARGETS_CLI=<yakbd> tools/desktop-check.sh dist` runs it on KDE Plasma (X11) with the AppImage, and
   `tools/macos-desktop-check.sh` with `YAKBD_CLI` set checks the Layout › Target menu by UI scripting.

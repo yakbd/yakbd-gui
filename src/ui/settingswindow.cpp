@@ -6,7 +6,6 @@
 #include "ui.h"
 
 #include <QButtonGroup>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -93,24 +92,8 @@ SettingsWindow::SettingsWindow(AppSettings *settings, Cli *cli, std::function<As
     connect(settings, &AppSettings::cliPathChanged, this, &SettingsWindow::syncCli);
     connect(cli, &Cli::programChanged, this, &SettingsWindow::syncCli);
 
-    // Targets that build on a prebuilt YAKBD runtime (the Android on-screen keyboard, iOS): where it is.
-    layout->addSpacing(12);
-    m_runtimesHeading = heading(tr("Runtimes"), this);
-    layout->addWidget(m_runtimesHeading);
-    m_runtimesNote = note(tr("On-screen keyboards are built on a prebuilt YAKBD keyboard runtime: an app (Android) or a "
-                             "source folder (iOS) that the build puts your layout into."), this);
-    layout->addWidget(m_runtimesNote);
-    m_runtimes = new QFormLayout;
-    layout->addLayout(m_runtimes);
     layout->addStretch(1);
-    connect(cli, &Cli::programChanged, this, &SettingsWindow::rebuildRuntimes);
-    connect(settings, &AppSettings::runtimesChanged, this, [this] {
-        for (auto *field : findChildren<QLineEdit *>())
-            if (field->objectName().startsWith(QLatin1String("runtime_")))
-                field->setText(m_cli->runtimeFor(field->objectName().mid(8)));
-    });
     syncCli();
-    rebuildRuntimes();
 }
 
 void SettingsWindow::syncAppearance()
@@ -129,47 +112,6 @@ void SettingsWindow::syncCli()
     m_cliState->setText(m_cli->available()
                             ? tr("Using yakbd %1 at %2").arg(m_cli->version(), m_settings->nativePath(m_cli->program()))
                             : m_cli->problem());
-}
-
-void SettingsWindow::rebuildRuntimes()
-{
-    while (m_runtimes->rowCount() > 0)
-        m_runtimes->removeRow(0);
-    int shown = 0;
-    for (const QVariant &v : m_cli->targets()) {
-        const QVariantMap t = v.toMap();
-        const QString kind = t.value(QStringLiteral("runtime")).toString();
-        if (kind.isEmpty())
-            continue;
-        ++shown;
-        const QString name = t.value(QStringLiteral("name")).toString();
-        const QString label = t.value(QStringLiteral("label")).toString();
-        auto *row = new QWidget(this);
-        auto *h = new QHBoxLayout(row);
-        h->setContentsMargins(0, 0, 0, 0);
-        auto *field = new QLineEdit(m_cli->runtimeFor(name), row);
-        field->setObjectName(QStringLiteral("runtime_") + name);
-        field->setPlaceholderText(kind == QLatin1String("folder") ? tr("runtime folder") : tr("runtime file"));
-        field->setAccessibleName(tr("Runtime for %1").arg(label));
-        connect(field, &QLineEdit::editingFinished, this, [this, name, field] { m_cli->setRuntime(name, field->text().trimmed()); });
-        h->addWidget(field, 1);
-        auto *choose = new QPushButton(tr("Choose…"), row);
-        connect(choose, &QPushButton::clicked, this, [this, name, kind] {
-            auto done = [this, name](const QString &path) {
-                if (!path.isEmpty())
-                    m_cli->setRuntime(name, path);
-            };
-            const QString start = m_settings->folderOf(m_cli->runtimeFor(name));
-            if (kind == QLatin1String("folder"))
-                m_asker().folder(this, tr("Choose the Runtime Folder"), start, done);
-            else
-                m_asker().openFile(this, tr("Choose the Runtime"), start, {}, done);
-        });
-        h->addWidget(choose);
-        m_runtimes->addRow(label, row);
-    }
-    m_runtimesHeading->setVisible(shown > 0);
-    m_runtimesNote->setVisible(shown > 0);
 }
 
 } // namespace kbl

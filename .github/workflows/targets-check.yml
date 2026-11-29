@@ -2,7 +2,7 @@ name: Targets check
 
 # The target picker end to end (docs/targets.md): the editor built from this commit and a yakbd built from a yakbd-cli
 # branch open the 0.2 and 0.3 examples, pick each target, validate, build, build the installer or archive and save
-# unchanged (tools/targets-check.sh); the on-screen targets build on stand-in runtimes (tools/runtime-stubs.sh).
+# unchanged (tools/targets-check.sh).
 # Linux: Ubuntu 22.04 under Xvfb. macOS: the editor's tests with that yakbd, the targets
 # check, and the desktop checks of tools/macos-desktop-check.sh (the Layout › Target menu among them).
 # Started by hand only; each job writes summary.txt (one PASS/FAIL line per case) and fails when a case fails.
@@ -35,11 +35,6 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o out/linux/yakbd ./cmd/yakbd
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o out/macos/yakbd ./cmd/yakbd
           echo "yakbd-cli $(git rev-parse HEAD)" | tee out/commit.txt
-      - uses: actions/checkout@v4
-        with:
-          path: gui
-      - name: Stand-in runtimes for the on-screen targets
-        run: sh gui/tools/runtime-stubs.sh . out/stubs
       - uses: actions/upload-artifact@v4
         with:
           name: yakbd
@@ -84,7 +79,6 @@ jobs:
           Xvfb :7 -screen 0 1440x900x24 >/dev/null 2>&1 &
           sleep 2
           cat cli/commit.txt
-          export TARGETS_RUNTIME_androidime=$PWD/cli/stubs/androidime-runtime.apk TARGETS_RUNTIME_ios=$PWD/cli/stubs/ios-runtime
           DISPLAY=:7 YAKBD_CLI=$PWD/cli/linux/yakbd sh tools/targets-check.sh build/yakbd-gui targets-linux
           cp build/tests/tst_window.txt targets-linux/ 2>/dev/null || true
           { echo "### Targets check, Linux"; echo '```'; cat targets-linux/summary.txt targets-linux/totals.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -129,7 +123,6 @@ jobs:
           cat cli/commit.txt
           app="build/YAKBD Editor.app/Contents/MacOS"
           export YAKBD_CLI=$PWD/cli/macos/yakbd
-          export TARGETS_RUNTIME_androidime=$PWD/cli/stubs/androidime-runtime.apk TARGETS_RUNTIME_ios=$PWD/cli/stubs/ios-runtime
           sh tools/targets-check.sh "$app/YAKBD Editor" targets-macos
           sh tools/macos-desktop-check.sh "$app" "$PWD/tests/data/macos-option-deadkeys.kbl.json" targets-macos/desktop | tee targets-macos/desktop.txt
           # The desktop checks join the summary: a FAIL stays a FAIL; "not checked" (TCC) is kept as a pass with its reason.

@@ -14,7 +14,6 @@ pin, compile, installer). It holds no Windows facts (CLEAN-ROOM.md).
     tools/distro-check.sh dist                      # the AppImage on 5 distributions in Docker/Podman
     tools/desktop-check.sh dist                     # the AppImage on KDE Plasma (X11, portal dialog) and Wayland (weston, KWin)
     tools/targets-check.sh build/yakbd-gui out      # each target end to end against yakbd's own verdict: out/summary.txt
-    sh tools/runtime-stubs.sh ../yakbd-cli stubs    # stand-in runtimes for the on-screen targets (TARGETS_RUNTIME_*)
     sh tools/check-doc-links.sh                     # release links: releases/latest; doc links: blob/main (CI checks)
 
 The build host for Linux is Ubuntu 22.04 (`tools/docker/build.Dockerfile`, the same as CI) so that the binaries run
@@ -32,12 +31,12 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
   0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/<version>/`, the file's
   version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
-  which ones it has, their commands, output kind (folder or one file), suffix and `-runtime` with one
+  which ones it has, their commands, output kind (folder or one file) and suffix, with one
   `yakbd targets -json` (`listedTargets`); a CLI without it (the pinned release) is probed (`probedTargets`: exit code
   2 = unknown target or command, `compile`/`installer -target T -h` for the rest; `tst_cli` targetList checks both
   agree). It passes `-target`; Windows keeps the command lines of the CLI before targets (`validate -windows`, no
-  `-target`), so the pinned release still works. Only `compile` gets `-runtime`.
-- Branch `widgets`: the UI moves to Qt Widgets in `src/ui/` (`MainWindow`: actions, menus, navigation with pages created on first show, one `addPage` line each, placeholders until a page is written; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`; `settingswindow.*` is Preferences);
+  `-target`), so the pinned release still works.
+- Branch `widgets`: the UI moves to Qt Widgets in `src/ui/` (`MainWindow`: actions, menus, navigation with pages created on first show, one `addPage` line each, placeholders until a page is written; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`; `settingswindow.*` is Preferences; `problemspanel.*` the Problems panel, the Layout menu in `MainWindow`);
   `qml/` is the former QML module `Yakbd`, kept unbuilt as the port's reference (own AGENTS.md); `resources/`: schemas,
   New template, icon (`:/yakbd/...`, in `kblcore`). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`:
   packages and the release (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.

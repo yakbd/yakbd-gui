@@ -8,6 +8,7 @@
 #include "pages/formpage.h"
 #include "pages/jsonpage.h"
 #include "pages/keyboardpage.h"
+#include "problemspanel.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
 #include "settingswindow.h"
@@ -50,6 +51,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
 
     registerPages();
     createActions();
+    createLayoutActions();
     createMenus();
     createStatusBar();
     m_central = new QStackedWidget(this);
@@ -71,12 +73,33 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
         status(message);
         if (!ok && op != QLatin1String("validate"))
             m_problems->setChecked(true);
+        if (ok && (op == QLatin1String("import") || op == QLatin1String("pin") || op == QLatin1String("derive")))
+            m_validateSoon->start();
     });
     connect(cli, &Cli::imported, this, [this](const QString &source) {
         m_importedFrom = source;
         m_settings->addRecent(source);
         m_settings->setLastFolder(m_settings->folderOf(source));
         syncDocument();
+    });
+    // The report goes stale with every change to the document or the target; a new check follows shortly.
+    connect(doc, &KblDocument::changed, this, [this] {
+        if (m_report->total() > 0)
+            m_report->setStale(true);
+        if (m_doc->loaded())
+            m_validateSoon->start();
+    });
+    connect(cli, &Cli::targetChanged, this, [this] {
+        if (m_report->total() > 0)
+            m_report->setStale(true);
+        m_validateSoon->start();
+        syncLayout();
+    });
+    connect(cli, &Cli::programChanged, this, &MainWindow::rebuildTargetMenu);
+    // A check that starts makes a pending one unnecessary.
+    connect(cli, &Cli::busyChanged, this, [this] {
+        if (m_cli->busy() && m_cli->operation() == QLatin1String("validate"))
+            m_validateSoon->stop();
     });
     connect(settings, &AppSettings::recentFilesChanged, this, &MainWindow::rebuildRecentMenu);
     connect(settings, &AppSettings::recentFilesChanged, this, &MainWindow::rebuildEmptyState);
@@ -315,10 +338,18 @@ void MainWindow::createMenus()
     appearance->setObjectName(QStringLiteral("appearanceMenu"));
     appearance->addActions(m_appearance->actions());
 
-    // Layout › Target, Pin, Derive and the Build commands join Validate here with the Problems panel.
     m_layoutMenu = menuBar()->addMenu(tr("&Layout"));
     m_layoutMenu->setObjectName(QStringLiteral("layoutMenu"));
+    m_targetMenu = m_layoutMenu->addMenu(tr("&Target"));
+    m_targetMenu->setObjectName(QStringLiteral("targetMenu"));
+    m_layoutMenu->addSeparator();
     m_layoutMenu->addAction(m_validate);
+    m_layoutMenu->addAction(m_pin);
+    m_layoutMenu->addAction(m_derive);
+    m_layoutMenu->addSeparator();
+    m_layoutMenu->addAction(m_compile);
+    m_layoutMenu->addAction(m_installer);
+    rebuildTargetMenu();
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->setObjectName(QStringLiteral("helpMenu"));
@@ -466,14 +497,7 @@ QWidget *MainWindow::createEditor()
     m_stack = new QStackedWidget(m_split);
     m_stack->setObjectName(QStringLiteral("pages"));
     m_split->addWidget(m_stack);
-    // Stands in for the Problems panel (report filters, list, Output) until it is built.
-    m_problemsPanel = new QWidget(m_split);
-    m_problemsPanel->setObjectName(QStringLiteral("problemsPanel"));
-    auto *pv = new QVBoxLayout(m_problemsPanel);
-    auto *pl = new QLabel(tr("Problems"), m_problemsPanel);
-    pl->setFont(ui::font(ui::Subtitle));
-    pv->addWidget(pl);
-    pv->addStretch(1);
+    m_problemsPanel = new ProblemsPanel(m_report, m_cli, m_doc, m_validate, m_split);
     m_split->addWidget(m_problemsPanel);
     m_split->setStretchFactor(0, 4);
     m_split->setStretchFactor(1, 1);
@@ -519,7 +543,7 @@ void MainWindow::syncDocument()
     }
     for (QAction *a : {m_save, m_saveAs, m_close})
         a->setEnabled(loaded);
-    m_validate->setEnabled(loaded && m_cli->available() && !m_cli->busy());
+    syncLayout();
 }
 
 void MainWindow::syncUndo()
@@ -540,7 +564,7 @@ void MainWindow::syncCli()
     m_cliProblem->setText(m_cli->problem() + QLatin1Char(' ')
                           + tr("Editing works without it; checking, converting and building need it."));
     m_cliProblem->setVisible(!ok);
-    m_validate->setEnabled(m_doc->loaded() && ok && !m_cli->busy());
+    syncLayout();
 }
 
 void MainWindow::status(const QString &text)
@@ -576,6 +600,7 @@ bool MainWindow::openPath(const QString &path)
     m_report->clear();
     syncDocument();
     status(tr("Opened %1").arg(m_doc->displayName()));
+    m_validateSoon->start();
     return true;
 }
 
@@ -605,10 +630,12 @@ void MainWindow::newLayout()
     m_importedFrom.clear();
     syncDocument();
     status(tr("New layout from the template; choose Save As to name it"));
+    m_validateSoon->start();
 }
 
 void MainWindow::closeLayout()
 {
+    m_validateSoon->stop();
     m_doc->close();
     m_report->clear();
     m_importedFrom.clear();
@@ -729,6 +756,139 @@ void MainWindow::closeEvent(QCloseEvent *event)
         m_forceClose = true;
         QTimer::singleShot(0, this, &QWidget::close); // not from inside this close event
     });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Layout menu: what the picked target's commands are called, whether this yakbd has them, and where a build goes
+// (a folder or one file, as the tool says in `targets -json`).
+
+void MainWindow::createLayoutActions()
+{
+    auto make = [this](const QString &name, auto slot) {
+        auto *a = new QAction(this);
+        a->setObjectName(name);
+        connect(a, &QAction::triggered, this, slot);
+        addAction(a);
+        return a;
+    };
+    m_pin = make(QStringLiteral("pinAction"), [this] { m_cli->pinDefaults(); });
+    m_derive = make(QStringLiteral("deriveAction"), [this] {
+        showPage(QStringLiteral("touch"));
+        m_cli->deriveTouch();
+    });
+    m_derive->setText(tr("&Derive Touch Layout from Hardware"));
+    m_compile = make(QStringLiteral("compileAction"), [this] { build(); });
+    m_compile->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
+    m_installer = make(QStringLiteral("installerAction"), [this] { buildInstaller(); });
+    m_installer->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+    m_targetGroup = new QActionGroup(this);
+    m_targetGroup->setExclusive(true);
+
+    // Checks the document shortly after it changes, so the Problems panel stays current.
+    m_validateSoon = new QTimer(this);
+    m_validateSoon->setObjectName(QStringLiteral("validateSoon"));
+    m_validateSoon->setSingleShot(true);
+    m_validateSoon->setInterval(600);
+    connect(m_validateSoon, &QTimer::timeout, this, &MainWindow::validateSoon);
+}
+
+void MainWindow::rebuildTargetMenu()
+{
+    if (!m_targetMenu)
+        return;
+    m_targetMenu->clear();
+    qDeleteAll(m_targetGroup->actions());
+    for (const QVariant &v : m_cli->targets()) {
+        const QVariantMap t = v.toMap();
+        const QString name = t.value(QStringLiteral("name")).toString();
+        auto *a = new QAction(t.value(QStringLiteral("label")).toString(), m_targetGroup);
+        a->setObjectName(QStringLiteral("target_") + name);
+        a->setData(name);
+        a->setCheckable(true);
+        connect(a, &QAction::triggered, this, [this, name] { m_cli->setTarget(name); });
+        m_targetMenu->addAction(a);
+    }
+    m_targetMenu->setEnabled(!m_targetGroup->actions().isEmpty());
+    syncLayout();
+}
+
+void MainWindow::syncLayout()
+{
+    if (!m_pin)
+        return;
+    const QVariantMap info = m_cli->targetInfo();
+    const QString label = info.value(QStringLiteral("label")).toString().isEmpty() ? tr("Windows")
+                                                                                   : info.value(QStringLiteral("label")).toString();
+    const bool windows = m_cli->target() == QLatin1String("windows");
+    m_pin->setText(tr("&Pin %1 Defaults").arg(label));
+    m_compile->setText(windows ? tr("&Build Layout DLLs…") : tr("&Build %1 Layout…").arg(label));
+    m_installer->setText(windows ? tr("Build &Installer…") : tr("Build %1 &Archive…").arg(label));
+    const bool can = m_doc->loaded() && m_cli->available() && !m_cli->busy();
+    m_validate->setEnabled(can);
+    m_compile->setEnabled(can);
+    m_pin->setEnabled(can && info.value(QStringLiteral("pin"), true).toBool());
+    m_installer->setEnabled(can && info.value(QStringLiteral("installer"), true).toBool());
+    m_derive->setEnabled(can && !m_cli->deriveTarget().isEmpty() && !m_doc->exists(QStringLiteral("/touch"))
+                         && m_doc->countAt(QStringLiteral("/hardware/layers")) > 0);
+    for (QAction *a : m_targetGroup->actions())
+        a->setChecked(a->data().toString() == m_cli->target());
+}
+
+void MainWindow::build()
+{
+    const QVariantMap info = m_cli->targetInfo();
+    const QString label = info.value(QStringLiteral("label")).toString();
+    const bool windows = m_cli->target() == QLatin1String("windows");
+    auto done = [this](const QString &path) {
+        if (!path.isEmpty())
+            buildLayout(path);
+    };
+    if (info.value(QStringLiteral("compileOutput")).toString() != QLatin1String("file")) {
+        m_asker->folder(this, windows ? tr("Folder for the Layout DLLs") : tr("Folder for the %1 Layout").arg(label),
+                        m_settings->lastFolder(), done);
+        return;
+    }
+    const QString suffix = info.value(QStringLiteral("compileSuffix")).toString();
+    QString base = m_doc->fileNameForCli();
+    base.chop(int(qstrlen(".kbl.json")));
+    const QString folder = m_settings->lastFolder();
+    const QString filter = info.value(QStringLiteral("compileFilter")).toString();
+    m_asker->saveFile(this, tr("Save the %1 Layout As").arg(label),
+                      (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + base + suffix,
+                      {suffix.isEmpty() ? tr("All files (*)")
+                                        : QStringLiteral("%1 (*%2)").arg(filter.isEmpty() ? tr("Files") : filter, suffix)},
+                      suffix.mid(1), done);
+}
+
+void MainWindow::buildInstaller()
+{
+    const QVariantMap info = m_cli->targetInfo();
+    const bool windows = m_cli->target() == QLatin1String("windows");
+    const QString suffix = info.value(QStringLiteral("installerSuffix")).toString();
+    const QString filter = info.value(QStringLiteral("installerFilter")).toString();
+    QString base = m_doc->fileNameForCli();
+    base.chop(int(qstrlen(".kbl.json")));
+    const QString folder = m_settings->lastFolder();
+    m_asker->saveFile(this,
+                      windows ? tr("Save Installer As")
+                              : tr("Save %1 Archive As").arg(info.value(QStringLiteral("label")).toString()),
+                      (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + base + suffix,
+                      {suffix.isEmpty() ? tr("All files (*)")
+                                        : QStringLiteral("%1 (*%2)").arg(filter.isEmpty() ? tr("Files") : filter, suffix)},
+                      suffix.mid(1), [this](const QString &path) {
+                          if (!path.isEmpty())
+                              buildArchive(path);
+                      });
+}
+
+void MainWindow::validateSoon()
+{
+    if (!m_doc->loaded() || !m_cli->available())
+        return;
+    if (m_cli->busy())
+        m_validateSoon->start();
+    else
+        m_cli->validate();
 }
 
 } // namespace kbl
