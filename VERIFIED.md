@@ -79,13 +79,35 @@ adds the two 0.3 touch examples and the five targets; the on-screen targets buil
 | the AppImage on KDE Plasma (X11) with `TARGETS_CLI` and `TARGETS_RUNTIMES`: the targets check, and the other desktop checks unchanged | `tools/desktop-check.sh`, rootless Docker | pass, 200 of 200 |
 | the tests with the pinned yakbd 0.2.0-preview.1 (no 0.3 targets: their tests skip) | Linux run [46184568692](https://github.com/yakbd/yakbd-gui/actions/runs/46184568692) | pass |
 
+## The editor on Qt Widgets (development builds, 2026-11-29)
+
+The user interface moved from Qt Quick to Qt Widgets (WinUI3Style and QWindowKit on Windows). These checks ran
+locally, without GitHub runners: Linux in containers, Windows in an offline Windows 11 x64 VM without GPU with a
+local MinGW (llvm-mingw) cross build; releases are built with MSVC, which these runs did not use.
+
+| check | where | result |
+|---|---|---|
+| all tests: core, CLI integration with yakbd 0.2.0-preview.1, the widget tests (`tst_mainwindow`, `tst_forms`, `tst_keyboard`, `tst_problems`, `tst_touch`, `tst_touchkey`, `tst_a11y`, `tst_contrast`, `tst_winshell`), screenshots light and dark | Ubuntu 22.04 build container (`tools/docker/build.Dockerfile`), offscreen and Xvfb | pass, 14 of 14 |
+| AppImage: `--self-test`, offscreen window, X11 + GTK light and dark windows, the AppImage's self-test | Ubuntu 22.04, 24.04, 26.04, Debian 12, Fedora 43 in containers (`tools/distro-check.sh`) | pass |
+| AppImage on KDE Plasma (X11, Breeze light and dark), KDE's file dialog through the portal, Wayland (weston; KWin dark and light) | `tools/desktop-check.sh`, Docker | pass |
+| the cross-built tests and editor checks in the VM at 150 % display scale: all widget and core tests, self-test, Windows build steps, WinUI3Style grabs light and dark, Alt+F menu frames, fallback to `windows11` without the plugin, high contrast (Fusion), UI Automation smoke | offline Windows 11 x64 VM (`tools/win-test-bundle.sh`, `tests/windows/run.ps1`) | pass, 207 passed, 3 skipped (pinned CLI without `targets -json` and the Android target; no standard Preferences shortcut on Windows) |
+| the package layout (`YAKBD\Editor\` with Qt in `qt\` as a private assembly, the WinUI3Style plugin in `qt\plugins\styles\`, the CLI in `YAKBD\CLI\`) with a PATH of Windows only: no DLL beside the exe, self-test with `..\CLI\yakbd.exe`, Qt and the plugin loaded from `qt\`, `style=winui3` | same VM, MinGW build of that layout | pass |
+| Problems table header under the Mica style sheet: labels whole (the style sheet gives header sections their padding) | WinUI3Style built for Linux, the same style sheet, Xvfb | pass |
+
+The VM ran a build that cleared the window's palette for Mica instead of the style sheet; the Windows build here
+(the style sheet with its header rule) differs in that and has not run in the VM yet.
+
+Not run yet for the Widgets editor: the MSVC builds of WinUI3Style and QWindowKit (x64 and ARM64) and the release
+workflow's Windows jobs (their tests run offscreen there, the VM used the Windows platform); macOS (the `macos`
+style, the native menu bar, the `.dmg` with the style plugin).
+
 ## Linux
 
 | check | where | result |
 |---|---|---|
 | unit tests: byte-exact round trip of every spec example, one-line edits, undo/redo, JSON Pointers, parse errors with line and column | CI on push, Ubuntu 22.04 container (the release build host), every push since the first | pass |
 | editor views and edits: layers, keyboard, bindings, Caps Lock fallback, dead keys, schema forms, pin merge, report pointers (format 1 and the 0.1.0-preview.1 shape) | same | pass |
-| QML (Qt Quick Test, offscreen): arrow-key navigation, Enter edits, code points, generated form, dead keys, navigation from a report pointer | same | pass |
+| QML (Qt Quick Test, offscreen; until the Widgets editor): arrow-key navigation, Enter edits, code points, generated form, dead keys, navigation from a report pointer | same | pass |
 | with the released CLI: open, edit keys, save, reopen, `yakbd validate -windows` passes; import `.klc`, CLDR XML and a DLL; pin (then `-strict-defaults` passes); compile; installer | same, yakbd 0.1.0-preview.2 (and 0.1.0-preview.1 locally) | pass |
 | screenshots light and dark (Fusion, GTK 3 platform theme, Xvfb), checked for contrast and light/dark | same; artifact `screenshots-linux` | pass |
 | tarball and AppImage: `--self-test`, offscreen window, X11 + GTK light and dark windows from the unpacked tarball, the AppImage's self-test | Ubuntu 22.04, 24.04, 26.04, Debian 12, Fedora 43 in containers (`tools/distro-check.sh`) | pass |

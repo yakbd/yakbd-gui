@@ -1,9 +1,18 @@
 # tests/
 
-Qt Test (`tst_jsontree`, `tst_document`, `tst_cli`, `tst_appsettings`, widget tests `tst_mainwindow`, ...) and
-`screenshots.sh` + `pngstat` (light and dark shots must exist, not be blank and differ). Widget tests find widgets
-by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and assert against the document.
-`tst_qml`/`qml/tst_views.qml` and `tst_window` (QML) are no longer built; the Widgets tests replace them. Run all with
+Qt Test programs, one per part, and `screenshots.sh` + `pngstat` (light and dark shots must exist, not be blank and
+differ):
+
+- core, no widgets: `tst_jsontree` (byte-exact JSON), `tst_document` (views and edits), `tst_cli` (the real `yakbd`),
+  `tst_appsettings` (appearance fallback);
+- widgets, in the real main window: `tst_mainwindow` (menus, shortcuts, appearance, navigation, unsaved guard),
+  `tst_forms` (generated forms, JSON page, Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
+  `tst_problems` (Problems panel, Layout menu, builds), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
+  panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
+  `tst_winshell` (style per OS, title bar, icons, the Mica window).
+
+Widget tests find widgets by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and assert
+against the document. Run all with
 `ctest --test-dir build --output-on-failure`; one with `ctest --test-dir build -R tst_document --output-on-failure`.
 
 - Test data is `data/*.kbl.json`, found through `YAKBD_TESTDATA`; it must stay LF (`.gitattributes`) because save
@@ -14,8 +23,10 @@ by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and
   `QT_QPA_PLATFORMTHEME=gtk3` (`screenshots.sh` does that).
 - Windows: `tools/win-build.sh` cross-builds the editor and the test exes on Linux, `tools/win-test-bundle.sh` makes
   a bundle; `windows/run.ps1` runs each exe with `-platform windows` (`tst_appsettings` offscreen) and its own result
-  files, the editor checks (self-test, `--build`, light/dark grabs, Alt+F menu frames, style fallback) and
-  `windows/uia-smoke.ps1`, then writes `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
+  files, the editor checks (self-test, `--build`, the package layout from `package/Editor` with a PATH of Windows
+  only: Qt from `qt\`, the style plugin from `qt\plugins\styles\`, `style=winui3`; light/dark grabs, Alt+F menu
+  frames, style fallback, high contrast) and `windows/uia-smoke.ps1`, then writes
+  `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
   `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
 - Tests of a newer target skip when the CLI lacks it (`tst_cli` touchTargets; CI on push runs the pinned release,

@@ -30,5 +30,5 @@ workflow (`.github/workflows/release.yml`) on GitHub-hosted runners:
 
 The editor's own code contains no network code: no Qt Network classes, sockets or HTTP requests, and it loads its
 user interface only from its own resources. The only links it opens are those of its Help menu and About box, in
-the user's web browser, when the user chooses them. Qt's network library is in the package because Qt's QML
-engine links it; the editor does not use it. The yakbd tool it runs has no network code either.
+the user's web browser, when the user chooses them. The packages leave out Qt's network plugins (and, on Linux, its
+network library). The yakbd tool it runs has no network code either.

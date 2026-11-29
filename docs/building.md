@@ -1,6 +1,6 @@
 # Building the editor from source
 
-The editor is C++17 and QML on Qt 6. Qt 6.12.1 is pinned: `tools/getqt.cmake` downloads Qt's official open-source
+The editor is C++17 on Qt 6 (Qt Widgets). Qt 6.12.1 is pinned: `tools/getqt.cmake` downloads Qt's official open-source
 archives (LGPL) from download.qt.io and checks each against the SHA-1 committed in `tools/qt-pins.cmake` (no Qt
 account, no installer, no Python). `tools/update-qt-pins.cmake` regenerates the pins for a Qt update. CMake 3.25 or
 later and a C++17 compiler are needed.
@@ -24,18 +24,28 @@ pinned CMake.
 
 ## Windows
 
-x64 or ARM64, natively, with Visual Studio 2022 or later and the C++ tools of that architecture:
+x64 or ARM64, natively, with Visual Studio 2022 or later and the C++ tools of that architecture. The build fetches
+QWindowKit (Apache-2.0, the title bar and Mica; linked statically) at the commit pinned in `tools/windows-pins.cmake`.
+The WinUI3Style style (LGPL-2.1) is built separately, as its own plugin `qwinui3style.dll`, never linked into the
+editor; without it the editor falls back to Qt's `windows11` style.
 
     cmake -DPLATFORM=win64_msvc2022_64 -DDEST=C:/qt -P tools/getqt.cmake      # ARM64: win64_msvc2022_arm64
     # in a "Developer PowerShell for VS" of the same architecture:
+    cmake "-DWORK=C:/winui3style" "-DDEST=C:/winui3style/out" "-DARGS=-G;Ninja;-DCMAKE_PREFIX_PATH=C:/qt" -P tools/winui3style.cmake
     cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/qt -DYAKBD_CLI=C:/path/to/yakbd.exe -DYAKBD_QT_SUBFOLDER=ON
     cmake --build build
-    pwsh packaging/windows/package.ps1 -Build build -Arch x64 -Out dist
+    pwsh packaging/windows/package.ps1 -Build build -Arch x64 -Out dist -WinUI3Style C:/winui3style/out/qwinui3style.dll
 
 That gives `dist\payload-x64\`, the installed `YAKBD\Editor\` folder: `yakbd-gui.exe`, `qt.conf` and the licence
-texts, with Qt and the Visual C++ runtime in `qt\`, a private side-by-side assembly the exe's manifest names (so
-Windows finds it without PATH; `YAKBD_QT_SUBFOLDER=ON` adds that manifest, and such an exe starts only with `qt\`
-beside it). The editor finds the CLI at `..\CLI\yakbd.exe`, beside itself, or on PATH.
+texts, with Qt, its plugins (the style in `qt\plugins\styles\`) and the Visual C++ runtime in `qt\`, a private
+side-by-side assembly the exe's manifest names (so Windows finds it without PATH; `YAKBD_QT_SUBFOLDER=ON` adds that
+manifest, and such an exe starts only with `qt\` beside it). The editor finds the CLI at `..\CLI\yakbd.exe`, beside
+itself, or on PATH.
+
+Without Windows: `tools/win-build.sh` cross-builds the editor and its tests for x64 on Linux in a container
+(llvm-mingw and Qt's llvm-mingw build, the same WinUI3Style plugin and QWindowKit), as one folder and in the package
+layout; `tools/win-test-bundle.sh` turns that into a bundle whose `run.ps1` runs the tests and the editor checks on a
+Windows 10/11 PC or VM. Releases are built with MSVC.
 
 `packaging/cli-release.sh <tag> cli` (Linux or macOS, with gh and Go) fetches and checks a yakbd-cli release and
 rebuilds its Windows `yakbd.exe` from the tag; `packaging/windows/make-setup.sh` then turns the x64 and ARM64
@@ -56,8 +66,8 @@ Run `open "build/YAKBD Editor.app"`; the packaged app holds the CLI next to the 
 
 ## Options for testing
 
-`QT_QUICK_CONTROLS_STYLE` overrides the style (FluentWinUI3 on Windows, macOS on macOS, Fusion on Linux). The editor
-takes these options:
+`-style NAME` (or `QT_STYLE_OVERRIDE`) overrides the widget style (`winui3` on Windows, `macos` on macOS, the platform
+theme's on Linux; Fusion under Windows high contrast). The editor takes these options:
 
 | option | what it does |
 |---|---|

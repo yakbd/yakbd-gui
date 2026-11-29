@@ -1,20 +1,22 @@
 # yakbd-gui: agent instructions
 
-The YAKBD desktop editor for `.kbl.json` keyboard layouts: C++ (document model, CLI bridge) and QML (views), Qt 6.12,
-Qt Quick Controls. It edits the JSON document and runs the `yakbd` CLI for everything else (validate, convert,
-pin, compile, installer). It holds no Windows facts (CLEAN-ROOM.md).
+The YAKBD desktop editor for `.kbl.json` keyboard layouts: C++ on Qt 6.12 (document model, CLI bridge) with a Qt Widgets
+UI (WinUI3Style and QWindowKit on Windows, the native style on macOS, the platform theme's on Linux). It edits the
+JSON document and runs the `yakbd` CLI for everything else (validate, convert, pin, compile, installer). It holds no
+Windows facts (CLEAN-ROOM.md).
 
 ## Commands
 
     cmake -DPLATFORM=linux_gcc_64 -DDEST=$PWD/../qt -P tools/getqt.cmake   # pinned Qt, no Python, no account
     cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=$PWD/../qt
     cmake --build build
-    ctest --test-dir build --output-on-failure      # unit, QML, CLI integration, screenshots (Xvfb)
+    ctest --test-dir build --output-on-failure      # unit, widgets, CLI integration, screenshots (Xvfb)
     sh packaging/linux/package.sh build build/cli/yakbd dist   # AppImage + runtime sources
     tools/distro-check.sh dist                      # the AppImage on 5 distributions in Docker/Podman
     tools/desktop-check.sh dist                     # the AppImage on KDE Plasma (X11, portal dialog) and Wayland (weston, KWin)
     tools/targets-check.sh build/yakbd-gui out      # each target end to end against yakbd's own verdict: out/summary.txt
     sh tools/check-doc-links.sh                     # release links: releases/latest; doc links: blob/main (CI checks)
+    tools/win-build.sh ../win && tools/win-test-bundle.sh ../win ../bundle   # Windows x64 test build (cross, Docker) and bundle
 
 The build host for Linux is Ubuntu 22.04 (`tools/docker/build.Dockerfile`, the same as CI) so that the binaries run
 on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring fetches the pinned CLI release
@@ -25,9 +27,9 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 - `src/jsontree.*`: the order-preserving JSON tree with byte spans. Unedited parts are written back byte for byte;
   an edit rewrites only the edited value (or the container whose members changed, in its own style).
 - `src/kbldocument.*`, `src/kbllayout.cpp`, `src/kbltouch.cpp`: the open document, undo/redo (QUndoStack of pointer
-  edits), views for QML (layers, keyboard rows, bindings, dead keys; touch sets, rows laid out by SPEC §9.4, keys
-  and their gestures). A compound edit (a key with its implied definition, a row with its `rowHeights` entry) is one
-  `applyEdits` call, planned with `applyPlanned`/`rollBackPlanned` when a later edit depends on an earlier one.
+  edits), the views the UI reads (layers, keyboard rows, bindings, dead keys; touch sets, rows laid out by SPEC §9.4,
+  keys and their gestures). A compound edit (a key with its implied definition, a row with its `rowHeights` entry) is
+  one `applyEdits` call, planned with `applyPlanned`/`rollBackPlanned` when a later edit depends on an earlier one.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
   0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/<version>/`, the file's
   version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
@@ -36,10 +38,12 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
   2 = unknown target or command, `compile`/`installer -target T -h` for the rest; `tst_cli` targetList checks both
   agree). It passes `-target`; Windows keeps the command lines of the CLI before targets (`validate -windows`, no
   `-target`), so the pinned release still works.
-- Branch `widgets`: the UI moves to Qt Widgets in `src/ui/` (`MainWindow`: actions, menus, navigation with pages created on first show, one `addPage` line each, placeholders until a page is written; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`; `settingswindow.*` is Preferences; `problemspanel.*` the Problems panel, the Layout menu in `MainWindow`);
-  `qml/` is the former QML module `Yakbd`, kept unbuilt as the port's reference (own AGENTS.md); `resources/`: schemas,
-  New template, icon (`:/yakbd/...`, in `kblcore`). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`:
-  packages and the release (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.
+- `src/ui/`: the Qt Widgets UI (own AGENTS.md): `MainWindow` (actions, menus, navigation with pages created on first
+  show, one `addPage` line each; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`), the pages,
+  the painted keyboards, the Problems panel, Preferences, the per-OS look. `src/main.cpp`: the command-line flags
+  (`--self-test`, `--build`, `--grab`, ...). `resources/`: schemas, New template, icon (`:/yakbd/...`, in `kblcore`),
+  Fluent icons (in `kblui`). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`: packages and the release
+  (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`.
 - `docs/`: `targets.md`, `touch.md` (the Touch Layout page), `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,
   with run ids; keep it current when a platform check runs.
 

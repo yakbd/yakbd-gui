@@ -9,9 +9,9 @@ One layout file is one keyboard on each target.
 | Windows | `windows` | layout DLLs, and an installer (`.exe`) |
 | macOS | `macos` | a `.keylayout` file in a layout bundle, and a zip to hand out |
 | Linux (XKB) | `xkb` | XKB symbols and Compose files for Wayland and X11, and an archive with an install script |
-| Android (physical) | `android` | one APK with the layout for physical keyboards (a key character map); the APK is also what you install |
-| Android (on-screen) | `androidime` | one APK: an on-screen keyboard (input method) built on the YAKBD Android runtime |
-| iOS | `ios` | a folder with an Xcode project for one app with one keyboard extension, built on the YAKBD iOS runtime |
+| Android (physical) | `android` | a folder with a key character map (`.kcm`) for physical keyboards, its resources and the manifest `<receiver>` to paste, for your own Android app |
+| Android (on-screen) | `androidime` | a folder with the Kotlin sources of an on-screen keyboard (input method service) and the manifest `<service>` to paste, for your own Android app |
+| iOS | `ios` | a folder with the sources of one keyboard extension (Swift, `layout.json`, `Info.plist`), to add to your own app |
 | ChromeOS | `chromeos` | an input-method extension folder, and its zip |
 | Keyman | `keyman` | a Keyman package folder: its sources, and the `.kmp` when Keyman's `kmc` is installed; the archive is the `.kmp` alone (needs `kmc`) |
 
@@ -32,9 +32,9 @@ by command.
 - **Validate** (F7, and shortly after every change): `yakbd validate -target <target>` (Windows: `-windows`).
 - **Layout › Pin … Defaults**: `yakbd pin -target <target>`; the values the tool chose are added to the file, as one
   undo step. Greyed out for a target without `pin`.
-- **Layout › Build …** (Ctrl+B): into a folder, or, for the Android targets, into one `.apk` file you name.
+- **Layout › Build …** (Ctrl+B): into a folder (or, for a target whose build is one file, into the file you name).
 - **Layout › Build … Archive** (Ctrl+Shift+B): one file (Windows: Build Installer). Greyed out for a target without an
-  installer, and left out where the build is already the one file to install (Android).
+  installer (Android, iOS: their builds are sources for your own app).
 - The form page of the target: **Windows Target**, **macOS Target**, **Linux Target**, **Android Target** (both
   Android targets), **iOS Target**, **ChromeOS, Keyman**.
 
