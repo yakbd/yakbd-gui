@@ -214,6 +214,10 @@ private slots:
                     [&] {
                         const auto span = visibleSpan();
                         const QRect r = bar->tabRect(i);
+                        // A tab wider than the visible part (offscreen on Windows: no fonts, wide fallback
+                        // glyphs) cannot be whole; then it must at least be in view.
+                        if (r.width() > span.second - span.first)
+                            return r.right() >= span.first && r.left() < span.second;
                         return r.left() >= span.first && r.right() < span.second;
                     }(),
                     qPrintable(QStringLiteral("width %1, layer %2: tab %3..%4 outside %5..%6").arg(width).arg(i)

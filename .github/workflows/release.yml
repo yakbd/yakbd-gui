@@ -194,8 +194,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "build failed" }
           $env:PATH = "C:/qt/bin;$env:PATH"
           ctest --test-dir build --output-on-failure --timeout 300
+          $tests = $LASTEXITCODE
           # A test failure fails the job at the end, after the payload and its own checks (they show more).
-          "TESTS_EXIT=$LASTEXITCODE" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TESTS_EXIT=$tests" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          if ($tests -ne 0) {
+            # ctest shows nothing of a Windows test's own log: run each failed test again with its log in a file.
+            $env:YAKBD_TESTDATA = (Resolve-Path tests/data).Path; $env:YAKBD_CLI = $cli
+            foreach ($l in Get-Content build/Testing/Temporary/LastTestsFailed.log) {
+              $n = ($l -split ':', 2)[1]
+              $t = Get-ChildItem -Recurse build -Filter "$n.exe" | Select-Object -First 1
+              if ($t) { & $t.FullName -o "$n.txt,txt" | Out-Null; Get-Content "$n.txt" }
+            }
+          }
           pwsh packaging/windows/package.ps1 -Build build -Arch ${{ matrix.arch }} -Out dist -WinUI3Style $env:WINUI3STYLE
           if ($LASTEXITCODE -ne 0) { throw "payload failed" }
       - name: Install layout without PATH; self-test and screenshots (WinUI3Style, light and dark)
