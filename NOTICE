@@ -71,7 +71,7 @@ repository contains none of its code.
 kbl specification and test data
 -------------------------------
 resources/schema/0.4/kbl.schema.json and the example layouts in tests/data/ (except pinned-minimal-qwerty.kbl.json) are
-unchanged copies from https://github.com/yakbd/kbl-spec at tag v0.4.0 (commit c3ae9fe7f317f8ce99ba12b098d69b6f55febdb8)
+unchanged copies from https://github.com/yakbd/kbl-spec at tag v0.4.1 (commit 22440319637ad188dc485791a84d89fdfdd5307e)
 (MIT-0). The layout data in tests/data/cldr-pt-abnt2.kbl.json is a conversion of CLDR release-49
 keyboards/3.0/pt-t-k0-abnt2.xml (https://github.com/unicode-org/cldr) and is under the Unicode License v3
 (third_party/licenses/Unicode-3.0.txt), Copyright (c) Unicode, Inc. tests/data/pinned-minimal-qwerty.kbl.json is
