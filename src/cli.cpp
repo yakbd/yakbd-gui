@@ -72,10 +72,11 @@ QString Cli::queryVersion(const QString &program, QString *problem)
             *problem = QCoreApplication::translate("Cli", "%1 is not the yakbd tool (it says \"%2\")").arg(program, out);
         return {};
     }
-    // This GUI speaks the 0.1 report format; later 0.x releases are expected to keep it (fields only added).
-    if (m.captured(1).toInt() != 0 || m.captured(2).toInt() < 1) {
+    // This GUI reads format 0.4 and the report format 1 of yakbd 0.4; later 0.x releases are expected to keep them
+    // (fields only added). An older yakbd reads no 0.4 file.
+    if (m.captured(1).toInt() != 0 || m.captured(2).toInt() < 4) {
         if (problem)
-            *problem = QCoreApplication::translate("Cli", "yakbd %1 is not supported; use 0.1 or a later 0.x release")
+            *problem = QCoreApplication::translate("Cli", "yakbd %1 is not supported; use 0.4 or a later 0.x release")
                            .arg(out.mid(6));
         return {};
     }
