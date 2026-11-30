@@ -588,8 +588,6 @@ void MainWindow::syncDocument()
     if (loaded) {
         setWindowTitle(m_doc->displayName() + QStringLiteral("[*] – ") + QGuiApplication::applicationDisplayName());
         setWindowModified(m_doc->dirty());
-        // The forms use the schema of the file's format version.
-        m_schema->setVersion(m_doc->formatVersion());
         const QString name = m_doc->valueAt(QStringLiteral("/metadata/name")).toString();
         m_layoutName->setText(name.isEmpty() ? m_doc->displayName() : name);
         m_layoutName->setToolTip(m_layoutName->text());

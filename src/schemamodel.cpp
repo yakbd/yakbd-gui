@@ -6,80 +6,23 @@ namespace kbl {
 
 SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
 {
-    loadFile(QStringLiteral(":/yakbd/schema/0.1/kbl.schema.json"));
-    loadFile(QStringLiteral(":/yakbd/schema/0.2/kbl.schema.json"));
-    loadFile(QStringLiteral(":/yakbd/schema/0.3/kbl.schema.json"));
-}
-
-bool SchemaModel::loadFile(const QString &path)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return false;
+    QFile f(QStringLiteral(":/yakbd/schema/0.4/kbl.schema.json"));
     ParseError e;
-    Schema s;
-    s.root = parseValue(f.readAll(), &e);
-    if (!s.root)
-        return false;
-    if (JPtr id = s.root->member(QStringLiteral("$id")))
-        s.id = id->str;
-    if (JPtr kbl = resolve(s.root, QStringLiteral("/properties/kbl/const")))
-        s.version = kbl->str;
-    m_schemas.push_back(s);
-    return true;
+    if (f.open(QIODevice::ReadOnly))
+        m_root = parseValue(f.readAll(), &e);
+    if (m_root)
+        if (JPtr id = m_root->member(QStringLiteral("$id")))
+            m_id = id->str;
 }
 
-QStringList SchemaModel::versions() const
-{
-    QStringList out;
-    for (const auto &s : m_schemas)
-        out << s.version;
-    return out;
-}
-
-void SchemaModel::setVersion(const QString &v)
-{
-    if (v == m_version)
-        return;
-    m_version = v;
-    emit versionChanged();
-}
-
-const SchemaModel::Schema *SchemaModel::current() const
-{
-    if (m_schemas.empty())
-        return nullptr;
-    for (const auto &s : m_schemas)
-        if (s.version == m_version)
-            return &s;
-    return &m_schemas.back();
-}
-
-QString SchemaModel::schemaId() const
-{
-    const Schema *s = current();
-    return s ? s->id : QString();
-}
-
-const SchemaModel::Schema *SchemaModel::schemaWith(const QString &schemaPointer) const
-{
-    const Schema *cur = current();
-    if (!cur || resolve(cur->root, schemaPointer))
-        return cur;
-    for (auto it = m_schemas.rbegin(); it != m_schemas.rend(); ++it)
-        if (resolve(it->root, schemaPointer))
-            return &*it;
-    return cur;
-}
-
-JPtr SchemaModel::deref(const Schema &s, const JPtr &n)
+JPtr SchemaModel::deref(const JPtr &n) const
 {
     JPtr cur = n;
     for (int guard = 0; cur && guard < 8; ++guard) {
         JPtr ref = cur->member(QStringLiteral("$ref"));
         if (!ref || !ref->str.startsWith(QLatin1Char('#')))
             break;
-        JPtr target = resolve(s.root, ref->str.mid(1));
+        JPtr target = resolve(m_root, ref->str.mid(1));
         if (!target)
             break;
         // A $ref with siblings (description): merge, the siblings win.
@@ -97,6 +40,24 @@ JPtr SchemaModel::deref(const Schema &s, const JPtr &n)
     return cur;
 }
 
+JPtr SchemaModel::at(const QString &schemaPointer) const
+{
+    // A pointer may run through a $ref (/properties/targets/properties/windows/properties/dllName, where windows is a
+    // $ref to a $defs entry): a token the node lacks is looked up in what the node refers to.
+    JPtr cur = m_root;
+    for (const QString &t : splitPointer(schemaPointer)) {
+        if (!cur)
+            return {};
+        const QString step = QLatin1Char('/') + escapePointerToken(t);
+        JPtr next = resolve(cur, step);
+        if (!next)
+            if (JPtr target = deref(cur); target && target != cur)
+                next = resolve(target, step);
+        cur = next;
+    }
+    return cur;
+}
+
 static QString str(const JPtr &n, const char *key)
 {
     JPtr v = n ? n->member(QLatin1String(key)) : JPtr();
@@ -106,10 +67,9 @@ static QString str(const JPtr &n, const char *key)
 QVariantList SchemaModel::fields(const QString &schemaPointer) const
 {
     QVariantList out;
-    const Schema *s = schemaWith(schemaPointer);
-    if (!s)
+    if (!m_root)
         return out;
-    JPtr obj = deref(*s, resolve(s->root, schemaPointer));
+    JPtr obj = deref(at(schemaPointer));
     if (!obj)
         return out;
     JPtr props = obj->member(QStringLiteral("properties"));
@@ -121,7 +81,7 @@ QVariantList SchemaModel::fields(const QString &schemaPointer) const
             required << x->str;
     for (const auto &m : props->members) {
         const QString fieldPtr = schemaPointer + QStringLiteral("/properties/") + escapePointerToken(m.key);
-        JPtr f = deref(*s, m.value);
+        JPtr f = deref(m.value);
         QVariantMap field;
         field[QStringLiteral("name")] = m.key;
         field[QStringLiteral("schema")] = fieldPtr;
@@ -150,7 +110,7 @@ QVariantList SchemaModel::fields(const QString &schemaPointer) const
         } else if (type == QLatin1String("object") && f->member(QStringLiteral("properties"))) {
             kind = QStringLiteral("object");
         } else if (type == QLatin1String("array")) {
-            JPtr items = deref(*s, f->member(QStringLiteral("items")));
+            JPtr items = deref(f->member(QStringLiteral("items")));
             JPtr ien = items ? items->member(QStringLiteral("enum")) : JPtr();
             if (ien && ien->type == JNode::Array) {
                 QStringList opts;
@@ -168,12 +128,12 @@ QVariantList SchemaModel::fields(const QString &schemaPointer) const
     return out;
 }
 
-QString SchemaModel::schemaFor(const Schema &s, const QString &documentPointer)
+QString SchemaModel::schemaFor(const QString &documentPointer) const
 {
     QString ptr;
-    JPtr cur = s.root;
+    JPtr cur = m_root;
     for (const QString &t : kbl::splitPointer(documentPointer)) {
-        cur = deref(s, cur);
+        cur = deref(cur);
         if (!cur)
             return {};
         if (JPtr props = cur->member(QStringLiteral("properties")); props && props->member(t)) {
@@ -192,35 +152,12 @@ QString SchemaModel::schemaFor(const Schema &s, const QString &documentPointer)
     return ptr;
 }
 
-QString SchemaModel::schemaFor(const QString &documentPointer) const
-{
-    const Schema *cur = current();
-    if (!cur)
-        return {};
-    const QString p = schemaFor(*cur, documentPointer);
-    if (!p.isEmpty() || documentPointer.isEmpty())
-        return p;
-    for (auto it = m_schemas.rbegin(); it != m_schemas.rend(); ++it)
-        if (const QString q = schemaFor(*it, documentPointer); !q.isEmpty())
-            return q;
-    return {};
-}
-
-QString SchemaModel::versionFor(const QString &documentPointer) const
-{
-    for (const auto &s : m_schemas)
-        if (documentPointer.isEmpty() || !schemaFor(s, documentPointer).isEmpty())
-            return s.version;
-    return {};
-}
-
 QString SchemaModel::describe(const QString &documentPointer) const
 {
     const QString sp = schemaFor(documentPointer);
     if (sp.isEmpty() && !documentPointer.isEmpty())
         return {};
-    const Schema *s = schemaWith(sp);
-    return s ? str(deref(*s, resolve(s->root, sp)), "description") : QString();
+    return str(deref(at(sp)), "description");
 }
 
 } // namespace kbl

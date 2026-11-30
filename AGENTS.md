@@ -36,14 +36,10 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
   found and a dismissed version in the settings, and only opens the release page (`releasePage`, built from the
   constant repository) in the browser. `main.cpp` starts the automatic check, never under `--grab`, `--build` or
   `--no-settings`.
-- `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
-  0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/<version>/`, the file's
-  version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
-  which ones it has, their commands, output kind (folder or one file) and suffix, with one
-  `yakbd targets -json` (`listedTargets`); a CLI without it (the pinned release) is probed (`probedTargets`: exit code
-  2 = unknown target or command, `compile`/`installer -target T -h` for the rest; `tst_cli` targetList checks both
-  agree). It passes `-target`; Windows keeps the command lines of the CLI before targets (`validate -windows`, no
-  `-target`), so the pinned release still works.
+- `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1 only);
+  `src/schemamodel.*`: forms from the bundled schema (`resources/schema/0.4/`; schema pointers run through `$ref`s).
+  Targets (`docs/targets.md`): `Cli` asks the CLI which ones it has, their commands, output kind (folder or one
+  file) and suffix, with one `yakbd targets -json` (`listedTargets`), and passes `-target <name>` to every command.
 - `src/ui/`: the Qt Widgets UI (own AGENTS.md): `MainWindow` (actions, menus, navigation with pages created on first
   show, one `addPage` line each; every dialog goes through the `Asker` seam in `asker.h`, never `exec()`), the pages,
   the painted keyboards, the Problems panel, Preferences, the per-OS look. `src/main.cpp`: the command-line flags
@@ -79,10 +75,8 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.
-- Format versions (SPEC §1.1) change only by edits, in `KblDocument::applyEdits`: an edit that needs a newer version
-  (0.2 or 0.3) raises `kbl`/`$schema` in the same undo step, removing the last member of the file's version lowers
-  them. The member and kind lists mirror the CLI's `model.MinVersion`; tests check them against the bundled schemas.
-  Opening and saving never change bytes.
+- Format 0.4 only (SPEC §1.1): one bundled schema; the editor never changes `kbl` or `$schema` by itself (an
+  older file opens and saves as it is and gets the CLI's error). Opening and saving never change bytes.
 - Nothing platform-specific in the editor's core: target facts stay in the CLI and the schema (the touch page holds
   only the format's rules).
 - No CLAUDE.md: this file and the nested AGENTS.md files are the only agent instructions.

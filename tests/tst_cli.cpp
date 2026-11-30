@@ -86,7 +86,7 @@ private slots:
         // yakbd validate, run directly
         QProcess p;
         p.setProcessChannelMode(QProcess::MergedChannels);
-        p.start(program, {QStringLiteral("validate"), QStringLiteral("-windows"), out});
+        p.start(program, {QStringLiteral("validate"), QStringLiteral("-target"), QStringLiteral("windows"), out});
         QVERIFY(p.waitForFinished(60000));
         QVERIFY2(p.exitCode() == 0, p.readAll().constData());
 
@@ -197,7 +197,7 @@ private slots:
             QVERIFY(doc.saveAs(pinned));
             QProcess p;
             p.setProcessChannelMode(QProcess::MergedChannels);
-            p.start(program, {QStringLiteral("validate"), QStringLiteral("-windows"), QStringLiteral("-strict-defaults"), pinned});
+            p.start(program, {QStringLiteral("validate"), QStringLiteral("-target"), QStringLiteral("windows"), QStringLiteral("-strict-defaults"), pinned});
             QVERIFY(p.waitForFinished(60000));
             QVERIFY2(p.exitCode() == 0, p.readAll().constData());
         }
@@ -218,7 +218,7 @@ private slots:
     }
 
     // The target picker: a CLI with targets lists them; validate, pin, compile and installer run for the picked one.
-    // A CLI from before targets (0.1.0-preview.3 and earlier) offers Windows only and gets the old command lines.
+    // Windows gets -target windows like every other target.
     void targets()
     {
         KblDocument doc;
@@ -231,11 +231,14 @@ private slots:
         for (const QVariant &t : cli.targets())
             names << t.toMap().value(QStringLiteral("name")).toString();
         QCOMPARE(names.value(0), QStringLiteral("windows"));
+        QVERIFY(names.contains(QLatin1String("macos")));
+        QVERIFY(names.contains(QLatin1String("xkb")));
+        cli.setTarget(QStringLiteral("nosuch"));
+        QCOMPARE(cli.target(), QStringLiteral("windows")); // an unknown pick falls back to Windows
+        QList<QVariant> r = run(cli, [&] { return cli.validate(); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(cli.log().contains(QLatin1String("validate -target windows")));
         cli.setTarget(QStringLiteral("macos"));
-        if (!names.contains(QLatin1String("macos"))) {
-            QCOMPARE(cli.target(), QStringLiteral("windows")); // an unknown pick falls back to Windows
-            QSKIP("this yakbd has no macos target");
-        }
         QCOMPARE(cli.target(), QStringLiteral("macos"));
         QCOMPARE(cli.targetInfo().value(QStringLiteral("installerSuffix")).toString(), QStringLiteral(".zip"));
         QCOMPARE(cli.targetLabel(QStringLiteral("macos")), QStringLiteral("macOS"));
@@ -243,7 +246,7 @@ private slots:
             if (t.toMap().value(QStringLiteral("name")) == QLatin1String("xkb"))
                 QCOMPARE(t.toMap().value(QStringLiteral("installerSuffix")).toString(), QStringLiteral(".tar.gz"));
 
-        QList<QVariant> r = run(cli, [&] { return cli.validate(); });
+        r = run(cli, [&] { return cli.validate(); });
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
         QCOMPARE(cli.reportTarget(), QStringLiteral("macos"));
         QVERIFY(cli.log().contains(QLatin1String("validate -target macos")));
@@ -262,50 +265,76 @@ private slots:
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
         QVERIFY(QFileInfo(zip).size() > 100);
 
-        // Pin writes targets.macos into the 0.1 file, which becomes 0.2 in the same undo step.
+        // Pin writes targets.macos in one undo step; the format version stays.
         r = run(cli, [&] { return cli.pinDefaults(); });
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
         QVERIFY(doc.exists(QStringLiteral("/targets/macos")));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.4"));
         QCOMPARE(doc.undoText(), QStringLiteral("Pin macOS defaults"));
         doc.undo();
         QCOMPARE(doc.bytes(), original);
 
-        // The same for Linux (XKB), when this yakbd has it.
-        if (names.contains(QLatin1String("xkb"))) {
-            cli.setTarget(QStringLiteral("xkb"));
-            r = run(cli, [&] { return cli.pinDefaults(); });
-            QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-            QVERIFY(doc.exists(QStringLiteral("/targets/xkb")));
-            QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-            QCOMPARE(doc.undoText(), QStringLiteral("Pin Linux (XKB) defaults"));
-            doc.undo();
-            QCOMPARE(doc.bytes(), original);
-        }
+        // The same for Linux (XKB).
+        cli.setTarget(QStringLiteral("xkb"));
+        r = run(cli, [&] { return cli.pinDefaults(); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(doc.exists(QStringLiteral("/targets/xkb")));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.4"));
+        QCOMPARE(doc.undoText(), QStringLiteral("Pin Linux (XKB) defaults"));
+        doc.undo();
+        QCOMPARE(doc.bytes(), original);
     }
 
-    // A yakbd with `targets -json` is asked once; what it lists is what probing each command finds (older CLIs).
+    // The targets come from one `yakbd targets -json`, Windows first.
     void targetList()
     {
         KblDocument doc;
         ReportModel report;
         Cli cli(&doc, &report, nullptr);
         cli.locate();
-        bool listed = false;
-        const QVariantList list = cli.listedTargets(&listed);
-        if (!listed)
-            QSKIP("this yakbd has no targets -json");
-        QCOMPARE(list, cli.probedTargets());
+        const QVariantList list = cli.listedTargets();
+        QVERIFY(!list.isEmpty());
         QCOMPARE(cli.targets().mid(1), list);
+        bool keyman = false;
         for (const QVariant &t : list)
             if (t.toMap().value(QStringLiteral("name")) == QLatin1String("keyman")) {
+                keyman = true;
                 QVERIFY(t.toMap().value(QStringLiteral("pin")).toBool());
                 QCOMPARE(t.toMap().value(QStringLiteral("installerSuffix")).toString(), QStringLiteral(".kmp"));
             }
+        QVERIFY(keyman);
     }
 
-    // The 0.3 targets, with a yakbd that has them: what each build writes (a file or a folder) and whether it has an
-    // installer come from the tool itself; each builds the 0.3 example. Derive from Hardware adds only the touch layout.
+    // A file of a format version before 0.4 opens and saves as it is; the CLI's error, at /kbl, says the two strings
+    // that make it a 0.4 file, and Problems links it.
+    void olderFormatVersion()
+    {
+        QFile f(data("minimal-qwerty.kbl.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray bytes = f.readAll();
+        bytes.replace("\"kbl\": \"0.4\"", "\"kbl\": \"0.3\"").replace("/schema/0.4/", "/schema/0.3/");
+        KblDocument doc;
+        QVERIFY(doc.loadBytes(bytes, QStringLiteral("old.kbl.json"), true));
+        QCOMPARE(doc.bytes(), bytes);
+        ReportModel report;
+        Cli cli(&doc, &report, nullptr);
+        cli.locate();
+        const QList<QVariant> r = run(cli, [&] { return cli.validate(); });
+        QVERIFY(!r.value(1).toBool());
+        bool found = false;
+        for (const ReportEntry &e : report.entries())
+            if (e.pointer == QLatin1String("/kbl") && e.severity == QLatin1String("error")) {
+                found = true;
+                QVERIFY2(e.message.contains(QLatin1String("format version \"0.3\" is not read by this yakbd (it reads 0.4)")), qPrintable(e.message));
+                QVERIFY2(e.message.contains(QLatin1String("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json")), qPrintable(e.message));
+            }
+        QVERIFY(found);
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
+    }
+
+    // The Android, iOS, ChromeOS and Keyman targets: what each build writes (a file or a folder) and whether it has
+    // an installer come from the tool itself; each builds the touch example. Derive from Hardware adds only the touch
+    // layout.
     void touchTargets()
     {
         KblDocument doc;
@@ -318,7 +347,7 @@ private slots:
             info[t.toMap().value(QStringLiteral("name")).toString()] = t;
         for (const char *t : {"android", "androidime", "ios", "chromeos", "keyman"})
             if (!info.contains(QLatin1String(t)))
-                QSKIP(qPrintable(QStringLiteral("this yakbd has no %1 target").arg(QLatin1String(t))));
+                QFAIL(qPrintable(QStringLiteral("this yakbd has no %1 target").arg(QLatin1String(t))));
         auto at = [&](const char *t, const char *k) { return info.value(QLatin1String(t)).toMap().value(QLatin1String(k)); };
         QCOMPARE(at("chromeos", "compileOutput").toString(), QStringLiteral("folder"));
         QCOMPARE(at("chromeos", "installerSuffix").toString(), QStringLiteral(".zip"));
@@ -392,8 +421,7 @@ private slots:
         }
         QVERIFY(doc.saveAs(tmp.filePath(QStringLiteral("edited.kbl.json"))));
 
-        // Derive from Hardware: only touch and the keys it uses, one undo step; the 0.1 file stays 0.1 unless the
-        // derived set uses a 0.3 member.
+        // Derive from Hardware: only touch and the keys it uses, one undo step; the format version stays.
         KblDocument hw;
         QVERIFY(hw.open(data("minimal-qwerty.kbl.json")));
         const QByteArray before = hw.bytes();
@@ -405,7 +433,7 @@ private slots:
         QVERIFY(!hw.exists(QStringLiteral("/targets/androidime")));
         QVERIFY(!hw.exists(QStringLiteral("/targets/android")));
         QCOMPARE(hw.undoText(), QStringLiteral("Derive touch layout"));
-        QCOMPARE(hw.formatVersion(), KblDocument::requiredVersion(hw.node(QString())));
+        QCOMPARE(hw.formatVersion(), QStringLiteral("0.4"));
         QVERIFY(hw.touchLayout(0, 0).value(QStringLiteral("rows")).toList().size() >= 3);
         hw.undo();
         QCOMPARE(hw.bytes(), before);

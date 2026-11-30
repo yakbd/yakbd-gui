@@ -35,7 +35,7 @@ font roles and small shared widgets.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/<version>/kbl.schema.json` are copies of the spec's generated schemas; replace them from
-  `yakbd/kbl-spec`, never edit them by hand.
+- `resources/schema/0.4/kbl.schema.json` is a copy of the spec's generated schema (the bytes yakbd-cli embeds);
+  replace it from `yakbd/kbl-spec`, never edit it by hand.
 - User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
   `docs/targets.md` quote them, so a rename updates those too.

@@ -1,7 +1,7 @@
 name: Targets check
 
 # The target picker end to end (docs/targets.md): the editor built from this commit and a yakbd built from a yakbd-cli
-# branch open the 0.2 and 0.3 examples, pick each target, validate, build, build the installer or archive and save
+# branch open the examples, pick each target, validate, build, build the installer or archive and save
 # unchanged (tools/targets-check.sh).
 # Linux: Ubuntu 22.04 under Xvfb. macOS: the editor's tests with that yakbd, the targets
 # check, and the desktop checks of tools/macos-desktop-check.sh (the Layout › Target menu among them).

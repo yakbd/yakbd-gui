@@ -70,7 +70,6 @@ SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &doc
     m_form->setHorizontalSpacing(qMax(16, 2 * style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)));
     connect(doc, &KblDocument::changed, this, &SchemaForm::refresh);
     connect(doc, &KblDocument::loadedChanged, this, &SchemaForm::refresh);
-    connect(schema, &SchemaModel::versionChanged, this, &SchemaForm::refresh);
     refresh();
 }
 

@@ -112,31 +112,28 @@ private slots:
         QCOMPARE(p->findChild<QLineEdit *>(ptr)->text(), before); // the form follows undo
     }
 
-    // The first macOS value typed into a 0.1 file makes it 0.2 (one undo step) and the field keeps the focus: the
-    // form is not rebuilt when the version changes.
-    void versionFlipKeepsFocus()
+    // The first macOS value typed into a file without targets.macos is one undo step, keeps the file's format version
+    // and keeps the focus in the field.
+    void firstValueKeepsFocus()
     {
         QVERIFY(open("minimal-qwerty.kbl.json"));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.1"));
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
         const QString ptr = QStringLiteral("/targets/macos/layoutName");
+        QVERIFY(!doc->exists(QStringLiteral("/targets/macos")));
         doc->navigate(ptr);
         QCOMPARE(win->currentPageKey(), QStringLiteral("macos"));
-        auto *note = page<FormPage>("macos")->findChild<QWidget *>(QStringLiteral("versionNote"));
-        QVERIFY(note && note->isVisible());
         QTRY_VERIFY(focused() && focused()->objectName() == ptr);
         QPointer<QWidget> field = focused();
         const int n = steps();
         QTest::keyClicks(field, QStringLiteral("Demo"));
         QTest::keyClick(field, Qt::Key_Return);
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.2"));
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
         QCOMPARE(doc->valueAt(ptr).toString(), QStringLiteral("Demo"));
         QCOMPARE(steps(), n + 1);
         QTest::qWait(100);
         QVERIFY(field);
         QCOMPARE(focused(), field.data());
-        QVERIFY(!note->isVisible());
         doc->undo();
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.1"));
         QVERIFY(!doc->exists(ptr));
     }
 

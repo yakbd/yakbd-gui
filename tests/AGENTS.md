@@ -31,5 +31,5 @@ against the document. Run all with
   `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
   `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
-- Tests of a newer target skip when the CLI lacks it (`tst_cli` touchTargets; CI on push runs the pinned release,
-  which has none of the 0.3 targets): the Targets check workflow with a yakbd-cli branch is the run that covers them.
+- `tst_cli` and the widget tests need a CLI that reads format 0.4 and answers `yakbd targets -json` with every
+  target; with an older CLI they fail instead of skipping (another CLI: configure with `-DYAKBD_CLI=<path>`).

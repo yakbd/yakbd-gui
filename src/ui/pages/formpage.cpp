@@ -70,7 +70,7 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
 
 FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading, const QString &note,
                    const QString &basePointer, const QStringList &sections, QWidget *parent)
-    : Page(parent), m_doc(doc), m_schema(schema), m_base(basePointer), m_sections(sections)
+    : Page(parent)
 {
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -94,13 +94,6 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
     noteLabel->setWordWrap(true);
     noteLabel->setMaximumWidth(720);
     v->addWidget(noteLabel);
-    // A part of the file that a later format version added (targets.macos in a 0.1 file): its first value raises
-    // the file's version (the editor writes the lowest version that holds the file, SPEC §1.1).
-    m_versionNote = new QLabel(content);
-    m_versionNote->setObjectName(QStringLiteral("versionNote"));
-    m_versionNote->setWordWrap(true);
-    m_versionNote->setMaximumWidth(720);
-    v->addWidget(m_versionNote);
 
     if (sections.isEmpty()) {
         m_forms << new SchemaForm(doc, schema, basePointer, {}, 0, content);
@@ -117,23 +110,6 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
     }
     v->addStretch(1);
     m_scroll->setWidget(content);
-
-    connect(doc, &KblDocument::changed, this, &FormPage::syncVersionNote);
-    connect(schema, &SchemaModel::versionChanged, this, &FormPage::syncVersionNote);
-    syncVersionNote();
-}
-
-void FormPage::syncVersionNote()
-{
-    const QString fileVersion = m_doc->loaded() ? m_doc->formatVersion() : QString();
-    const QString pageVersion =
-        m_schema->versionFor(m_sections.isEmpty() ? m_base : m_base + QLatin1Char('/') + m_sections.first());
-    const bool newer = !fileVersion.isEmpty() && !pageVersion.isEmpty() && pageVersion > fileVersion;
-    m_versionNote->setText(newer ? tr("New in format version %1. This file is version %2: the first value you set "
-                                      "here makes it a %1 file.")
-                                       .arg(pageVersion, fileVersion)
-                                 : QString());
-    m_versionNote->setVisible(newer);
 }
 
 void FormPage::select(const QString &pointer)

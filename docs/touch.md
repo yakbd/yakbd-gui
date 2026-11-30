@@ -41,6 +41,3 @@ A layout without touch sets offers **Derive from Hardware** (also Layout › Der
 `yakbd` tool's own rule for on-screen targets (its `pin` of the Android on-screen target) builds the layout from the
 hardware layers without modifiers and with Shift, and the editor adds only that layout and its keys to the file.
 **New Touch Layout** starts a set with a base layer of letters.
-
-A touch edit that uses a member new in format version 0.3 makes the file 0.3 in the same undo step (see
-[Targets](targets.md), Format versions).

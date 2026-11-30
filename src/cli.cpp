@@ -86,9 +86,7 @@ QString Cli::queryVersion(const QString &program, QString *problem)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Targets. The editor knows the names and wording of the targets; which of them this CLI builds, which commands each
-// has and what they write, it asks the CLI: `yakbd targets -json` (yakbd-cli docs/commands.md) when the CLI has it,
-// else by the exit codes of docs/targets.md §1 (an unknown target, or a command the target does not have, is a usage
-// error, exit 2, while a known one fails on the missing layout file, exit 1) and the -h of compile and installer.
+// has and what they write, it asks the CLI with one `yakbd targets -json` (yakbd-cli docs/commands.md).
 
 namespace {
 struct TargetWords {
@@ -119,22 +117,7 @@ QString Cli::targetLabel(const QString &name) const
     return name;
 }
 
-static int runProbe(const QString &program, const QStringList &args, QString *output = nullptr)
-{
-    QProcess p;
-    p.setProcessChannelMode(QProcess::MergedChannels);
-    p.start(program, args);
-    if (!p.waitForFinished(10000) || p.exitStatus() != QProcess::NormalExit) {
-        p.kill();
-        p.waitForFinished(1000);
-        return -1;
-    }
-    if (output)
-        *output = QString::fromUtf8(p.readAll());
-    return p.exitCode();
-}
-
-void Cli::probeTargets()
+void Cli::loadTargets()
 {
     m_targets.clear();
     QVariantMap windows{{QStringLiteral("name"), QStringLiteral("windows")},
@@ -144,11 +127,8 @@ void Cli::probeTargets()
                         {QStringLiteral("installerSuffix"), QStringLiteral(".exe")},
                         {QStringLiteral("installerFilter"), QCoreApplication::translate("Cli", kTargets[0].filter)}};
     m_targets << windows;
-    if (!available())
-        return;
-    bool listed = false;
-    const QVariantList others = listedTargets(&listed);
-    m_targets << (listed ? others : probedTargets());
+    if (available())
+        m_targets << listedTargets();
 }
 
 // The entry of targets for one target, from what the CLI says it has.
@@ -178,11 +158,8 @@ static QVariantMap targetEntry(const TargetWords &t, const QString &label, bool 
     return info;
 }
 
-QVariantList Cli::listedTargets(bool *ok) const
+QVariantList Cli::listedTargets() const
 {
-    *ok = false;
-    // `yakbd targets -json` (docs/commands.md of yakbd-cli): one run instead of the probes below. Older CLIs (the
-    // pinned 0.2.0-preview.1) do not have it: exit code 2.
     QProcess p;
     p.start(m_program, {QStringLiteral("targets"), QStringLiteral("-json")});
     if (!p.waitForFinished(10000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
@@ -209,49 +186,6 @@ QVariantList Cli::listedTargets(bool *ok) const
         out << targetEntry(t, targetLabel(name), cmds.contains(QStringLiteral("pin")), cmds.contains(QStringLiteral("installer")),
                            installer.value(QStringLiteral("suffix")).toString(), compile.value(QStringLiteral("output")).toString(),
                            compile.value(QStringLiteral("suffix")).toString());
-    }
-    *ok = true;
-    return out;
-}
-
-QVariantList Cli::probedTargets() const
-{
-    QVariantList out;
-    const QString none = QDir::temp().filePath(QStringLiteral("yakbd-gui-no-such-folder/none.kbl.json"));
-    auto has = [&](const QString &command, const QString &name) {
-        return runProbe(m_program, {command, QStringLiteral("-target"), name, QStringLiteral("-q"), none}) == 1;
-    };
-    // A CLI from before targets (0.1.0-preview.3) has no -target flag: Windows only, as before.
-    if (!has(QStringLiteral("validate"), QStringLiteral("windows")))
-        return out;
-    for (const auto &t : kTargets) {
-        const QString name = QLatin1String(t.name);
-        if (name == QLatin1String("windows") || !has(QStringLiteral("validate"), name))
-            continue;
-        const bool pin = has(QStringLiteral("pin"), name);
-        const bool installer = has(QStringLiteral("installer"), name);
-        // The installer's file name suffix, from its -o flag's help ("output file (default <bundleName>.zip)").
-        QString help, suffix;
-        if (installer)
-            runProbe(m_program, {QStringLiteral("installer"), QStringLiteral("-target"), name, QStringLiteral("-h")}, &help);
-        static const QRegularExpression re(QStringLiteral("-o string\\s+[^\\n]*\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
-        if (const auto m = re.match(help); m.hasMatch())
-            suffix = m.captured(1);
-        // What compile writes, from its -o flag: "output directory" or "output folder" is a folder, anything else
-        // ("output file (default <name>.apk)") one file.
-        QString compileHelp;
-        runProbe(m_program, {QStringLiteral("compile"), QStringLiteral("-target"), name, QStringLiteral("-h")}, &compileHelp);
-        static const QRegularExpression outRe(QStringLiteral("\\n\\s*-o string\\s+([^\\n]*)"));
-        const QString outHelp = outRe.match(compileHelp).captured(1);
-        const bool folder = outHelp.isEmpty() || outHelp.contains(QLatin1String("directory")) || outHelp.contains(QLatin1String("folder"));
-        // "output folder (default <name>)" is the folder the build becomes; "output directory: ... <dir>/<name>" a folder
-        // the build goes into.
-        const QString kind = !folder                                  ? QStringLiteral("file")
-                             : outHelp.contains(QLatin1String("<dir>/")) ? QStringLiteral("dir")
-                                                                         : QStringLiteral("folder");
-        static const QRegularExpression defRe(QStringLiteral("\\(default [^)\\s]*?((?:\\.[A-Za-z0-9]+)+)\\)"));
-        const QString compileSuffix = folder ? QString() : defRe.match(outHelp).captured(1);
-        out << targetEntry(t, targetLabel(name), pin, installer, suffix, kind, compileSuffix);
     }
     return out;
 }
@@ -295,13 +229,9 @@ QString Cli::deriveTarget() const
     return {};
 }
 
-QStringList Cli::targetArgs(const QString &command) const
+QStringList Cli::targetArgs() const
 {
-    const QString t = target();
-    // Windows keeps the command lines of the CLI before targets (they mean the same, docs/targets.md §1).
-    if (t == QLatin1String("windows"))
-        return command == QLatin1String("validate") ? QStringList{QStringLiteral("-windows")} : QStringList{};
-    return {QStringLiteral("-target"), t};
+    return {QStringLiteral("-target"), target()};
 }
 
 void Cli::locate()
@@ -313,7 +243,7 @@ void Cli::locate()
         m_problem = tr("The yakbd command-line tool was not found next to the editor or on the PATH.");
     else
         m_version = queryVersion(m_program, &m_problem);
-    probeTargets();
+    loadTargets();
     emit programChanged();
     emit targetChanged();
 }
@@ -404,7 +334,7 @@ bool Cli::validate()
     m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
     m_runTarget = target();
     return start(QStringLiteral("validate"),
-                 QStringList{QStringLiteral("validate")} + targetArgs(QStringLiteral("validate"))
+                 QStringList{QStringLiteral("validate")} + targetArgs()
                      + QStringList{QStringLiteral("-report"), m_reportFile, m_docFile},
                  true);
 }
@@ -433,7 +363,7 @@ bool Cli::pinDefaults()
     m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
     m_runTarget = target();
     return start(QStringLiteral("pin"),
-                 QStringList{QStringLiteral("pin")} + targetArgs(QStringLiteral("pin"))
+                 QStringList{QStringLiteral("pin")} + targetArgs()
                      + QStringList{QStringLiteral("-report"), m_reportFile, m_docFile, m_pinOut},
                  true);
 }
@@ -455,7 +385,7 @@ bool Cli::compile(const QString &outputFolder)
         m_outPath = QDir(m_outPath).filePath(base + QLatin1Char('-') + target());
     }
     return start(QStringLiteral("compile"),
-                 QStringList{QStringLiteral("compile")} + targetArgs(QStringLiteral("compile"))
+                 QStringList{QStringLiteral("compile")} + targetArgs()
                      + QStringList{QStringLiteral("-o"), m_outPath, QStringLiteral("-report"), m_reportFile, m_docFile},
                  true);
 }
@@ -470,7 +400,7 @@ bool Cli::buildInstaller(const QString &outputFile)
     m_runTarget = target();
     m_outPath = QFileInfo(outputFile).absoluteFilePath();
     return start(QStringLiteral("installer"),
-                 QStringList{QStringLiteral("installer")} + targetArgs(QStringLiteral("installer"))
+                 QStringList{QStringLiteral("installer")} + targetArgs()
                      + QStringList{QStringLiteral("-o"), m_outPath, QStringLiteral("-report"), m_reportFile, m_docFile},
                  true);
 }
@@ -525,11 +455,8 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
             message = tr("The converted file could not be read: %1").arg(m_doc->lastError());
         }
     }
-    QFile rf(m_reportFile);
-    if (rf.open(QIODevice::ReadOnly)) {
-        const bool inDoc = op != QLatin1String("import");
-        m_report->load(rf.readAll(), op, inDoc, QFileInfo(m_docFile).fileName());
-    }
+    if (QFile rf(m_reportFile); rf.open(QIODevice::ReadOnly))
+        m_report->load(rf.readAll(), op);
     m_reportTarget = m_runTarget;
     emit reportTargetChanged();
     const bool windows = m_runTarget.isEmpty() || m_runTarget == QLatin1String("windows");

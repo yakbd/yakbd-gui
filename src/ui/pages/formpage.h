@@ -30,15 +30,8 @@ public:
     QString selected() const { return m_selected; }
 
 private:
-    void syncVersionNote();
-
-    KblDocument *m_doc;
-    SchemaModel *m_schema;
-    QString m_base;
-    QStringList m_sections;
     QString m_selected;
     QScrollArea *m_scroll;
-    QLabel *m_versionNote;
     QList<SchemaForm *> m_forms;
 };
 
