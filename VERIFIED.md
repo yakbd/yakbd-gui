@@ -143,8 +143,16 @@ case-insensitive file system; the app is "YAKBD Editor.app" since.
 | the editor with the real `yakbd.exe` and `YAKBD_UPDATE_URL` on a local server: the bar for a newer version, "up to date" and a refused connection, light and dark (Mica), at 100 % and 150 %; Help › Check for Updates… in the Help menu; the Preferences switch | Windows 11 guest, screen grabs | pass |
 | the system-wide default: `checkForUpdates` = `false` in `HKEY_LOCAL_MACHINE\Software\YAKBD\YAKBD Editor` stops the automatic check (no request), without it the check runs (one request); the same with `/etc/xdg/YAKBD/YAKBD Editor.conf`, and a user setting `true` wins over it | Windows 11 guest; Linux container | pass |
 
-Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`), and the
-check against the real `releases/latest/download/release.json` (no editor release has one before 0.4.0).
+Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
+
+## Release 0.4.0 (2026-11-30)
+
+| check | where | result |
+|---|---|---|
+| build and all tests on Linux, Windows (x64, ARM64) and macOS; packages self-tested; `yakbd-gui-setup.exe` installed and self-tested on x64 and ARM64 runners; a rehearsal (`0.4.0-rehearsal.1`) first, whose macOS run found the Preferences shortcut test order (fixed before the release) | Packages runs [46336800565](https://github.com/yakbd/yakbd-gui/actions/runs/46336800565) (rehearsal) and [46337788137](https://github.com/yakbd/yakbd-gui/actions/runs/46337788137) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (product `yakbd-gui`, version 0.4.0, every file but `SHA256SUMS` and itself), a build provenance attestation for every file | the draft release, checked after download | pass |
+| the draft's `yakbd-gui-setup.exe`: the wizard's update note absent when `release.json` names 0.4.0 (a copy of the release's own) and shown with Download for 0.4.1; `/quiet` install; the installed editor's `--self-test` with the bundled yakbd 0.4.0; the editor's own check: "up to date" for 0.4.0, the bar for 0.4.1, light and dark | Windows 11 guest, `release.json` served on 127.0.0.1 | pass |
+| `yakbd version -check -json -product editor -current 0.4.0` against the real `releases/latest/download/release.json` once published: not newer | Linux | pass |
 
 ## Not verified yet
 
