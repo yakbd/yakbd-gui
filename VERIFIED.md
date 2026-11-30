@@ -145,6 +145,17 @@ case-insensitive file system; the app is "YAKBD Editor.app" since.
 
 Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
 
+## Release 0.5.0 (2026-11-30)
+
+| check | where | result |
+|---|---|---|
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal (`0.5.0-rehearsal.1`) first, the first release run that collects both AppImages | Packages runs [46375820316](https://github.com/yakbd/yakbd-gui/actions/runs/46375820316) (rehearsal) and [46377228671](https://github.com/yakbd/yakbd-gui/actions/runs/46377228671) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.5.0, both AppImages listed), a build provenance attestation for every file; `yakbd-gui-aarch64.AppImage` is an aarch64 ELF | the draft release, checked after download | pass |
+| the draft's `yakbd-gui-setup.exe` at 150 %: `/quiet` install with yakbd 0.5.0, the installed editor's `--self-test`, the Windows language id field of a file with `0438` showing "Faroese (Faroe Islands)" in light and dark, uninstall | Windows 11 guest, screen grabs | pass |
+| `yakbd version -check -json -product editor -current 0.5.0` against the real `releases/latest/download/release.json` once published: not newer | Linux | pass |
+
+Not checked yet: the open list of the language id field in a Windows grab (the key press in the test opened the File menu instead).
+
 ## Release 0.4.0 (2026-11-30)
 
 | check | where | result |
@@ -163,7 +174,7 @@ Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.
 
 Not checked yet on ARM64: the distribution and desktop checks (`tools/distro-check.sh`, `tools/desktop-check.sh` run
 the x86-64 AppImage), a real ARM64 desktop (Raspberry Pi, ARM laptops), and the draft release itself (the first
-release with the file makes it).
+release with the file makes it). The 0.5.0 release has it (above).
 
 ## Navigation pane, layer tabs, Open filter (development build, 2026-11-30)
 
