@@ -135,6 +135,17 @@ The full test suite runs on Ubuntu 22.04 only; on the other distributions the pa
 An earlier run the same day found that the app's executable "YAKBD" and the CLI "yakbd" collide on the
 case-insensitive file system; the app is "YAKBD Editor.app" since.
 
+## Update check (development build, 2026-11-30)
+
+| check | where | result |
+|---|---|---|
+| `tst_updates`: the CLI's `version -check -json` answers (newer, same, older, failed, a yakbd without `-check`, not JSON), when an automatic check is due, the kept time, version found and dismissed version, Help › Check for Updates…, Download, Dismiss, Preferences › Updates; with the real yakbd (yakbd-cli main) against a `release.json` served on 127.0.0.1: newer, up to date, nothing listening | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 100 % and 150 % (that case skipped on Windows: no Qt Network) | pass |
+| the editor with the real `yakbd.exe` and `YAKBD_UPDATE_URL` on a local server: the bar for a newer version, "up to date" and a refused connection, light and dark (Mica), at 100 % and 150 %; Help › Check for Updates… in the Help menu; the Preferences switch | Windows 11 guest, screen grabs | pass |
+| the system-wide default: `checkForUpdates` = `false` in `HKEY_LOCAL_MACHINE\Software\YAKBD\YAKBD Editor` stops the automatic check (no request), without it the check runs (one request); the same with `/etc/xdg/YAKBD/YAKBD Editor.conf`, and a user setting `true` wins over it | Windows 11 guest; Linux container | pass |
+
+Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`), and the
+check against the real `releases/latest/download/release.json` (no editor release has one before 0.4.0).
+
 ## Not verified yet
 
 - **macOS, by a person**: the "Open Anyway" flow for the unsigned app; everyday use with a trackpad and the
