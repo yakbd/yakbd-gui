@@ -2,7 +2,8 @@
 #
 #   cmake -DPLATFORM=linux_gcc_64 -DDEST=/path/to/qt [-DDOWNLOADS=/path/to/cache] -P tools/getqt.cmake
 #
-# PLATFORM is linux_gcc_64, clang_64, win64_mingw or mingw_toolchain (Qt's MinGW 15.1 for the Windows build).
+# PLATFORM is one of the platforms in tools/qt-pins.cmake: linux_gcc_64, linux_gcc_arm64, clang_64,
+# win64_msvc2022_64 or win64_msvc2022_arm64.
 # Every archive is checked against the SHA-1 committed in tools/qt-pins.cmake; a mismatch stops the script.
 # Archives already in DOWNLOADS with the right hash are not downloaded again.
 

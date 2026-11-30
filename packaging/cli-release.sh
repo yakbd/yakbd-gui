@@ -1,13 +1,14 @@
 #!/bin/sh
 # The yakbd CLI of one tagged yakbd-cli release, checked, in the form the packages need:
 #   packaging/cli-release.sh <tag> <out dir> [--source-only]
-# Downloads the release's SHA256SUMS, yakbd-cli-setup.exe and the Linux x86-64 and macOS archives, checks them
-# against SHA256SUMS and their build provenance attestations (gh), and unpacks yakbd, LICENSE and NOTICE. The release
-# has no separate Windows yakbd.exe: the script checks out the tag, rebuilds yakbd-cli-setup.exe with the tag's own
-# tools/toolsetup and the Go named in installer/stub-386.version (it must equal the released file byte for byte),
-# and builds yakbd.exe for x64 and arm64 with the same flags; each must equal what that setup carries.
-# Writes into <out>: linux-amd64/yakbd, macos/yakbd (universal), windows-x64/yakbd.exe, windows-arm64/yakbd.exe,
-# yakbd-cli-LICENSE, yakbd-cli-NOTICE, exe-sha256.txt ("<build> <sha256>" for x86, x64, arm64), src/ (the checkout).
+# Downloads the release's SHA256SUMS, yakbd-cli-setup.exe and the Linux (x86-64, ARM64) and macOS archives, checks
+# them against SHA256SUMS and their build provenance attestations (gh), and unpacks yakbd, LICENSE and NOTICE. The
+# release has no separate Windows yakbd.exe: the script checks out the tag, rebuilds yakbd-cli-setup.exe with the
+# tag's own tools/toolsetup and the Go named in installer/stub-386.version (it must equal the released file byte for
+# byte), and builds yakbd.exe for x64 and arm64 with the same flags; each must equal what that setup carries.
+# Writes into <out>: linux-amd64/yakbd, linux-arm64/yakbd, macos/yakbd (universal), windows-x64/yakbd.exe,
+# windows-arm64/yakbd.exe, yakbd-cli-LICENSE, yakbd-cli-NOTICE, exe-sha256.txt ("<build> <sha256>" for x86, x64,
+# arm64), src/ (the checkout).
 # --source-only (Windows packages only, never a release): for a tag whose release is not public yet (a draft),
 # everything Windows needs comes from the tag's source; nothing is compared with released files.
 # Needs gh (authenticated), git, go of the right version, tar, sha256sum.
@@ -22,13 +23,13 @@ dl="$out/download"
 if [ "$mode" != --source-only ]; then
   rm -rf "$dl" && mkdir -p "$dl"
   gh release download "$tag" -R yakbd/yakbd-cli -D "$dl" -p SHA256SUMS -p yakbd-cli-setup.exe \
-    -p "yakbd-linux-amd64.tar.gz" -p "yakbd-macos.tar.gz"
-  (cd "$dl" && sha256sum -c --ignore-missing SHA256SUMS && [ "$(sha256sum -c --ignore-missing SHA256SUMS | grep -c ': OK$')" = 3 ])
+    -p "yakbd-linux-amd64.tar.gz" -p "yakbd-linux-arm64.tar.gz" -p "yakbd-macos.tar.gz"
+  (cd "$dl" && sha256sum -c --ignore-missing SHA256SUMS && [ "$(sha256sum -c --ignore-missing SHA256SUMS | grep -c ': OK$')" = 4 ])
   for f in "$dl"/yakbd-cli-setup.exe "$dl"/yakbd-*.tar.gz; do
     gh attestation verify "$f" -R yakbd/yakbd-cli >/dev/null
     echo "attested $(basename "$f")"
   done
-  for p in linux-amd64 macos; do
+  for p in linux-amd64 linux-arm64 macos; do
     mkdir -p "$out/$p"
     tar -xzf "$dl/yakbd-$p.tar.gz" -C "$out/$p"
     [ -x "$out/$p/yakbd" ] || { echo "no yakbd in yakbd-$p.tar.gz"; exit 1; }

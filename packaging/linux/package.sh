@@ -1,6 +1,7 @@
 #!/bin/sh
-# Linux package: an AppImage, with the yakbd CLI next to the editor: yakbd-gui-x86_64.AppImage (version-free, so
-# releases/latest/download links work).
+# Linux package: an AppImage for the build machine's architecture, with the yakbd CLI next to the editor:
+# yakbd-gui-x86_64.AppImage or yakbd-gui-aarch64.AppImage (version-free, so releases/latest/download links work).
+# Build it natively: x86-64 on x86-64, ARM64 on ARM64; the yakbd binary must be the same architecture.
 #   packaging/linux/package.sh <build dir> <yakbd binary> <output dir> [<folder with yakbd-cli-LICENSE and -NOTICE>]
 # The last folder defaults to the binary's (tools/fetch-cli.cmake puts them there). The output also gets
 # appimage-runtime-sources-<version>.tar.gz: the source of the AppImage runtime and of the libfuse (LGPL-2.1) built
@@ -18,7 +19,17 @@ done
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 ver=$(sed -n "s/^YAKBD_GUI_VERSION_FULL:STRING=//p" "$build/CMakeCache.txt")
-arch=x86_64
+arch=$(uname -m)
+case $arch in
+  x86_64)
+    appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
+  aarch64)
+    appimagetool_sha256=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+    runtime_sha256=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
+  *) echo "no AppImage for $arch (x86_64 and aarch64 only)"; exit 1 ;;
+esac
+appimage="yakbd-gui-$arch.AppImage"
 name="yakbd-gui-$ver-linux-$arch"
 tmpdir="$out/.work"
 rm -rf "$tmpdir"
@@ -52,6 +63,10 @@ missing=$(find "$stage/bin/yakbd-gui" "$stage/lib" "$stage/plugins" -type f \( -
   -exec sh -c 'LD_LIBRARY_PATH= ldd "$1" | sed -n "s|^[[:space:]]*\(libQt6[^ ]*\) => \(.*\)|$1: \1 => \2|p"' _ {} \; |
   grep -v "=> $stage/" || true)
 [ -z "$missing" ] || { echo "Qt libraries from outside the package:"; echo "$missing"; exit 1; }
+# The oldest glibc the package runs on: the newest GLIBC_ symbol version any of its binaries names.
+glibc=$(find "$stage/bin/yakbd-gui" "$stage/lib" "$stage/plugins" -type f \( -name 'yakbd-gui' -o -name '*.so*' \) \
+  -exec grep -aoh 'GLIBC_2\.[0-9]*' {} + | sort -uV | tail -1)
+echo "$arch package needs glibc ${glibc#GLIBC_} or later"
 install -m 0755 "$cli" "$stage/bin/yakbd"
 install -m 0644 "$clidocs/yakbd-cli-LICENSE" "$clidocs/yakbd-cli-NOTICE" "$stage/bin/"
 "$stage/bin/yakbd" version
@@ -63,10 +78,10 @@ fetch() { # url sha256 file
   curl -fsSL -o "$3" "$1"
   echo "$2  $3" | sha256sum -c -
 }
-fetch https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
-  ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tools/appimagetool"
-fetch https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
-  2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d "$tools/runtime"
+fetch "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage" \
+  "$appimagetool_sha256" "$tools/appimagetool"
+fetch "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch" \
+  "$runtime_sha256" "$tools/runtime"
 chmod +x "$tools/appimagetool"
 # Source of what the AppImage embeds: the runtime at its tag (build scripts, libfuse patch) and libfuse 3.15.0.
 srcdir="$tmpdir/appimage-runtime-sources-$ver"
@@ -76,7 +91,8 @@ fetch https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15
 curl -fsSL -o "$srcdir/type2-runtime-20251108-source.tar.gz" \
   https://github.com/AppImage/type2-runtime/archive/refs/tags/20251108.tar.gz
 cat > "$srcdir/README.txt" <<EOF
-Source of the AppImage type 2 runtime that yakbd-gui-x86_64.AppImage (version $ver) begins with:
+Source of the AppImage type 2 runtime that the YAKBD Editor AppImages (yakbd-gui-x86_64.AppImage and
+yakbd-gui-aarch64.AppImage, version $ver) begin with; the same sources build the runtime for each architecture:
 - type2-runtime-20251108-source.tar.gz: https://github.com/AppImage/type2-runtime at tag 20251108 (MIT): the runtime,
   its build scripts (scripts/) and the patch it applies to libfuse (patches/libfuse/mount.c.diff).
 - fuse-3.15.0.tar.xz: libfuse 3.15.0 (LGPL-2.1), the release the runtime is built from, unchanged
@@ -97,8 +113,8 @@ EOF
 chmod +x "$appdir/AppRun"
 ARCH=$arch "$tools/appimagetool" --appimage-extract-and-run --runtime-file "$tools/runtime" --no-appstream \
   --mksquashfs-opt -b --mksquashfs-opt 1M --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 \
-  "$appdir" "$out/yakbd-gui-x86_64.AppImage"
+  "$appdir" "$out/$appimage"
 
 rm -rf "$tmpdir"
-(cd "$out" && sha256sum "yakbd-gui-x86_64.AppImage" "appimage-runtime-sources-$ver.tar.gz" > "$name.SHA256SUMS")
+(cd "$out" && sha256sum "$appimage" "appimage-runtime-sources-$ver.tar.gz" > "$name.SHA256SUMS")
 ls -l "$out"

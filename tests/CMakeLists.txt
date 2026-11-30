@@ -3,10 +3,14 @@ find_package(Qt6 REQUIRED COMPONENTS Test)
 # The released CLI the integration tests run: -DYAKBD_CLI=/path/to/yakbd, or fetched once into the build tree
 # from the release pinned in tools/cli-pins.cmake.
 set(YAKBD_CLI "" CACHE FILEPATH "yakbd binary for the integration tests (empty: fetch the pinned release)")
-if(NOT YAKBD_CLI AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+if(NOT YAKBD_CLI AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|aarch64|arm64")
   set(cli_dir ${CMAKE_BINARY_DIR}/cli)
+  set(cli_asset linux-amd64)
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    set(cli_asset linux-arm64)
+  endif()
   if(NOT EXISTS ${cli_dir}/yakbd)
-    execute_process(COMMAND ${CMAKE_COMMAND} -DASSET=linux-amd64 -DDEST=${cli_dir}
+    execute_process(COMMAND ${CMAKE_COMMAND} -DASSET=${cli_asset} -DDEST=${cli_dir}
                     -P ${CMAKE_SOURCE_DIR}/tools/fetch-cli.cmake RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
       message(WARNING "could not fetch the yakbd CLI; the integration tests will be skipped")

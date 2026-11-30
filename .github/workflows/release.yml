@@ -1,9 +1,9 @@
 name: Packages
 
-# Builds the editor's packages with a tagged yakbd-cli release: the Linux AppImage (and its runtime's sources), one
-# Windows yakbd-gui-setup.exe (the components YAKBD Editor for x64 and arm64, built natively with MSVC on x64 and
-# arm64 runners, and YAKBD CLI for x86/x64/arm64; installed, changed and removed again on both), the macOS .dmg
-# (universal, unsigned).
+# Builds the editor's packages with a tagged yakbd-cli release: the Linux AppImages for x86-64 and ARM64 (each built
+# natively, and the AppImage runtime's sources), one Windows yakbd-gui-setup.exe (the components YAKBD Editor for x64
+# and arm64, built natively with MSVC on x64 and arm64 runners, and YAKBD CLI for x86/x64/arm64; installed, changed
+# and removed again on both), the macOS .dmg (universal, unsigned).
 # By default the latest tagged CLI release, verified by SHA256SUMS and its build provenance attestation.
 # Windows and macOS jobs are manual to save CI minutes (they are slow): run it when a check or a release needs it.
 # The packages are workflow artifacts. With a version, a last job collects them into a DRAFT release (tag v<version>;
@@ -101,12 +101,21 @@ jobs:
           retention-days: 3
 
   linux:
+    name: linux (${{ matrix.arch }})
     needs: cli
     env:
       FULL: ${{ needs.cli.outputs.full }}
     if: inputs.platforms == 'all' || inputs.platforms == 'linux'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04
+    # Each AppImage is built natively. x86-64 on Ubuntu 22.04 (glibc 2.35 and later); ARM64 on Ubuntu 24.04, since
+    # Qt's ARM64 build needs glibc 2.38 itself.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04, image: "ubuntu:22.04", qt: linux_gcc_64, cli: linux-amd64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, image: "ubuntu:24.04", qt: linux_gcc_arm64, cli: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
     timeout-minutes: 40
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
@@ -119,30 +128,38 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: /opt/qt-downloads
-          key: qt-linux_gcc_64-${{ hashFiles('tools/qt-pins.cmake') }}
-      - run: cmake -DPLATFORM=linux_gcc_64 -DDEST=/opt/qt -DDOWNLOADS=/opt/qt-downloads -P tools/getqt.cmake
+          key: qt-${{ matrix.qt }}-${{ hashFiles('tools/qt-pins.cmake') }}
+      - run: cmake -DPLATFORM=${{ matrix.qt }} -DDEST=/opt/qt -DDOWNLOADS=/opt/qt-downloads -P tools/getqt.cmake
       - name: Build and test
         env:
           YAKBD_REQUIRE_CLI: 1
           LANG: C.UTF-8
           TAG: ${{ needs.cli.outputs.tag }}
         run: |
-          cli=$PWD/cli/linux-amd64/yakbd
+          cli=$PWD/cli/${{ matrix.cli }}/yakbd
           chmod +x "$cli"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/qt -DYAKBD_CLI="$cli" -DYAKBD_GUI_VERSION_FULL="$FULL"
           cmake --build build
-          ctest --test-dir build --output-on-failure --timeout 300
+          # A test failure fails the job at the end, after the package and its self-test (they show more).
+          ctest --test-dir build --output-on-failure --timeout 300 || echo "TESTS_FAILED=1" >> "$GITHUB_ENV"
+      - name: Package and self-test
+        run: |
+          cli=$PWD/cli/${{ matrix.cli }}/yakbd
           sh packaging/linux/package.sh build "$cli" dist cli
-          # The package reports the release version.
-          (cd /tmp && "$OLDPWD/dist/yakbd-gui-x86_64.AppImage" --appimage-extract >/dev/null)
+          test -f dist/yakbd-gui-${{ matrix.arch }}.AppImage
+          # The package reports the release version and runs the bundled CLI of its own architecture.
+          (cd /tmp && "$OLDPWD/dist/yakbd-gui-${{ matrix.arch }}.AppImage" --appimage-extract >/dev/null)
+          file /tmp/squashfs-root/usr/bin/yakbd-gui /tmp/squashfs-root/usr/bin/yakbd
           /tmp/squashfs-root/AppRun --self-test tests/data/minimal-qwerty.kbl.json > /tmp/st.txt
           cat /tmp/st.txt
           grep -qx "YAKBD Editor $FULL" /tmp/st.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: packages-linux
+          name: packages-linux-${{ matrix.arch }}
           path: dist/*
           retention-days: 5
+      - name: Test result
+        run: if [ -n "${TESTS_FAILED:-}" ]; then echo "::error::ctest failed; see Build and test"; exit 1; fi
 
   windows:
     name: windows (${{ matrix.arch }})
@@ -481,7 +498,7 @@ jobs:
           V: ${{ inputs.version }}
         run: |
           mkdir release
-          want="yakbd-gui-setup.exe yakbd-gui.dmg yakbd-gui-x86_64.AppImage appimage-runtime-sources-$V.tar.gz"
+          want="yakbd-gui-setup.exe yakbd-gui.dmg yakbd-gui-x86_64.AppImage yakbd-gui-aarch64.AppImage appimage-runtime-sources-$V.tar.gz"
           for f in $want; do
             src=$(find collected -type f -name "$f" | head -1)
             # The AppImage runtime's sources (libfuse, LGPL-2.1) are owed with the AppImage (NOTICE): none, no release.

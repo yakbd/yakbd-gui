@@ -26,3 +26,11 @@ set(QT_PIN_win64_msvc2022_arm64
   "6.12.1-0-202611180427qtsvg-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-AARCH64.7z" 6ac92deb0173639d0c691c19365920ddc56af467
   "6.12.1-0-202611180427qtdeclarative-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-AARCH64.7z" f3346c3ba0fb6c9ae26620e375b25c6f97e67699
 )
+set(QT_PIN_linux_gcc_arm64_URL "https://download.qt.io/online/qtsdkrepository/linux_arm64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.linux_gcc_arm64")
+set(QT_PIN_linux_gcc_arm64
+  "6.12.1-0-202611180427qtbase-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z" c045348a18aacfbcedaace6b326898e5db70bb40
+  "6.12.1-0-202611180427qtsvg-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z" 55ab3ef82a9c4be50414c8b08106649f8e033cb5
+  "6.12.1-0-202611180427qtdeclarative-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z" 985b3e70833b2839ce02b93ecd3bd68bd039af5c
+  "6.12.1-0-202611180427qtwayland-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z" 4b49dd06e3732dc1d2a8bf9fa3a65a5414a16d9f
+  "6.12.1-0-202611180427icu-linux-Debian11.6-arm64.7z" cb535037149559e61380066df4d04ed5da65b29d
+)
