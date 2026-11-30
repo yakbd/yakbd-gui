@@ -1,6 +1,9 @@
 #include "schemamodel.h"
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 namespace kbl {
 
@@ -13,6 +16,74 @@ SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
     if (m_root)
         if (JPtr id = m_root->member(QStringLiteral("$id")))
             m_id = id->str;
+    if (QFile k(QStringLiteral(":/yakbd/schema/0.4/kbl.known-values.json")); k.open(QIODevice::ReadOnly))
+        loadKnownValues(k.readAll());
+}
+
+bool SchemaModel::loadKnownValues(const QByteArray &json)
+{
+    // {"specVersion": "0.4", "fields": {"<canonical pointer>": "<list id>"}, "lists": {"<id>": {..., "values":
+    // [{"value": "0438" or 4, "label": "...", "tag": "..."}]}}} (the spec's tools/known-values.ts).
+    const QJsonDocument d = QJsonDocument::fromJson(json);
+    if (!d.isObject())
+        return false;
+    const QJsonObject root = d.object();
+    const QJsonObject lists = root.value(QStringLiteral("lists")).toObject();
+    const QJsonObject fieldLists = root.value(QStringLiteral("fields")).toObject();
+    if (lists.isEmpty() || fieldLists.isEmpty())
+        return false;
+    m_known.clear();
+    for (auto it = fieldLists.begin(); it != fieldLists.end(); ++it) {
+        QVariantList values;
+        for (const QJsonValue &v : lists.value(it.value().toString()).toObject().value(QStringLiteral("values")).toArray()) {
+            const QJsonValue value = v.toObject().value(QStringLiteral("value"));
+            const QString text = value.isDouble() ? QString::number(value.toDouble(), 'g', 17) : value.toString();
+            if (text.isEmpty())
+                continue;
+            values << QVariantMap{{QStringLiteral("value"), text},
+                                  {QStringLiteral("label"), v.toObject().value(QStringLiteral("label")).toString()}};
+        }
+        if (!values.isEmpty())
+            m_known.insert(it.key(), values);
+    }
+    emit knownValuesChanged();
+    return true;
+}
+
+QString SchemaModel::canonical(const QString &schemaPointer) const
+{
+    if (!m_root)
+        return {};
+    JPtr cur = m_root;
+    QString path;
+    auto follow = [&] {
+        for (int guard = 0; cur && guard < 8; ++guard) {
+            JPtr ref = cur->member(QStringLiteral("$ref"));
+            if (!ref || !ref->str.startsWith(QLatin1Char('#')))
+                break;
+            JPtr target = resolve(m_root, ref->str.mid(1));
+            if (!target)
+                break;
+            cur = target;
+            path = ref->str.mid(1);
+        }
+    };
+    for (const QString &t : splitPointer(schemaPointer)) {
+        if (!cur)
+            return {};
+        const QString step = QLatin1Char('/') + escapePointerToken(t);
+        JPtr next = resolve(cur, step);
+        if (!next) {
+            follow();
+            next = cur ? resolve(cur, step) : JPtr();
+        }
+        path += step;
+        cur = next;
+    }
+    if (!cur)
+        return {};
+    follow();
+    return QLatin1Char('#') + path;
 }
 
 JPtr SchemaModel::deref(const JPtr &n) const
@@ -79,6 +150,7 @@ QVariantList SchemaModel::fields(const QString &schemaPointer) const
     if (JPtr r = obj->member(QStringLiteral("required")); r && r->type == JNode::Array)
         for (const auto &x : r->items)
             required << x->str;
+    const QString objCanon = m_known.isEmpty() ? QString() : canonical(schemaPointer);
     for (const auto &m : props->members) {
         const QString fieldPtr = schemaPointer + QStringLiteral("/properties/") + escapePointerToken(m.key);
         JPtr f = deref(m.value);
@@ -123,6 +195,14 @@ QVariantList SchemaModel::fields(const QString &schemaPointer) const
             }
         }
         field[QStringLiteral("kind")] = kind;
+        if (!objCanon.isEmpty()) {
+            // The list is named where the field is written: at the property, or at the $defs entry it refers to.
+            auto list = m_known.constFind(objCanon + QStringLiteral("/properties/") + escapePointerToken(m.key));
+            if (list == m_known.constEnd())
+                list = m_known.constFind(canonical(fieldPtr));
+            if (list != m_known.constEnd())
+                field[QStringLiteral("knownValues")] = *list;
+        }
         out << field;
     }
     return out;

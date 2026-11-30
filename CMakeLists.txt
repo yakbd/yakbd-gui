@@ -42,6 +42,7 @@ qt_add_resources(kblcore yakbd
   FILES
     resources/templates/new.kbl.json
     resources/schema/0.4/kbl.schema.json
+    resources/schema/0.4/kbl.known-values.json
     resources/icons/yakbd.svg
 )
 

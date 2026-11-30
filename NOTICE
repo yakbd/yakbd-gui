@@ -107,6 +107,16 @@ you may replace it with your own build. Every release with the Windows packages 
 winui3style-source-<commit>.tar.gz, the source archive of that commit; on request the maintainers provide it as
 for Qt.
 
+Known values (resources/schema/0.4/kbl.known-values.json)
+---------------------------------------------------------
+An unchanged copy of the file of that name published by the kbl format specification
+(https://github.com/yakbd/kbl-spec, at the reference in tools/spec-pins.cmake): the lists of known values the
+forms offer (Windows language identifiers with English labels, virtual-key names, keyboard types). The spec's
+NOTICE gives the sources and their terms: the language identifiers and tags come from Microsoft's Open
+Specifications document [MS-LCID] (revision 16.0, section 2.2), whose Intellectual Property Rights Notice allows
+distributing portions of it in implementations; the labels are made from the IANA Language Subtag Registry, which is
+available under CC0 1.0 (https://www.iana.org/help/licensing-terms).
+
 Other code
 ----------
 The editor's JSON reader and writer, document model and views are its own; no third-party C++ library is

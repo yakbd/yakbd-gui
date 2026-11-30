@@ -6,7 +6,9 @@
 #include "ui/ui.h"
 
 #include <QCheckBox>
+#include <QAbstractListModel>
 #include <QComboBox>
+#include <QCompleter>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -20,6 +22,7 @@
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QStyle>
+#include <QValidator>
 #include <QVBoxLayout>
 
 namespace kbl {
@@ -55,6 +58,92 @@ QWidget *withDescription(QWidget *editor, const QString &description, QWidget *p
     return box;
 }
 
+// The known values of a field: shown as "value — label", edited as the value alone (an editable combo writes the
+// edit role into its line edit).
+class KnownValuesModel : public QAbstractListModel
+{
+public:
+    KnownValuesModel(const QVariantList &values, QObject *parent) : QAbstractListModel(parent)
+    {
+        for (const QVariant &v : values) {
+            const QVariantMap m = v.toMap();
+            m_values << m.value(QStringLiteral("value")).toString();
+            m_labels << m.value(QStringLiteral("label")).toString();
+        }
+    }
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_values.size()); }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row() >= m_values.size())
+            return {};
+        if (role == Qt::EditRole)
+            return m_values[index.row()];
+        if (role == Qt::DisplayRole || role == Qt::AccessibleTextRole)
+            return itemText(index.row());
+        return {};
+    }
+    QString itemText(int row) const
+    {
+        return m_labels[row].isEmpty() ? m_values[row] : m_values[row] + QStringLiteral(" — ") + m_labels[row];
+    }
+    // The label of a value (case-insensitive; LANGIDs are hex in either case), or null when the list lacks it.
+    QString labelOf(const QString &value) const
+    {
+        for (qsizetype i = 0; i < m_values.size(); ++i)
+            if (m_values[i].compare(value, Qt::CaseInsensitive) == 0)
+                return m_labels[i];
+        return {};
+    }
+    bool contains(const QString &value) const
+    {
+        for (const QString &v : m_values)
+            if (v.compare(value, Qt::CaseInsensitive) == 0)
+                return true;
+        return false;
+    }
+    bool anyItemContains(const QString &text) const
+    {
+        for (qsizetype i = 0; i < m_values.size(); ++i)
+            if (itemText(int(i)).contains(text, Qt::CaseInsensitive))
+                return true;
+        return false;
+    }
+
+private:
+    QStringList m_values, m_labels;
+};
+
+// Matches typed text anywhere in "value — label" and inserts only the value.
+class KnownValuesCompleter : public QCompleter
+{
+public:
+    using QCompleter::QCompleter;
+    QString pathFromIndex(const QModelIndex &index) const override { return index.data(Qt::EditRole).toString(); }
+};
+
+// The field's pattern, but a search for a label ("faro") is not rejected while it is typed: it is Intermediate, so
+// it is never committed (QLineEdit commits acceptable input only).
+class KnownValuesValidator : public QValidator
+{
+public:
+    KnownValuesValidator(const QString &pattern, const KnownValuesModel *model, QObject *parent)
+        : QValidator(parent), m_pattern(QRegularExpression(QStringLiteral("^$|(?:%1)").arg(pattern)), this),
+          m_model(model)
+    {
+    }
+    State validate(QString &input, int &pos) const override
+    {
+        const State s = m_pattern.validate(input, pos);
+        if (s == Acceptable || input.isEmpty() || !m_model->anyItemContains(input))
+            return s;
+        return Intermediate;
+    }
+
+private:
+    QRegularExpressionValidator m_pattern;
+    const KnownValuesModel *m_model;
+};
+
 } // namespace
 
 SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &docPointer, const QString &schemaPointer,
@@ -70,6 +159,7 @@ SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &doc
     m_form->setHorizontalSpacing(qMax(16, 2 * style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)));
     connect(doc, &KblDocument::changed, this, &SchemaForm::refresh);
     connect(doc, &KblDocument::loadedChanged, this, &SchemaForm::refresh);
+    connect(schema, &SchemaModel::knownValuesChanged, this, &SchemaForm::refresh);
     refresh();
 }
 
@@ -180,10 +270,68 @@ void SchemaForm::addRow(const QVariantMap &field)
             pattern = QStringLiteral("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?");
         else if (!list)
             pattern = field.value(QStringLiteral("pattern")).toString();
+        // A field the spec has known values for: an editable combo whose items say what each value is, a search
+        // anywhere in "value — label" while typing, and under it the label of the value in the field.
+        const QVariantList known = list ? QVariantList() : field.value(QStringLiteral("knownValues")).toList();
+        QComboBox *combo = nullptr;
+        KnownValuesModel *knownModel = nullptr;
+        QLabel *hint = nullptr;
+        if (!known.isEmpty()) {
+            combo = new QComboBox(this);
+            combo->setObjectName(ptr); // the field's editor: the combo has the focus and passes keys to its line edit
+            combo->setAccessibleName(name);
+            combo->setLineEdit(edit);
+            edit->setObjectName(ptr + QStringLiteral("#text"));
+            combo->setInsertPolicy(QComboBox::NoInsert);
+            knownModel = new KnownValuesModel(known, combo);
+            combo->setModel(knownModel);
+            combo->setCurrentIndex(-1);
+            combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            combo->setMinimumContentsLength(12);
+            auto *completer = new KnownValuesCompleter(knownModel, combo);
+            completer->setCompletionRole(Qt::DisplayRole);
+            completer->setFilterMode(Qt::MatchContains);
+            completer->setCaseSensitivity(Qt::CaseInsensitive);
+            completer->setCompletionMode(QCompleter::PopupCompletion);
+            completer->setObjectName(ptr + QStringLiteral("#completer"));
+            combo->setCompleter(completer);
+            hint = new QLabel(this);
+            hint->setObjectName(ptr + QStringLiteral("#knownLabel"));
+            hint->setFont(ui::font(ui::Caption));
+            hint->setTextFormat(Qt::PlainText);
+            hint->setVisible(false);
+            connect(edit, &QLineEdit::textChanged, hint, [this, edit, hint, knownModel] {
+                const QString t = edit->text().trimmed();
+                QString h;
+                if (knownModel->contains(t))
+                    h = knownModel->labelOf(t);
+                else if (!t.isEmpty() && edit->hasAcceptableInput())
+                    h = tr("not in the list of known values");
+                hint->setText(h);
+                hint->setHidden(h.isEmpty());
+            });
+            // A choice (from the list or the completer) is the value alone, committed at once as one step.
+            auto commitChoice = [this, edit, numeric, findRow](const QString &value) {
+                if (value.isEmpty())
+                    return;
+                if (edit->text() != value)
+                    edit->setText(value);
+                edit->setModified(false);
+                if (const Row *r = findRow())
+                    commitText(*r, value, numeric);
+            };
+            connect(combo, &QComboBox::activated, this, [knownModel, commitChoice](int i) {
+                commitChoice(knownModel->index(i).data(Qt::EditRole).toString());
+            });
+            connect(completer, qOverload<const QString &>(&QCompleter::activated), this, commitChoice);
+        }
         if (!pattern.isEmpty()) {
             // Empty is always accepted: it removes the member.
-            edit->setValidator(new QRegularExpressionValidator(
-                QRegularExpression(QStringLiteral("^$|(?:%1)").arg(pattern)), edit));
+            if (knownModel)
+                edit->setValidator(new KnownValuesValidator(pattern, knownModel, edit));
+            else
+                edit->setValidator(new QRegularExpressionValidator(
+                    QRegularExpression(QStringLiteral("^$|(?:%1)").arg(pattern)), edit));
             if (!numeric)
                 edit->setToolTip(tr("Expected the pattern %1").arg(pattern));
             // A half-typed value that cannot be saved yet says so (Qt only commits acceptable input).
@@ -256,13 +404,31 @@ void SchemaForm::addRow(const QVariantMap &field)
         };
         row.editor = edit;
         shown = edit;
+        if (combo) {
+            row.editor = combo;
+            auto *box = new QWidget(this);
+            auto *v = new QVBoxLayout(box);
+            v->setContentsMargins(0, 0, 0, 0);
+            v->setSpacing(2);
+            v->addWidget(combo);
+            v->addWidget(hint);
+            shown = box;
+        }
     } else if (kind == QLatin1String("boolean") || kind == QLatin1String("enum")) {
         auto *combo = new QComboBox(this);
         const QStringList options = kind == QLatin1String("boolean")
             ? QStringList{tr("Yes (true)"), tr("No (false)")}
             : field.value(QStringLiteral("options")).toStringList();
         combo->addItem(tr("Not set (default)"));
-        combo->addItems(options);
+        // A closed list the spec has known values for keeps its values and shows their labels.
+        const QVariantList known = field.value(QStringLiteral("knownValues")).toList();
+        for (const QString &o : options) {
+            QString label;
+            for (const QVariant &k : known)
+                if (k.toMap().value(QStringLiteral("value")).toString() == o)
+                    label = k.toMap().value(QStringLiteral("label")).toString();
+            combo->addItem(label.isEmpty() ? o : o + QStringLiteral(" — ") + label);
+        }
         const bool boolean = kind == QLatin1String("boolean");
         connect(combo, &QComboBox::activated, this, [doc, ptr, name, boolean, options](int i) {
             if (i == 0) {
@@ -385,6 +551,8 @@ bool SchemaForm::reveal(const QString &pointer, QWidget **editor)
         r.editor->setFocus(Qt::OtherFocusReason);
         if (auto *edit = qobject_cast<QLineEdit *>(r.editor))
             edit->selectAll();
+        else if (auto *combo = qobject_cast<QComboBox *>(r.editor); combo && combo->lineEdit())
+            combo->lineEdit()->selectAll();
         if (editor)
             *editor = r.editor;
         return true;

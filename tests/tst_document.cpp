@@ -6,6 +6,10 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QTest>
 
 #include <functional>
@@ -184,6 +188,77 @@ private slots:
         JPtr root = parseValue(f.readAll(), &e);
         QVERIFY(root);
         QCOMPARE(resolve(root, QStringLiteral("/properties/kbl/const"))->str, QStringLiteral("0.4"));
+    }
+
+    // The bundled known values (a copy of the spec's schema/0.4/kbl.known-values.json): every field it names is in
+    // the bundled schema, every value is one that field accepts, and the forms get them through the $refs.
+    void bundledKnownValues()
+    {
+        SchemaModel s;
+        QCOMPARE(s.canonical(s.schemaFor(QStringLiteral("/targets/windows/registration/langId"))),
+                 QStringLiteral("#/$defs/WindowsRegistration/properties/langId"));
+        QCOMPARE(s.canonical(s.schemaFor(QStringLiteral("/targets/windows/keyboardType/type"))),
+                 QStringLiteral("#/$defs/TargetsWindows/properties/keyboardType/properties/type"));
+        QCOMPARE(s.canonical(s.schemaFor(QStringLiteral("/targets/windows"))), QStringLiteral("#/$defs/TargetsWindows"));
+        QFile kf(QStringLiteral(":/yakbd/schema/0.4/kbl.known-values.json"));
+        QVERIFY(kf.open(QIODevice::ReadOnly));
+        const QJsonObject known = QJsonDocument::fromJson(kf.readAll()).object();
+        QCOMPARE(known.value(QStringLiteral("specVersion")).toString(), QStringLiteral("0.4"));
+        QFile sf(QStringLiteral(":/yakbd/schema/0.4/kbl.schema.json"));
+        QVERIFY(sf.open(QIODevice::ReadOnly));
+        ParseError e;
+        JPtr root = parseValue(sf.readAll(), &e);
+        QVERIFY(root);
+        const QJsonObject fields = known.value(QStringLiteral("fields")).toObject();
+        QVERIFY(!fields.isEmpty());
+        QCOMPARE(s.knownValueFields().size(), fields.size());
+        for (auto it = fields.begin(); it != fields.end(); ++it) {
+            QVERIFY2(it.key().startsWith(QLatin1Char('#')), qPrintable(it.key()));
+            JPtr node = resolve(root, it.key().mid(1));
+            QVERIFY2(node, qPrintable(it.key()));
+            const QJsonArray values = known.value(QStringLiteral("lists")).toObject().value(it.value().toString())
+                                          .toObject().value(QStringLiteral("values")).toArray();
+            QVERIFY2(!values.isEmpty(), qPrintable(it.value().toString()));
+            JPtr type = node->member(QStringLiteral("type")), pattern = node->member(QStringLiteral("pattern"));
+            const QRegularExpression re(pattern ? pattern->str : QStringLiteral(".*"));
+            for (const QJsonValue &v : values) {
+                const QJsonValue value = v.toObject().value(QStringLiteral("value"));
+                QVERIFY2(!v.toObject().value(QStringLiteral("label")).toString().isEmpty(), qPrintable(it.key()));
+                if (type && type->str == QLatin1String("integer")) {
+                    QVERIFY2(value.isDouble(), qPrintable(it.key()));
+                } else {
+                    QVERIFY2(value.isString(), qPrintable(it.key()));
+                    QVERIFY2(re.match(value.toString()).hasMatch(), qPrintable(it.key() + QLatin1Char(' ') + value.toString()));
+                }
+            }
+        }
+        // langId gets its list in the Windows form (the property sits in a $defs entry the form reaches by $ref).
+        auto fieldNamed = [](const QVariantList &list, const char *name) {
+            for (const QVariant &v : list)
+                if (v.toMap().value(QStringLiteral("name")) == QLatin1String(name))
+                    return v.toMap();
+            return QVariantMap();
+        };
+        if (fields.contains(QStringLiteral("#/$defs/WindowsRegistration/properties/langId")))
+            QVERIFY(!fieldNamed(s.fields(s.schemaFor(QStringLiteral("/targets/windows/registration"))), "langId")
+                         .value(QStringLiteral("knownValues")).toList().isEmpty());
+
+        // Another file (the tests' own made-up values): the lists, the value as text (an integer too), the labels.
+        QFile tf(data("known-values-test.json"));
+        QVERIFY(tf.open(QIODevice::ReadOnly));
+        QVERIFY(s.loadKnownValues(tf.readAll()));
+        QVERIFY(!s.loadKnownValues("[]"));
+        const QVariantList langs = fieldNamed(s.fields(s.schemaFor(QStringLiteral("/targets/windows/registration"))), "langId")
+                                       .value(QStringLiteral("knownValues")).toList();
+        QCOMPARE(langs.size(), 3);
+        QCOMPARE(langs[1].toMap().value(QStringLiteral("value")).toString(), QStringLiteral("0A02"));
+        QCOMPARE(langs[1].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Second test language"));
+        const QVariantList types = fieldNamed(s.fields(s.schemaFor(QStringLiteral("/targets/windows/keyboardType"))), "type")
+                                       .value(QStringLiteral("knownValues")).toList();
+        QCOMPARE(types.size(), 2);
+        QCOMPARE(types[1].toMap().value(QStringLiteral("value")).toString(), QStringLiteral("9"));
+        QVERIFY(!fieldNamed(s.fields(s.schemaFor(QStringLiteral("/targets/windows/registration"))), "klid")
+                     .contains(QStringLiteral("knownValues")));
     }
 
     // The editor never changes `kbl` or `$schema` by itself: edits that add or remove targets, loss kinds or touch

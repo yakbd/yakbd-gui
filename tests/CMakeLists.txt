@@ -107,3 +107,6 @@ if(NOT WIN32)
 endif()
 add_test(NAME tst_updates COMMAND tst_updates)
 set_tests_properties(tst_updates PROPERTIES ENVIRONMENT "${test_env}")
+
+# The bundled spec files are the pinned bytes (tools/spec-pins.cmake).
+add_test(NAME spec-copies COMMAND ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/tools/spec-copies.cmake)

@@ -36,7 +36,12 @@ font roles and small shared widgets.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/0.4/kbl.schema.json` is a copy of the spec's generated schema (the bytes yakbd-cli embeds);
-  replace it from `yakbd/kbl-spec`, never edit it by hand.
+- `resources/schema/0.4/kbl.schema.json` (the bytes yakbd-cli embeds) and `kbl.known-values.json` are copies of the
+  spec's files at the reference in `tools/spec-pins.cmake` (ctest `spec-copies` checks their SHA-256;
+  `cmake -DFETCH=ON -P tools/spec-copies.cmake` compares them with the spec); replace them from `yakbd/kbl-spec`
+  and update the pins, never edit them by hand.
+- A form field the known-values file names a list for is an editable `QComboBox` (objectName = the pointer; its
+  line edit `<pointer>#text`, the label under it `<pointer>#knownLabel`); items show "value — label", the line edit
+  holds the value. Closed (`enum`) fields keep their values and show the labels.
 - User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
   `docs/targets.md` quote them, so a rename updates those too.

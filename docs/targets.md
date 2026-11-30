@@ -42,6 +42,14 @@ choice taken from a default rule (`windowsDefault.*`, `androidimeDefault.*`, ...
 open the field they concern (a touch key opens the Touch Layout page). After the target changes, the panel says
 "changed since the last check" until the new check is done.
 
+Fields for which the specification lists known values (for Windows: `registration.langId`, `keyboardType.type`)
+are lists you can also type into: each item shows the value and what it means ("0438 — Faroese (Faroe Islands)"),
+typing part of a name or a value finds it, and the meaning of the value in the field shows under it. A valid value
+that is not in the list is kept and marked "not in the list of known values". After opening a Windows layout DLL
+that names no language, the Problems panel shows a note that leads to `registration.langId`; the language is
+optional, since an installer built without it uses the keyboard language that is active when it runs (the tool's
+rule). Layout › Build Layout DLLs still needs it and says so.
+
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
 (`yakbd targets -json`).
 

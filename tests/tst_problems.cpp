@@ -17,6 +17,8 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QDirIterator>
+#include <QProcess>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
@@ -349,6 +351,70 @@ private slots:
         QCOMPARE(action("deriveAction")->isEnabled(), !cli->deriveTarget().isEmpty());
         QVERIFY(openChecked("touch-qwerty.kbl.json"));
         QVERIFY(!action("deriveAction")->isEnabled());
+    }
+
+    // A DLL holds no Windows language: after its import the Problems panel keeps an info note (through the checks
+    // that follow) that leads to the langId field, and drops it once the file has one. With the registry's
+    // candidates in the CLI's report, the note names them.
+    void importNotesUnknownLanguage()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(settled());
+        QProcess p;
+        p.setProcessChannelMode(QProcess::MergedChannels);
+        p.start(cli->program(), {QStringLiteral("compile"), QStringLiteral("-q"), QStringLiteral("-target"), QStringLiteral("x64"),
+                                 QStringLiteral("-o"), tmp.filePath(QStringLiteral("dll")), data("minimal-qwerty.kbl.json")});
+        QVERIFY(p.waitForFinished(60000));
+        QVERIFY2(p.exitCode() == 0, p.readAll().constData());
+        QDirIterator it(tmp.filePath(QStringLiteral("dll")), {QStringLiteral("*.dll")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const QString dll = it.next();
+        const QString ptr = QStringLiteral("/targets/windows/registration/langId");
+        auto noteRow = [this] {
+            for (int i = 0; i < report->rowCount(); ++i)
+                if (report->index(i).data(ReportModel::MessageRole).toString().startsWith(QLatin1String("Windows language not known")))
+                    return i;
+            return -1;
+        };
+        QSignalSpy finished(cli, &Cli::finished);
+        QVERIFY(win->openPath(dll));
+        QVERIFY(finished.wait(30000));
+        QCOMPARE(finished.first().value(0).toString(), QStringLiteral("import"));
+        QVERIFY(!doc->exists(ptr));
+        QVERIFY(report->hasNote());
+        QVERIFY(settled());
+        QCOMPARE(report->source(), QStringLiteral("validate"));
+        child<QTabBar>("problemsTabs")->setCurrentIndex(0);
+        const int row = noteRow();
+        QVERIFY(row >= 0);
+        QCOMPARE(report->index(row).data(ReportModel::SeverityRole).toString(), QStringLiteral("info"));
+        QCOMPARE(report->index(row).data(ReportModel::PointerRole).toString(), ptr);
+        auto *list = child<QTreeView>("problemsList");
+        QTRY_VERIFY(list->isVisible());
+        win->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(win));
+        list->setFocus();
+        list->setCurrentIndex(list->model()->index(row, 1));
+        QTest::keyClick(list, Qt::Key_Return);
+        QCOMPARE(win->currentPageKey(), QStringLiteral("windows"));
+        QTRY_VERIFY(QApplication::focusWidget() && QApplication::focusWidget()->objectName() == ptr);
+        doc->setValueAt(ptr, QStringLiteral("0409"));
+        QVERIFY(!report->hasNote());
+        QCOMPARE(noteRow(), -1);
+
+        // The candidates the CLI found (a canned report).
+        doc->removeAt(ptr);
+        QVERIFY(report->load(R"({"format": 1, "entries": [{"class": "loss", "severity": "warning",
+            "kind": "dll.registrationMissing", "message": "m", "detail": {"registry": {"candidates": [
+            {"klid": "00000406", "langId": "0406"}, {"klid": "00000407", "langId": "0407"}]}}}]})", QStringLiteral("import")));
+        emit cli->finished(QStringLiteral("import"), true, QString());
+        QVERIFY(report->hasNote());
+        QVERIFY(report->index(noteRow()).data(ReportModel::MessageRole).toString().endsWith(
+            QLatin1String("0406 (KLID 00000406), 0407 (KLID 00000407)")));
+        // Another document drops it.
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        QVERIFY(!report->hasNote());
     }
 
     void cleanupTestCase()

@@ -82,6 +82,9 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    // The field an import without a Windows language points at (noteUnknownLanguage: a note in the Problems panel).
+    static constexpr const char *langIdPointer = "/targets/windows/registration/langId";
+    void noteUnknownLanguage();
     void orderTabs();
     struct PageEntry {
         QString key;

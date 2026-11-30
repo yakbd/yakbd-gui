@@ -1,9 +1,11 @@
 // The bundled kbl JSON Schema (format 0.4, the one version the CLI reads), read in file order, turned into field
-// lists for generated forms.
+// lists for generated forms, with the spec's known values (`kbl.known-values.json` beside it) for the fields that
+// name a list.
 #pragma once
 
 #include "jsontree.h"
 
+#include <QHash>
 #include <QObject>
 #include <QVariant>
 
@@ -21,17 +23,30 @@ public:
 
     // The fields of the object schema at a pointer into the schema (for example "/properties/metadata").
     // Each field: name, kind (string, boolean, integer, number, enum, enumSet, stringList, object, json),
-    // description, required, pattern, minimum, maximum, options, schema (pointer of the field's schema).
+    // description, required, pattern, minimum, maximum, options, schema (pointer of the field's schema), and
+    // knownValues (a list of {value, label}, the value as text) when the spec names a list for the field.
     Q_INVOKABLE QVariantList fields(const QString &schemaPointer) const;
     // The schema pointer for a document pointer (follows properties, items and additionalProperties).
     Q_INVOKABLE QString schemaFor(const QString &documentPointer) const;
     Q_INVOKABLE QString describe(const QString &documentPointer) const;
+    // Where the node at a schema pointer is written, after its $refs ("#/$defs/WindowsRegistration"): the keys of
+    // the known-values file.
+    QString canonical(const QString &schemaPointer) const;
+
+    // Replaces the known values (the bytes of a kbl.known-values.json); false when they are not one.
+    bool loadKnownValues(const QByteArray &json);
+    // The canonical field pointers that have a list (for checks).
+    QStringList knownValueFields() const { return m_known.keys(); }
+
+signals:
+    void knownValuesChanged(); // forms rebuild their rows
 
 private:
     JPtr deref(const JPtr &n) const;
     JPtr at(const QString &schemaPointer) const; // the node at a schema pointer, through $refs
     QString m_id;
     JPtr m_root;
+    QHash<QString, QVariantList> m_known; // canonical field pointer → [{value, label}]
 };
 
 } // namespace kbl

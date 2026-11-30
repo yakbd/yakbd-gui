@@ -3,6 +3,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
+#include <algorithm>
+
 namespace kbl {
 
 ReportModel::ReportModel(QObject *parent) : QAbstractListModel(parent) {}
@@ -106,7 +108,6 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
         return false;
     const QJsonObject root = d.object();
     m_all.clear();
-    m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;
     m_source = source;
     m_toolVersion = root.value(QStringLiteral("tool")).toObject().value(QStringLiteral("version")).toString();
     // An import's locations are in its source file, not in the document.
@@ -133,6 +134,22 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
             e.detail = det.toVariant().toString();
         if (inDocument && where.contains(QStringLiteral("pointer")))
             e.pointer = where.value(QStringLiteral("pointer")).toString();
+        m_all.push_back(e);
+    }
+    if (m_hasNote)
+        m_all.push_back(m_note);
+    recount();
+    m_stale = false;
+    refilter();
+    emit countsChanged();
+    emit staleChanged();
+    return true;
+}
+
+void ReportModel::recount()
+{
+    m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;
+    for (const auto &e : m_all) {
         if (e.severity == QLatin1String("error"))
             ++m_errors;
         else if (e.severity == QLatin1String("warning"))
@@ -141,17 +158,34 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
             ++m_losses;
         if (e.entryClass == QLatin1String("defaulted"))
             ++m_defaults;
-        m_all.push_back(e);
-    }
-    for (const auto &e : m_all)
         if (e.severity == QLatin1String("error") || e.severity == QLatin1String("warning")
             || e.entryClass == QLatin1String("diagnostic"))
             ++m_problems;
-    m_stale = false;
+    }
+}
+
+void ReportModel::setNote(const ReportEntry &note)
+{
+    clearNote();
+    m_note = note;
+    m_note.editorNote = true;
+    m_hasNote = true;
+    m_all.push_back(m_note);
+    recount();
     refilter();
     emit countsChanged();
-    emit staleChanged();
-    return true;
+}
+
+void ReportModel::clearNote()
+{
+    if (!m_hasNote)
+        return;
+    m_hasNote = false;
+    m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [](const ReportEntry &e) { return e.editorNote; }),
+                m_all.end());
+    recount();
+    refilter();
+    emit countsChanged();
 }
 
 void ReportModel::clear()
@@ -159,6 +193,7 @@ void ReportModel::clear()
     beginResetModel();
     m_all.clear();
     m_rows.clear();
+    m_hasNote = false;
     m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;
     m_source.clear();
     m_toolVersion.clear();

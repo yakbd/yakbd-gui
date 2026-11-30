@@ -38,7 +38,8 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
   constant repository) in the browser. `main.cpp` starts the automatic check, never under `--grab`, `--build` or
   `--no-settings`.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1 only);
-  `src/schemamodel.*`: forms from the bundled schema (`resources/schema/0.4/`; schema pointers run through `$ref`s).
+  `src/schemamodel.*`: forms from the bundled schema (`resources/schema/0.4/`; schema pointers run through `$ref`s)
+  and the spec's known values beside it (keyed by where a field is written, `canonical`).
   Targets (`docs/targets.md`): `Cli` asks the CLI which ones it has, their commands, output kind (folder or one
   file) and suffix, with one `yakbd targets -json` (`listedTargets`), and passes `-target <name>` to every command.
 - `src/ui/`: the Qt Widgets UI (own AGENTS.md): `MainWindow` (actions, menus, navigation with pages created on first

@@ -1,0 +1,37 @@
+{
+  "specVersion": "0.4",
+  "fields": {
+    "#/$defs/WindowsRegistration/properties/langId": "testLangId",
+    "#/$defs/TargetsWindows/properties/keyboardType/properties/type": "testNumbers",
+    "#/$defs/Settings/properties/normalization": "testClosed"
+  },
+  "lists": {
+    "testLangId": {
+      "id": "testLangId",
+      "title": "Test values (made up for the editor's tests)",
+      "sources": [],
+      "values": [
+        { "value": "0A01", "label": "First test language" },
+        { "value": "0A02", "label": "Second test language" },
+        { "value": "0C00", "label": "Custom language (no LCID; needs localeName)" }
+      ]
+    },
+    "testNumbers": {
+      "id": "testNumbers",
+      "title": "Test numbers",
+      "sources": [],
+      "values": [
+        { "value": 0, "label": "Keep" },
+        { "value": 9, "label": "Ninth test type" }
+      ]
+    },
+    "testClosed": {
+      "id": "testClosed",
+      "title": "Test labels for a closed list",
+      "sources": [],
+      "values": [
+        { "value": "enabled", "label": "Test label for enabled" }
+      ]
+    }
+  }
+}

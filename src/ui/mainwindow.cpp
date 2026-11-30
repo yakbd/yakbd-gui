@@ -26,6 +26,9 @@
 #include <QCommandLinkButton>
 #include <QDesktopServices>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenuBar>
@@ -90,8 +93,15 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
         status(message);
         if (!ok && op != QLatin1String("validate"))
             m_problems->setChecked(true);
+        if (ok && op == QLatin1String("import"))
+            noteUnknownLanguage();
         if (ok && (op == QLatin1String("import") || op == QLatin1String("pin") || op == QLatin1String("derive")))
             m_validateSoon->start();
+    });
+    // The import's note about the Windows language goes once the file has one.
+    connect(doc, &KblDocument::changed, this, [this] {
+        if (m_report->hasNote() && m_doc->exists(QLatin1String(langIdPointer)))
+            m_report->clearNote();
     });
     connect(cli, &Cli::imported, this, [this](const QString &source) {
         m_importedFrom = source;
@@ -645,6 +655,40 @@ void MainWindow::status(const QString &text)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Commands
+
+void MainWindow::noteUnknownLanguage()
+{
+    // The CLI says what a DLL lacked (dll.registrationMissing, with the registry's candidates when it looked); the
+    // editor asks nothing and only points at the field, which stays optional.
+    const ReportEntry *missing = nullptr;
+    for (const ReportEntry &e : m_report->entries())
+        if (e.kind == QLatin1String("dll.registrationMissing"))
+            missing = &e;
+    if (!missing || m_doc->exists(QLatin1String(langIdPointer)))
+        return;
+    QStringList candidates;
+    const QJsonObject registry =
+        QJsonDocument::fromJson(missing->detail.toUtf8()).object().value(QStringLiteral("registry")).toObject();
+    for (const QJsonValue &c : registry.value(QStringLiteral("candidates")).toArray()) {
+        if (c.isString()) {
+            candidates << c.toString();
+            continue;
+        }
+        const QJsonObject o = c.toObject();
+        const QString lang = o.value(QStringLiteral("langId")).toString(), klid = o.value(QStringLiteral("klid")).toString();
+        candidates << (lang.isEmpty() ? klid : klid.isEmpty() ? lang : tr("%1 (KLID %2)").arg(lang, klid));
+    }
+    ReportEntry note;
+    note.entryClass = QStringLiteral("diagnostic");
+    note.severity = QStringLiteral("info");
+    note.pointer = QLatin1String(langIdPointer);
+    note.missing = true;
+    note.message = tr("Windows language not known. Pick one (optional: without it the installer uses the user's "
+                      "keyboard language)");
+    if (!candidates.isEmpty())
+        note.message += tr(". This computer names the file under: %1").arg(candidates.join(QStringLiteral(", ")));
+    m_report->setNote(note);
+}
 
 bool MainWindow::openPath(const QString &path)
 {

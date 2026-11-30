@@ -14,7 +14,10 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDir>
+#include <QFile>
+#include <QScopeGuard>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -302,6 +305,112 @@ private slots:
     }
 
     // Pages outlive a document: after opening another file they show that file.
+    // A field with known values (the tests' made-up list) is an editable combo: its items say what each value is,
+    // typing part of a label is not rejected and finds the item, a choice writes the value alone as one undo step,
+    // and the label of the value in the field shows under it ("not in the list" for another valid value). A closed
+    // list shows the labels beside its values.
+    void knownValues()
+    {
+        QFile tf(data("known-values-test.json"));
+        QVERIFY(tf.open(QIODevice::ReadOnly));
+        QVERIFY(schema->loadKnownValues(tf.readAll()));
+        auto restore = qScopeGuard([this] {
+            QFile k(QStringLiteral(":/yakbd/schema/0.4/kbl.known-values.json"));
+            if (k.open(QIODevice::ReadOnly))
+                schema->loadKnownValues(k.readAll());
+        });
+        QVERIFY(open("minimal-qwerty.kbl.json"));
+        const QString ptr = QStringLiteral("/targets/windows/registration/langId");
+        doc->removeAt(ptr);
+        QVERIFY(!doc->exists(ptr));
+        doc->navigate(ptr);
+        QCOMPARE(win->currentPageKey(), QStringLiteral("windows"));
+        QTRY_VERIFY(focused() && focused()->objectName() == ptr);
+        auto *combo = qobject_cast<QComboBox *>(focused());
+        QVERIFY(combo && combo->isEditable());
+        QLineEdit *edit = combo->lineEdit();
+        auto *hint = win->findChild<QLabel *>(ptr + QStringLiteral("#knownLabel"));
+        QVERIFY(edit && hint);
+        QCOMPARE(edit->objectName(), ptr + QStringLiteral("#text"));
+        QCOMPARE(combo->count(), 3);
+        QCOMPARE(combo->itemText(1), QStringLiteral("0A02")); // what the line edit gets
+        QCOMPARE(combo->model()->index(1, 0).data().toString(), QStringLiteral("0A02 — Second test language"));
+        QVERIFY(edit->text().isEmpty());
+        QVERIFY(hint->isHidden());
+
+        // A search by label: kept while typed, never committed, and the completer offers the item as its value.
+        const int n = steps();
+        QTest::keyClicks(edit, QStringLiteral("seCOND"));
+        QCOMPARE(edit->text(), QStringLiteral("seCOND"));
+        QVERIFY(!edit->hasAcceptableInput());
+        QCompleter *completer = edit->completer();
+        QVERIFY(completer);
+        QCOMPARE(completer->completionCount(), 1);
+        QVERIFY(completer->setCurrentRow(0));
+        QCOMPARE(completer->currentCompletion(), QStringLiteral("0A02"));
+        QTest::keyClicks(edit, QStringLiteral("xyz")); // nothing is called that: the pattern rejects it
+        QCOMPARE(edit->text(), QStringLiteral("seCOND"));
+        emit completer->activated(completer->currentCompletion());
+        QCOMPARE(edit->text(), QStringLiteral("0A02"));
+        QCOMPARE(doc->valueAt(ptr).toString(), QStringLiteral("0A02"));
+        QCOMPARE(steps(), n + 1);
+        QCOMPARE(hint->text(), QStringLiteral("Second test language"));
+        QVERIFY(!hint->isHidden());
+        QTest::keyClick(combo, Qt::Key_Tab); // leaving the field commits nothing more
+        QCOMPARE(steps(), n + 1);
+
+        // A choice in the list: the value alone, one step.
+        combo->setCurrentIndex(0);
+        emit combo->activated(0);
+        QCOMPARE(edit->text(), QStringLiteral("0A01"));
+        QCOMPARE(doc->valueAt(ptr).toString(), QStringLiteral("0A01"));
+        QCOMPARE(steps(), n + 2);
+
+        // Typed values: the label follows the text (either case), a valid value the list lacks says so.
+        edit->setFocus();
+        edit->selectAll();
+        QTest::keyClicks(edit, QStringLiteral("0a02"));
+        QCOMPARE(hint->text(), QStringLiteral("Second test language"));
+        edit->selectAll();
+        QTest::keyClicks(edit, QStringLiteral("0B07"));
+        QCOMPARE(hint->text(), QStringLiteral("not in the list of known values"));
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(doc->valueAt(ptr).toString(), QStringLiteral("0B07"));
+        QCOMPARE(steps(), n + 3);
+        doc->undo();
+        doc->undo();
+        doc->undo();
+        QVERIFY(!doc->exists(ptr));
+        QTRY_VERIFY(edit->text().isEmpty());
+        QVERIFY(hint->isHidden());
+
+        // An integer list writes a number.
+        const QString type = QStringLiteral("/targets/windows/keyboardType/type");
+        auto *types = win->findChild<QComboBox *>(type);
+        QVERIFY(types);
+        QCOMPARE(types->model()->index(1, 0).data().toString(), QStringLiteral("9 — Ninth test type"));
+        types->setCurrentIndex(1);
+        emit types->activated(1);
+        QCOMPARE(doc->typeAt(type), QStringLiteral("number"));
+        QCOMPARE(doc->valueAt(type).toInt(), 9);
+        QCOMPARE(win->findChild<QLabel *>(type + QStringLiteral("#knownLabel"))->text(), QStringLiteral("Ninth test type"));
+        doc->undo();
+
+        // A closed list keeps its values and shows the labels it has.
+        doc->navigate(QStringLiteral("/settings/normalization"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the rows the new list replaced
+        auto *closed = win->findChild<QComboBox *>(QStringLiteral("/settings/normalization"));
+        QVERIFY(closed);
+        QCOMPARE(closed->itemText(1), QStringLiteral("enabled — Test label for enabled"));
+        QCOMPARE(closed->itemText(2), QStringLiteral("disabled"));
+        const int before = steps();
+        closed->setCurrentIndex(1);
+        emit closed->activated(1);
+        QCOMPARE(doc->valueAt(QStringLiteral("/settings/normalization")).toString(), QStringLiteral("enabled"));
+        QCOMPARE(steps(), before + 1);
+        doc->undo();
+    }
+
     void pagesFollowTheDocument()
     {
         QVERIFY(open("minimal-qwerty.kbl.json"));

@@ -17,6 +17,7 @@ struct ReportEntry {
     QString pointer;    // a JSON Pointer into the open document, or empty
     bool missing = false; // the document has no value at pointer yet (a default rule fills it)
     QString detail;     // compact JSON
+    bool editorNote = false; // the editor's own note (setNote), not the CLI's
 };
 
 class ReportModel : public QAbstractListModel
@@ -68,6 +69,10 @@ public:
     // CLI read another file (an import).
     bool load(const QByteArray &json, const QString &source);
     Q_INVOKABLE void clear();
+    // One note of the editor's own, shown with every report that follows until clearNote or clear (a new document).
+    void setNote(const ReportEntry &note);
+    void clearNote();
+    bool hasNote() const { return m_hasNote; }
     const std::vector<ReportEntry> &entries() const { return m_all; }
 
 signals:
@@ -78,6 +83,7 @@ signals:
 private:
     void refilter();
     bool accepts(const ReportEntry &e) const;
+    void recount();
 
     std::vector<ReportEntry> m_all;
     std::vector<int> m_rows;
@@ -86,6 +92,8 @@ private:
     QString m_toolVersion;
     int m_errors = 0, m_warnings = 0, m_losses = 0, m_defaults = 0, m_problems = 0;
     bool m_stale = false;
+    ReportEntry m_note;
+    bool m_hasNote = false;
 };
 
 } // namespace kbl
