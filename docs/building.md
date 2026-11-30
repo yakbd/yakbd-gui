@@ -5,22 +5,25 @@ archives (LGPL) from download.qt.io and checks each against the SHA-1 committed 
 account, no installer, no Python). `tools/update-qt-pins.cmake` regenerates the pins for a Qt update. CMake 3.25 or
 later and a C++17 compiler are needed.
 
-The tests run the released `yakbd` tool: on Linux x86-64 the configure step fetches the release pinned in
+The tests run the released `yakbd` tool: on Linux (x86-64 and ARM64) the configure step fetches the release pinned in
 `tools/cli-pins.cmake` (checked against its `SHA256SUMS`); elsewhere pass `-DYAKBD_CLI=/path/to/yakbd`.
 
 ## Linux
 
-The release build host is Ubuntu 22.04, so the binaries run on glibc 2.35 and later; `tools/docker/build.Dockerfile`
-is that environment, the same as CI. `tools/linux-build-deps.sh` lists the packages (a C++ compiler, Ninja,
-OpenGL/EGL and xkbcommon headers, the X11 and GTK runtime libraries, Xvfb for the screenshot test) and installs a
-pinned CMake.
+x86-64 and ARM64, natively (no cross build). The x86-64 release build host is Ubuntu 22.04, so its binaries run on
+glibc 2.35 and later; `tools/docker/build.Dockerfile` is that environment, the same as CI. ARM64 builds on Ubuntu
+24.04 (CI: the `ubuntu-24.04-arm` runner), because Qt's ARM64 build itself needs glibc 2.38: that AppImage runs on
+glibc 2.38 and later (Ubuntu 24.04, Debian 13, Fedora 39 and newer; not Debian 12 or Raspberry Pi OS 12).
+`tools/linux-build-deps.sh` lists the packages (a C++ compiler, Ninja, OpenGL/EGL and xkbcommon headers, the X11
+and GTK runtime libraries, Xvfb for the screenshot test) and installs a pinned CMake; `packaging/linux/package.sh`
+prints the glibc the package needs.
 
-    cmake -DPLATFORM=linux_gcc_64 -DDEST=$HOME/qt-6.12.1 -P tools/getqt.cmake
+    cmake -DPLATFORM=linux_gcc_64 -DDEST=$HOME/qt-6.12.1 -P tools/getqt.cmake      # ARM64: linux_gcc_arm64
     cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=$HOME/qt-6.12.1
     cmake --build build
     ctest --test-dir build --output-on-failure
     ./build/yakbd-gui
-    sh packaging/linux/package.sh build build/cli/yakbd dist     # AppImage + runtime sources
+    sh packaging/linux/package.sh build build/cli/yakbd dist     # AppImage of this machine's architecture + runtime sources
 
 ## Windows
 

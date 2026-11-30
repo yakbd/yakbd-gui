@@ -9,7 +9,7 @@ layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
   <img alt="The editor showing a layout's AltGr layer as a keyboard, with the key panel and the problems panel" src="docs/images/editor-light.png">
 </picture>
 
-**Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64).
+**Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64, ARM64).
 **Builds layouts for** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS and Keyman, from
 `.kbl.json` files of format version 0.4. Status: version 0.4, before 1.0.
 
@@ -19,7 +19,8 @@ From the [latest release](https://github.com/yakbd/yakbd-gui/releases/latest):
 [`yakbd-gui-setup.exe`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui-setup.exe) for Windows,
 [`yakbd-gui.dmg`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui.dmg) for macOS and
 [`yakbd-gui-x86_64.AppImage`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui-x86_64.AppImage)
-for Linux. Each one carries the `yakbd` tool.
+and [`yakbd-gui-aarch64.AppImage`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui-aarch64.AppImage)
+(ARM64) for Linux. Each one carries the `yakbd` tool.
 
 ## Documentation
 

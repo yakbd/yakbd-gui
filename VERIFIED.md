@@ -154,13 +154,24 @@ Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.
 | the draft's `yakbd-gui-setup.exe`: the wizard's update note absent when `release.json` names 0.4.0 (a copy of the release's own) and shown with Download for 0.4.1; `/quiet` install; the installed editor's `--self-test` with the bundled yakbd 0.4.0; the editor's own check: "up to date" for 0.4.0, the bar for 0.4.1, light and dark | Windows 11 guest, `release.json` served on 127.0.0.1 | pass |
 | `yakbd version -check -json -product editor -current 0.4.0` against the real `releases/latest/download/release.json` once published: not newer | Linux | pass |
 
+## Linux ARM64 AppImage (development build, 2026-11-30)
+
+| check | where | result |
+|---|---|---|
+| `yakbd-gui-aarch64.AppImage` built natively (Qt `linux_gcc_arm64` 6.12.1, Ubuntu 24.04 container on `ubuntu-24.04-arm`) with yakbd 0.4.0 `linux-arm64` inside: all tests, every Qt library from inside the package (ldd), the package's glibc floor (2.38), the AppImage's ELF header and both binaries aarch64, `--self-test` of the extracted AppImage (`YAKBD Editor 0.4.0-dev`, the bundled yakbd validates the saved file); the x86-64 AppImage from the same run unchanged | Packages run [46355022149](https://github.com/yakbd/yakbd-gui/actions/runs/46355022149) (`platforms=linux`, no release) | pass |
+| the release job's collection and `release.json` with both AppImages (`go run ./tools/release -manifest` of yakbd-cli 0.4.0 over the run's files) | Linux, by hand | pass |
+
+Not checked yet on ARM64: the distribution and desktop checks (`tools/distro-check.sh`, `tools/desktop-check.sh` run
+the x86-64 AppImage), a real ARM64 desktop (Raspberry Pi, ARM laptops), and the draft release itself (the first
+release with the file makes it).
+
 ## Not verified yet
 
 - **macOS, by a person**: the "Open Anyway" flow for the unsigned app; everyday use with a trackpad and the
   system's accessibility settings. The application menu, the native open panel, ⌘ shortcuts and the live
   light/dark switch ran on a GitHub macOS runner (above), not on a person's Mac.
 - **Linux**: a real KDE Plasma or GNOME session (the checks above ran in containers: X11 under Xvfb, headless
-  Wayland compositors, a portal started by hand); GNOME on Wayland; Flatpak; an ARM64 AppImage (none yet).
+  Wayland compositors, a portal started by hand); GNOME on Wayland; Flatpak; the ARM64 AppImage beyond CI (above).
 - **Windows**: the Start-menu shortcut (it comes with yakbd-cli 0.1.0-preview.3); live light/dark switching while
   the editor runs (each check started a new process); x86 Windows, where the setup installs the CLI only.
 - **Accessibility** beyond keyboard navigation and accessible names (no screen-reader run).

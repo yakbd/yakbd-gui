@@ -18,8 +18,9 @@ Windows facts (CLEAN-ROOM.md).
     sh tools/check-doc-links.sh                     # release links: releases/latest; doc links: blob/main (CI checks)
     tools/win-build.sh ../win && tools/win-test-bundle.sh ../win ../bundle   # Windows x64 test build (cross, Docker) and bundle
 
-The build host for Linux is Ubuntu 22.04 (`tools/docker/build.Dockerfile`, the same as CI) so that the binaries run
-on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring fetches the pinned CLI release
+The build host for Linux x86-64 is Ubuntu 22.04 (`tools/docker/build.Dockerfile`, the same as CI) so that the
+binaries run on glibc 2.35 and later; ARM64 builds natively on Ubuntu 24.04 (Qt's ARM64 build needs glibc 2.38;
+Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Configuring fetches the pinned CLI release
 (`tools/cli-pins.cmake`) into `build/cli/` for the tests; pass `-DYAKBD_CLI=/path/to/yakbd` to use another.
 
 ## Layout

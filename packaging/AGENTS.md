@@ -20,7 +20,10 @@
   `tools/fetch-cli.cmake` or `cli-release.sh`); a release with an AppImage must attach the AppImage runtime and
   libfuse source archive `linux/package.sh` writes, and one with the Windows packages the WinUI3Style source archive
   of the pinned commit (`winui3style-source-<commit>.tar.gz`, the release job fetches and checks it).
-- Linux: Qt's deployment brings only the xcb platform plugin; `linux/package.sh` adds Wayland and offscreen, removes
+- Linux: one AppImage per architecture, each built natively (`yakbd-gui-x86_64.AppImage` in an Ubuntu 22.04
+  container on x64, `yakbd-gui-aarch64.AppImage` in Ubuntu 24.04 on `ubuntu-24.04-arm`), each with the CLI of its
+  architecture and the pinned AppImage runtime of that architecture; one runtime-sources archive covers both.
+  Qt's deployment brings only the xcb platform plugin; `linux/package.sh` adds Wayland and offscreen, removes
   the network, EGLFS and test parts the editor does not use, and fails when a plugin the editor needs is missing or a
   binary links a Qt library from outside the package.
 - Windows: the style is WinUI3Style, its own plugin `qwinui3style.dll` (LGPL-2.1), never linked into the editor:
