@@ -6,6 +6,7 @@
 #include "ui.h"
 
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -91,6 +92,20 @@ SettingsWindow::SettingsWindow(AppSettings *settings, Cli *cli, std::function<As
     layout->addWidget(m_cliState);
     connect(settings, &AppSettings::cliPathChanged, this, &SettingsWindow::syncCli);
     connect(cli, &Cli::programChanged, this, &SettingsWindow::syncCli);
+
+    // Updates
+    layout->addSpacing(12);
+    layout->addWidget(heading(tr("Updates"), this));
+    auto *updates = new QCheckBox(tr("Check for updates automatically"), this);
+    updates->setObjectName(QStringLiteral("checkUpdates"));
+    updates->setChecked(settings->checkUpdates());
+    connect(updates, &QCheckBox::toggled, settings, &AppSettings::setCheckUpdates);
+    connect(settings, &AppSettings::checkUpdatesChanged, updates,
+            [updates, settings] { updates->setChecked(settings->checkUpdates()); });
+    layout->addWidget(updates);
+    layout->addWidget(note(tr("Once a day, at start, the editor asks yakbd whether a newer editor release exists. yakbd "
+                              "fetches one small file from GitHub; nothing about you or your layouts is sent. Help › "
+                              "Check for Updates… checks at any time."), this));
 
     layout->addStretch(1);
     syncCli();

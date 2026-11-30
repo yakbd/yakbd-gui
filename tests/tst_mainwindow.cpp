@@ -100,7 +100,7 @@ class TestMainWindow : public QObject
     }
     QString centralName() const
     {
-        return static_cast<QStackedWidget *>(win->centralWidget())->currentWidget()->objectName();
+        return win->findChild<QStackedWidget *>(QStringLiteral("central"))->currentWidget()->objectName();
     }
 
 private slots:

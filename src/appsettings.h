@@ -1,6 +1,7 @@
-// User preferences: recent files, appearance, the CLI's location.
+// User preferences: recent files, appearance, the CLI's location, the update check.
 #pragma once
 
+#include <QDateTime>
 #include <QObject>
 #include <QPalette>
 #include <QPointer>
@@ -20,6 +21,9 @@ class AppSettings : public QObject
     Q_PROPERTY(QString lastFolder READ lastFolder WRITE setLastFolder NOTIFY lastFolderChanged)
     // The target the editor validates and builds for (a yakbd -target name).
     Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged)
+    // Preferences › "Check for updates automatically" (default on; a packager or administrator sets another default
+    // in the platform settings: it is written to the user's settings only when the person changes it).
+    Q_PROPERTY(bool checkUpdates READ checkUpdates WRITE setCheckUpdates NOTIFY checkUpdatesChanged)
     Q_PROPERTY(QString platform READ platform CONSTANT)
     Q_PROPERTY(QString style READ style)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -46,6 +50,17 @@ public:
     QString target() const { return m_target; }
     void setTarget(const QString &t);
 
+    bool checkUpdates() const { return m_checkUpdates; }
+    void setCheckUpdates(bool on);
+    // The update check's memory (updatecheck.h): the time of the last check, what it found ({current, latest,
+    // newer}) and the newer version the person dismissed.
+    QDateTime updateCheckedAt() const { return m_updateCheckedAt; }
+    void setUpdateCheckedAt(const QDateTime &t);
+    QVariantMap updateFound() const { return m_updateFound; }
+    void setUpdateFound(const QVariantMap &found);
+    QString updateDismissed() const { return m_updateDismissed; }
+    void setUpdateDismissed(const QString &v);
+
     QString platform() const;
     // The active widget style: its name (QStyle::name(), lower case: "fusion") and the style object. main.cpp hands
     // them over before apply(), which gives Fusion our own palette where the platform cannot switch the colour
@@ -70,6 +85,7 @@ signals:
     void cliPathChanged();
     void lastFolderChanged();
     void targetChanged();
+    void checkUpdatesChanged();
 
 private:
     void store();
@@ -78,6 +94,10 @@ private:
     QString m_cliPath;
     QString m_lastFolder;
     QString m_target = QStringLiteral("windows");
+    bool m_checkUpdates = true;
+    QDateTime m_updateCheckedAt;
+    QVariantMap m_updateFound;
+    QString m_updateDismissed;
     QString m_styleName;
     QPointer<QObject> m_style;
     QPalette m_platformPalette;

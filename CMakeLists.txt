@@ -47,6 +47,9 @@ qt_add_resources(kblcore yakbd
     resources/icons/yakbd.svg
 )
 
+# The update check: asks the yakbd it runs (`version -check -json -product editor`); the editor uses no network.
+target_sources(kblcore PRIVATE src/updatecheck.cpp src/updatecheck.h)
+
 # The widgets: the main window, its pages and dialogs (the app and the widget tests link them).
 add_library(kblui STATIC
   src/ui/asker.cpp src/ui/asker.h
@@ -80,6 +83,8 @@ target_sources(kblui PRIVATE
   src/ui/platform.cpp src/ui/platform.h
   src/ui/titlebar.cpp src/ui/titlebar.h)
 target_link_libraries(kblui PUBLIC Qt6::Svg)
+# The bar that shows what the update check found.
+target_sources(kblui PRIVATE src/ui/updatebar.cpp src/ui/updatebar.h)
 file(GLOB fluent_icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS resources/icons/fluent/*.svg)
 qt_add_resources(kblui fluent PREFIX /yakbd BASE resources FILES ${fluent_icons})
 if(WIN32)

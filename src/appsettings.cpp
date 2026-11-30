@@ -29,6 +29,10 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_cliPath = s.value(QStringLiteral("cliPath")).toString();
         m_lastFolder = s.value(QStringLiteral("lastFolder")).toString();
         m_target = s.value(QStringLiteral("target"), m_target).toString();
+        m_checkUpdates = s.value(QStringLiteral("checkForUpdates"), true).toBool();
+        m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
+        m_updateFound = s.value(QStringLiteral("updateCheck/found")).toMap();
+        m_updateDismissed = s.value(QStringLiteral("updateCheck/dismissed")).toString();
     }
 }
 
@@ -251,6 +255,45 @@ void AppSettings::setTarget(const QString &t)
     m_target = t;
     store();
     emit targetChanged();
+}
+
+} // namespace kbl
+
+namespace kbl {
+
+// Each of these is written on its own, not by store(): checkForUpdates must stay unset in the user's settings until
+// the person changes it, so that a default in the platform's system settings (QSettings' fallback) applies.
+static void storeOne(const QString &key, const QVariant &value)
+{
+    if (g_persistent)
+        QSettings().setValue(key, value);
+}
+
+void AppSettings::setCheckUpdates(bool on)
+{
+    if (on == m_checkUpdates)
+        return;
+    m_checkUpdates = on;
+    storeOne(QStringLiteral("checkForUpdates"), on);
+    emit checkUpdatesChanged();
+}
+
+void AppSettings::setUpdateCheckedAt(const QDateTime &t)
+{
+    m_updateCheckedAt = t;
+    storeOne(QStringLiteral("updateCheck/checkedAt"), t);
+}
+
+void AppSettings::setUpdateFound(const QVariantMap &found)
+{
+    m_updateFound = found;
+    storeOne(QStringLiteral("updateCheck/found"), found);
+}
+
+void AppSettings::setUpdateDismissed(const QString &v)
+{
+    m_updateDismissed = v;
+    storeOne(QStringLiteral("updateCheck/dismissed"), v);
 }
 
 } // namespace kbl

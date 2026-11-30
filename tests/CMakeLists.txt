@@ -89,3 +89,17 @@ if(YAKBD_GUI_SCREENSHOTS AND XVFB_RUN AND UNIX AND NOT APPLE)
   add_executable(pngstat pngstat.cpp)
   target_link_libraries(pngstat PRIVATE Qt6::Gui)
 endif()
+
+# The update check and its bar, with a fake yakbd (the test program itself) and, where Qt Network is built in, the
+# real yakbd against a release.json served on 127.0.0.1. Qt Network is for this test only: the editor links none.
+qt_add_executable(tst_updates tst_updates.cpp)
+target_link_libraries(tst_updates PRIVATE kblui Qt6::Test)
+if(NOT WIN32)
+  find_package(Qt6 COMPONENTS Network)
+  if(TARGET Qt6::Network)
+    target_link_libraries(tst_updates PRIVATE Qt6::Network)
+    target_compile_definitions(tst_updates PRIVATE YAKBD_TEST_SERVER)
+  endif()
+endif()
+add_test(NAME tst_updates COMMAND tst_updates)
+set_tests_properties(tst_updates PROPERTIES ENVIRONMENT "${test_env}")

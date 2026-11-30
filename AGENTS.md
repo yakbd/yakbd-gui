@@ -30,6 +30,12 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
   edits), the views the UI reads (layers, keyboard rows, bindings, dead keys; touch sets, rows laid out by SPEC §9.4,
   keys and their gestures). A compound edit (a key with its implied definition, a row with its `rowHeights` entry) is
   one `applyEdits` call, planned with `applyPlanned`/`rollBackPlanned` when a later edit depends on an earlier one.
+- `src/updatecheck.*`: the update check. The editor uses no network: it runs `yakbd version -check -json -product
+  editor -current <its version>` in a process of its own (on start at most once in 24 hours when Preferences allows
+  and the editor is a release, or YAKBD_UPDATE_URL is set; Help › Check for Updates… always), keeps the time, what it
+  found and a dismissed version in the settings, and only opens the release page (`releasePage`, built from the
+  constant repository) in the browser. `main.cpp` starts the automatic check, never under `--grab`, `--build` or
+  `--no-settings`.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1, with a fallback for
   0.1.0-preview.1); `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/<version>/`, the file's
   version first, the newest for members an older version lacks). Targets (`docs/targets.md`): `Cli` asks the CLI
@@ -69,6 +75,7 @@ on glibc 2.35 and later. CMake 3.25+ is needed (Qt 6.12's minimum). Configuring 
   `workflow_dispatch` only (they are slow and use more CI minutes; run them when a check or a release needs them).
   Never poll `gh` in loops.
 - Public-ready: no local paths, no names of internal rounds or agents in files or commit messages.
+- The editor uses no network and links no Qt Network (the Linux packages strip it): the update check asks the CLI.
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.

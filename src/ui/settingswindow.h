@@ -1,4 +1,4 @@
-// Preferences (macOS: Settings): appearance and the yakbd program. A window of its own, not modal; every change
+// Preferences (macOS: Settings): appearance, the yakbd program and automatic update checks. A window of its own, not modal; every change
 // applies at once (no OK), as desktop preference windows do.
 #pragma once
 

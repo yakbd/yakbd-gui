@@ -16,6 +16,8 @@
 #include "schemamodel.h"
 #include "settingswindow.h"
 #include "ui.h"
+#include "updatebar.h"
+#include "updatecheck.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -52,6 +54,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     const QRect avail = screen() ? screen()->availableGeometry() : QRect();
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
 
+    m_updates = new UpdateCheck(cli, settings, this);
     registerPages();
     createActions();
     createLayoutActions();
@@ -59,11 +62,20 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     createMenus();
     createStatusBar();
     m_central = new QStackedWidget(this);
+    m_central->setObjectName(QStringLiteral("central"));
     m_empty = createEmptyState();
     m_editor = createEditor();
     m_central->addWidget(m_empty);
     m_central->addWidget(m_editor);
-    setCentralWidget(m_central);
+    // The update bar (hidden while it has nothing to say) above the empty state or the editor.
+    auto *content = new QWidget(this);
+    auto *column = new QVBoxLayout(content);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    m_updateBar = new UpdateBar(m_updates, content);
+    column->addWidget(m_updateBar);
+    column->addWidget(m_central, 1);
+    setCentralWidget(content);
     orderTabs();
 
     connect(doc, &KblDocument::loadedChanged, this, &MainWindow::syncDocument);
@@ -319,6 +331,8 @@ void MainWindow::createActions()
     m_cliHelp = make(tr("Command-Line &Tool"), QStringLiteral("cliHelpAction"), [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/yakbd/yakbd-cli#readme")));
     });
+    m_checkUpdates = make(tr("Check for &Updates…"), QStringLiteral("checkUpdatesAction"), [this] { m_updates->checkNow(); });
+    m_checkUpdates->setMenuRole(QAction::NoRole); // stays in Help on macOS too (the documentation names it there)
     m_about = make(tr("&About YAKBD Editor"), QStringLiteral("aboutAction"), [this] { showAbout(); });
     m_about->setMenuRole(QAction::AboutRole);
 }
@@ -378,6 +392,7 @@ void MainWindow::createMenus()
     help->addAction(m_spec);
     help->addAction(m_cliHelp);
     help->addSeparator();
+    help->addAction(m_checkUpdates);
     help->addAction(m_about);
     if (!ui::installWindowChrome(this, m_menuBar))
         setMenuBar(m_menuBar);
