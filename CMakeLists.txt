@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
-project(yakbd-gui VERSION 0.3.0 LANGUAGES CXX)
+project(yakbd-gui VERSION 0.4.0 LANGUAGES CXX)
 
-# The full version, with a pre-release part CMake's VERSION cannot hold (0.2.0-preview.1). The release workflow sets it;
+# The full version, with a pre-release part CMake's VERSION cannot hold (0.4.0-rehearsal.1). The release workflow sets it;
 # local builds are "-dev". About, --version, package file names and release notes use it.
 set(YAKBD_GUI_VERSION_FULL "${PROJECT_VERSION}-dev" CACHE STRING "Full version of the editor")
 if(NOT YAKBD_GUI_VERSION_FULL MATCHES "^${PROJECT_VERSION}(-[0-9A-Za-z.]+)?$")
@@ -35,17 +35,18 @@ add_library(kblcore STATIC
 target_include_directories(kblcore PUBLIC src)
 target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui)
 target_compile_definitions(kblcore PUBLIC YAKBD_GUI_VERSION="${YAKBD_GUI_VERSION_FULL}")
-# The bundled schemas (generated forms), the New template and the app icon, at :/yakbd/...
+# The bundled schema (generated forms), the New template and the app icon, at :/yakbd/...
 qt_add_resources(kblcore yakbd
   PREFIX /yakbd
   BASE resources
   FILES
     resources/templates/new.kbl.json
-    resources/schema/0.1/kbl.schema.json
-    resources/schema/0.2/kbl.schema.json
-    resources/schema/0.3/kbl.schema.json
+    resources/schema/0.4/kbl.schema.json
     resources/icons/yakbd.svg
 )
+
+# The update check: asks the yakbd it runs (`version -check -json -product editor`); the editor uses no network.
+target_sources(kblcore PRIVATE src/updatecheck.cpp src/updatecheck.h)
 
 # The widgets: the main window, its pages and dialogs (the app and the widget tests link them).
 add_library(kblui STATIC
@@ -80,6 +81,8 @@ target_sources(kblui PRIVATE
   src/ui/platform.cpp src/ui/platform.h
   src/ui/titlebar.cpp src/ui/titlebar.h)
 target_link_libraries(kblui PUBLIC Qt6::Svg)
+# The bar that shows what the update check found.
+target_sources(kblui PRIVATE src/ui/updatebar.cpp src/ui/updatebar.h)
 file(GLOB fluent_icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS resources/icons/fluent/*.svg)
 qt_add_resources(kblui fluent PREFIX /yakbd BASE resources FILES ${fluent_icons})
 if(WIN32)

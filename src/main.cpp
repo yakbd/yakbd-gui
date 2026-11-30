@@ -5,6 +5,7 @@
 #include "schemamodel.h"
 #include "ui/mainwindow.h"
 #include "ui/platform.h"
+#include "updatecheck.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -232,7 +233,9 @@ int main(int argc, char *argv[])
     QCommandLineOption openDialog(QStringLiteral("show-open-dialog"), QStringLiteral("Show the Open dialog after start (for checks of the native dialog)."));
     QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb, android, androidime, ios, chromeos, keyman (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
-    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt});
+    QCommandLineOption checkUpdates(QStringLiteral("check-updates"), QStringLiteral("Check for updates after start, as Help › Check for Updates… does."));
+    cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt,
+                   checkUpdates});
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
@@ -285,6 +288,12 @@ int main(int argc, char *argv[])
         return 1;
 
     win.show();
+    // The automatic update check (at most once a day, Preferences) only in a run with saved preferences: never
+    // under --grab, --build or --no-settings.
+    if (cl.isSet(checkUpdates))
+        win.updates()->checkNow();
+    else if (!cl.isSet(noSettings) && !cl.isSet(grab) && !cl.isSet(buildOpt))
+        win.updates()->checkIfDue();
     if (cl.isSet(grab)) {
         const QString out = cl.value(grab);
         QTimer::singleShot(cl.value(grabDelay).toInt(), &app, [&, out] {

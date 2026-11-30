@@ -1,7 +1,7 @@
-// A form generated from the kbl JSON Schema for the object at a document pointer. Its fields follow the schema of
-// the file's format version; the rows are rebuilt only when the field list really changes, so an edit that raises
-// the file's version keeps the fields (and the focus) in place. An empty field is absent from the file, so the
-// format's default (or the CLI's default rule) applies. Each commit (Enter, focus loss, a choice) is one undo step.
+// A form generated from the kbl JSON Schema for the object at a document pointer. The rows are rebuilt only when
+// the field list really changes, so an edit keeps the fields (and the focus) in place. An empty field is absent from
+// the file, so the format's default (or the CLI's default rule) applies. Each commit (Enter, focus loss, a choice)
+// is one undo step.
 #pragma once
 
 #include <QVariant>

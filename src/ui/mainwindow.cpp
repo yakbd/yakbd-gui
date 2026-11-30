@@ -16,6 +16,8 @@
 #include "schemamodel.h"
 #include "settingswindow.h"
 #include "ui.h"
+#include "updatebar.h"
+#include "updatecheck.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -52,6 +54,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     const QRect avail = screen() ? screen()->availableGeometry() : QRect();
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
 
+    m_updates = new UpdateCheck(cli, settings, this);
     registerPages();
     createActions();
     createLayoutActions();
@@ -59,11 +62,20 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     createMenus();
     createStatusBar();
     m_central = new QStackedWidget(this);
+    m_central->setObjectName(QStringLiteral("central"));
     m_empty = createEmptyState();
     m_editor = createEditor();
     m_central->addWidget(m_empty);
     m_central->addWidget(m_editor);
-    setCentralWidget(m_central);
+    // The update bar (hidden while it has nothing to say) above the empty state or the editor.
+    auto *content = new QWidget(this);
+    auto *column = new QVBoxLayout(content);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    m_updateBar = new UpdateBar(m_updates, content);
+    column->addWidget(m_updateBar);
+    column->addWidget(m_central, 1);
+    setCentralWidget(content);
     orderTabs();
 
     connect(doc, &KblDocument::loadedChanged, this, &MainWindow::syncDocument);
@@ -161,16 +173,23 @@ Page *MainWindow::ensurePage(int index)
     return e.widget;
 }
 
-// Tab goes in reading order: navigation, the page, then the Problems panel. A page made later, or the editor moved
-// into the window, would otherwise put the page after the panel.
+// Tab goes in reading order: the update bar above the content, then the empty state's buttons or the navigation,
+// the page and the Problems panel (hidden ones are skipped). A page made later, the editor moved into the window,
+// recent files listed again or the bar made after the editor would otherwise come after what they precede.
 void MainWindow::orderTabs()
 {
-    QList<QWidget *> order{m_nav};
-    for (QWidget *root : {static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)})
-        for (QWidget *w = m_nav->nextInFocusChain(); w != m_nav; w = w->nextInFocusChain())
+    QList<QWidget *> order;
+    for (QWidget *root : {static_cast<QWidget *>(m_updateBar), m_empty, static_cast<QWidget *>(m_nav),
+                          static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)}) {
+        if (!root)
+            continue;
+        if ((root->focusPolicy() & Qt::TabFocus) && !order.contains(root))
+            order << root;
+        for (QWidget *w = root->nextInFocusChain(); w != root; w = w->nextInFocusChain())
             if (root->isAncestorOf(w) && (w->focusPolicy() & Qt::TabFocus) && !order.contains(w)
                 && !(w->parentWidget() && (w->parentWidget()->focusPolicy() & Qt::TabFocus)))
                 order << w; // a compound widget (a tab bar and its scroll buttons) moves as one
+    }
     for (qsizetype i = 1; i < order.size(); ++i)
         QWidget::setTabOrder(order[i - 1], order[i]);
 }
@@ -319,6 +338,8 @@ void MainWindow::createActions()
     m_cliHelp = make(tr("Command-Line &Tool"), QStringLiteral("cliHelpAction"), [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/yakbd/yakbd-cli#readme")));
     });
+    m_checkUpdates = make(tr("Check for &Updates…"), QStringLiteral("checkUpdatesAction"), [this] { m_updates->checkNow(); });
+    m_checkUpdates->setMenuRole(QAction::NoRole); // stays in Help on macOS too (the documentation names it there)
     m_about = make(tr("&About YAKBD Editor"), QStringLiteral("aboutAction"), [this] { showAbout(); });
     m_about->setMenuRole(QAction::AboutRole);
 }
@@ -378,6 +399,7 @@ void MainWindow::createMenus()
     help->addAction(m_spec);
     help->addAction(m_cliHelp);
     help->addSeparator();
+    help->addAction(m_checkUpdates);
     help->addAction(m_about);
     if (!ui::installWindowChrome(this, m_menuBar))
         setMenuBar(m_menuBar);
@@ -482,6 +504,7 @@ void MainWindow::rebuildEmptyState()
         m_recentList->addWidget(b);
     }
     m_recentHeading->setVisible(!recent.isEmpty());
+    orderTabs(); // the new buttons were added at the end of the focus chain
 }
 
 QWidget *MainWindow::createEditor()
@@ -573,8 +596,6 @@ void MainWindow::syncDocument()
     if (loaded) {
         setWindowTitle(m_doc->displayName() + QStringLiteral("[*] – ") + QGuiApplication::applicationDisplayName());
         setWindowModified(m_doc->dirty());
-        // The forms use the schema of the file's format version.
-        m_schema->setVersion(m_doc->formatVersion());
         const QString name = m_doc->valueAt(QStringLiteral("/metadata/name")).toString();
         m_layoutName->setText(name.isEmpty() ? m_doc->displayName() : name);
         m_layoutName->setToolTip(m_layoutName->text());
@@ -764,6 +785,8 @@ void MainWindow::showSettings()
 {
     if (!m_settingsWindow)
         m_settingsWindow = new SettingsWindow(m_settings, m_cli, [this]() -> Asker & { return *m_asker; }, this);
+    if (!m_settingsWindow->isVisible())
+        m_settingsWindow->placeOver(this); // each time it opens: over this window, on its screen
     m_settingsWindow->show();
     m_settingsWindow->raise();
     m_settingsWindow->activateWindow();

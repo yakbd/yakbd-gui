@@ -19,14 +19,29 @@ shot() { # name appearance page file [extra args]
     "$app" --no-settings --appearance "$mode" --size 1360x860 --page "$page" --grab "$out/$name-$mode.png" \
     --grab-delay 2500 "$@" "$data/$file" || { echo "FAIL $name-$mode: the app did not save a shot"; fail=1; return; }
 }
+# The update bar: a yakbd that answers `version -check` with a newer editor and is the real one for the rest.
+fake="$out/yakbd-newer"
+cat > "$fake" <<EOF
+#!/bin/sh
+if [ "\$1" = version ] && [ "\${2:-}" = -check ]; then
+  echo '{"product":"editor","current":"0.4.0","latest":"0.4.1","page":"https://github.com/yakbd/yakbd-gui/releases/tag/v0.4.1","newer":true}'
+  exit 0
+fi
+exec "${YAKBD_CLI:-yakbd}" "\$@"
+EOF
+chmod +x "$fake"
+real=${YAKBD_CLI:-}
 for mode in light dark; do
   shot keyboard "$mode" keyboard latin-altgr-deadkeys.kbl.json --select /hardware/layers/4/bindings/KeyE
   shot deadkeys "$mode" deadkeys latin-altgr-deadkeys.kbl.json --select /deadKeys/acute
   shot windows-target "$mode" windows windows-features.kbl.json
   shot problems "$mode" keyboard minimal-qwerty.kbl.json --validate --select /hardware/layers/1/bindings/KeyA
   shot touch "$mode" touch touch-onscreen-targets.kbl.json --select /touch/0/layers/0/rows/1/0
+  export YAKBD_CLI="$fake"
+  shot update-bar "$mode" keyboard minimal-qwerty.kbl.json --check-updates
+  export YAKBD_CLI="$real"
 done
-for name in keyboard deadkeys windows-target problems touch; do
+for name in keyboard deadkeys windows-target problems touch update-bar; do
   "$stat" "$out/$name-light.png" "$out/$name-dark.png" || fail=1
 done
 exit $fail

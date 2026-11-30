@@ -8,6 +8,8 @@
 #include <QGuiApplication>
 #include <QTest>
 
+#include <functional>
+
 using namespace kbl;
 
 static QString data(const char *name)
@@ -146,193 +148,101 @@ private slots:
         QVERIFY(doc.loaded());
         QVERIFY(doc.dirty());
         QVERIFY(doc.filePath().isEmpty());
-        QCOMPARE(doc.valueAt(QStringLiteral("/kbl")).toString(), QStringLiteral("0.1"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/kbl")).toString(), QStringLiteral("0.4"));
     }
 
-    void schemaVersions()
+    // One bundled schema, format 0.4 (the one version the CLI reads), with the forms of every target.
+    void bundledSchema()
     {
         SchemaModel s;
-        QCOMPARE(s.versions(), KblDocument::kVersions);
-        s.setVersion(QStringLiteral("0.1"));
-        QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.1/")));
-        QCOMPARE(s.versionFor(QStringLiteral("/metadata/name")), QStringLiteral("0.1"));
-        QCOMPARE(s.versionFor(QStringLiteral("/targets/macos")), QStringLiteral("0.2"));
-        QCOMPARE(s.versionFor(QStringLiteral("/targets/xkb/symbolsName")), QStringLiteral("0.2"));
-        // A 0.1 file still gets the forms of the 0.2-only targets (from the 0.2 schema).
-        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/macos"))).isEmpty());
-        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/xkb"))).isEmpty());
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json"));
+        for (const char *p : {"/metadata", "/settings", "/targets/windows", "/targets/macos", "/targets/xkb", "/targets/android",
+                              "/targets/androidime", "/targets/ios", "/targets/chromeos", "/targets/keyman"})
+            QVERIFY2(!s.fields(s.schemaFor(QLatin1String(p))).isEmpty(), p);
         QVERIFY(!s.describe(QStringLiteral("/targets/macos/layoutName")).isEmpty());
-        s.setVersion(QStringLiteral("0.2"));
-        QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.2/")));
-        QCOMPARE(s.versionFor(QStringLiteral("/targets/androidime/packageName")), QStringLiteral("0.3"));
-        QCOMPARE(s.versionFor(QStringLiteral("/touch/0/orientation")), QStringLiteral("0.3"));
-        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/ios"))).isEmpty());
-        s.setVersion(QStringLiteral("0.3"));
-        QVERIFY(s.schemaId().contains(QLatin1String("/schema/0.3/")));
-    }
-
-    // The 0.2-only and 0.3-only members the document knows (SPEC §1.1) are the targets each schema adds, and the 0.3
-    // kinds of older families are the kinds the 0.3 schema adds outside the families new in 0.3.
-    void versionMembersMatchTheSchemas()
-    {
-        auto targets = [](const char *v) {
-            QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
-            if (!f.open(QIODevice::ReadOnly))
-                return QStringList();
-            ParseError e;
-            JPtr root = parseValue(f.readAll(), &e);
-            QStringList out;
-            if (JPtr p = resolve(root, QStringLiteral("/properties/targets/properties")))
-                for (const auto &m : p->members)
-                    out << QStringLiteral("/targets/") + m.key;
-            return out;
+        QVERIFY(!s.schemaFor(QStringLiteral("/touch/0/orientation")).isEmpty());
+        // Every object field of every form has fields and a description (the pointers run through the $defs).
+        int objects = 0;
+        std::function<void(const QString &, int)> walk = [&](const QString &ptr, int depth) {
+            for (const QVariant &v : s.fields(ptr)) {
+                const QVariantMap f = v.toMap();
+                QVERIFY2(!f.value(QStringLiteral("description")).toString().isEmpty(), qPrintable(f.value(QStringLiteral("schema")).toString()));
+                if (f.value(QStringLiteral("kind")) == QLatin1String("object") && depth < 6) {
+                    ++objects;
+                    QVERIFY2(!s.fields(f.value(QStringLiteral("schema")).toString()).isEmpty(), qPrintable(f.value(QStringLiteral("schema")).toString()));
+                    walk(f.value(QStringLiteral("schema")).toString(), depth + 1);
+                }
+            }
         };
-        auto added = [](const QStringList &newer, const QStringList &older) {
-            QStringList out;
-            for (const QString &t : newer)
-                if (!older.contains(t))
-                    out << t;
-            return out;
-        };
-        const QStringList v1 = targets("0.1"), v2 = targets("0.2"), v3 = targets("0.3");
-        QVERIFY(!v1.isEmpty());
-        QCOMPARE(added(v2, v1), KblDocument::kVersion02Members);
-        QCOMPARE(added(v3, v2), KblDocument::kVersion03Members);
-        auto kinds = [](const char *v) {
-            QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(QLatin1String(v)));
-            ParseError e;
-            JPtr root = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
-            QStringList out;
-            if (JPtr p = resolve(root, QStringLiteral("/$defs/OnLoss/properties/kinds/propertyNames/enum")))
-                for (const auto &i : p->items)
-                    out << i->str;
-            return out;
-        };
-        const QStringList k2 = kinds("0.2"), k3 = kinds("0.3");
-        QVERIFY(k2.size() > 50);
-        QStringList older03;
-        for (const QString &k : added(k3, k2)) {
-            // A kind whose family 0.3 adds raises the version by its family (each such family has a "fam.*" entry).
-            const QString fam = k.section(QLatin1Char('.'), 0, 0);
-            if (k.endsWith(QLatin1String(".*")) || k3.contains(fam + QStringLiteral(".*")) && !k2.contains(fam + QStringLiteral(".*")))
-                continue;
-            older03 << k;
-        }
-        QCOMPARE(older03, KblDocument::kKinds03);
+        walk(s.schemaFor(QStringLiteral("/targets")), 0);
+        walk(s.schemaFor(QStringLiteral("/metadata")), 0);
+        walk(s.schemaFor(QStringLiteral("/settings")), 0);
+        QVERIFY(objects > 10);
+        QFile f(QStringLiteral(":/yakbd/schema/0.4/kbl.schema.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        ParseError e;
+        JPtr root = parseValue(f.readAll(), &e);
+        QVERIFY(root);
+        QCOMPARE(resolve(root, QStringLiteral("/properties/kbl/const"))->str, QStringLiteral("0.4"));
     }
 
-    void editsKeepTheLowestVersion()
+    // The editor never changes `kbl` or `$schema` by itself: edits that add or remove targets, loss kinds or touch
+    // members keep them, in a 0.4 file and in a file of an older version (whose error comes from the CLI).
+    void editsKeepTheVersion()
     {
-        KblDocument doc;
-        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
-        const QByteArray original = doc.bytes();
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        // The first 0.2-only member raises kbl and $schema, in the same undo step.
-        doc.setValueAt(QStringLiteral("/targets/macos/layoutName"), QStringLiteral("Demo"), QStringLiteral("Set layoutName"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-        QVERIFY(doc.valueAt(QStringLiteral("/$schema")).toString().endsWith(QLatin1String("/schema/0.2/kbl.schema.json")));
-        QCOMPARE(doc.undoText(), QStringLiteral("Set layoutName"));
-        doc.undo();
-        QCOMPARE(doc.bytes(), original);
-        doc.redo();
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-        // An unrelated edit keeps it; removing the last 0.2-only member lowers it again.
-        doc.setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Renamed"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-        doc.removeAt(QStringLiteral("/targets/macos"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        QVERIFY(doc.valueAt(QStringLiteral("/$schema")).toString().endsWith(QLatin1String("/schema/0.1/kbl.schema.json")));
-        // A loss kind of a 0.2-only family in an onLoss policy needs 0.2 as well.
-        doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"xkb.groupDropped": "error"}})"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-    }
-
-    // 0.3 (SPEC §1.1): the 0.3 targets, the touch members marked 0.3 and the 0.3 kinds raise a file to 0.3; older touch
-    // members (long press, multi-tap, widths) do not. Removing the last 0.3 member lowers it to what it still needs.
-    void version03()
-    {
-        KblDocument doc;
-        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
-        doc.setJsonAt(QStringLiteral("/keys"), QStringLiteral(R"({"a": {"output": "a", "longPressKeyIds": ["b"], "width": 2}})"));
-        doc.setJsonAt(QStringLiteral("/touch"), QStringLiteral(R"([{"layers": [{"id": "base", "rows": [["a", "b"]]}]}])"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        doc.setValueAt(QStringLiteral("/keys/a/hint"), QStringLiteral("b"), QStringLiteral("Hint"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-        QVERIFY(doc.valueAt(QStringLiteral("/$schema")).toString().endsWith(QLatin1String("/schema/0.3/kbl.schema.json")));
-        doc.undo();
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        for (const char *p : {"/touch/0/orientation", "/touch/0/deviceClass", "/touch/0/layers/0/returnLayerId"}) {
-            doc.setValueAt(QLatin1String(p), QLatin1String(p).endsWith(QLatin1String("Class")) ? QStringLiteral("phone")
-                                             : QLatin1String(p).endsWith(QLatin1String("orientation")) ? QStringLiteral("portrait")
-                                                                                                  : QStringLiteral("base"));
-            QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-            doc.removeAt(QLatin1String(p));
-            QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        }
-        doc.setJsonAt(QStringLiteral("/touch/0/layers/0/rowHeights"), QStringLiteral("[1]"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-        doc.undo();
-        doc.setValueAt(QStringLiteral("/keys/a/function"), QStringLiteral("nextKeyboard"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-        doc.setValueAt(QStringLiteral("/keys/a/function"), QStringLiteral("space"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.1"));
-        // 0.2 and 0.3 members together: removing the 0.3 one lowers to 0.2.
-        doc.setValueAt(QStringLiteral("/targets/macos/layoutName"), QStringLiteral("Demo"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-        doc.setValueAt(QStringLiteral("/targets/ios/appName"), QStringLiteral("Demo"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-        doc.removeAt(QStringLiteral("/targets/ios"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
-        doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"general.deviceClassDerived": "error"}})"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-        doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"androidimeDefault.appName": "error"}})"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.3"));
-
-        // The 0.3 examples open and serialise byte for byte.
-        for (const char *name : {"touch-onscreen-targets.kbl.json", "touch-qwerty.kbl.json"}) {
-            KblDocument t;
-            QVERIFY(t.open(data(name)));
-            QFile f(data(name));
-            QVERIFY(f.open(QIODevice::ReadOnly));
-            QCOMPARE(t.bytes(), f.readAll());
-            QCOMPARE(t.formatVersion(), QStringLiteral("0.3"));
-            QCOMPARE(KblDocument::requiredVersion(t.node(QString())), QStringLiteral("0.3"));
-        }
-    }
-
-    void versionOnlyChangesByEdits()
-    {
-        // A 0.2 file without 0.2-only members opens, saves and takes unrelated edits as 0.2 (a user may ask for a
-        // higher version; the editor only lowers it when an edit removes the last 0.2-only member).
         QFile f(data("minimal-qwerty.kbl.json"));
         QVERIFY(f.open(QIODevice::ReadOnly));
-        QByteArray bytes = f.readAll().replace("\"kbl\": \"0.1\"", "\"kbl\": \"0.2\"");
-        KblDocument doc;
-        QVERIFY(doc.loadBytes(bytes, QStringLiteral("x.kbl.json"), true));
-        QCOMPARE(doc.bytes(), bytes);
-        doc.setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Renamed"));
-        QCOMPARE(doc.formatVersion(), QStringLiteral("0.2"));
+        const QByteArray v04 = f.readAll();
+        QVERIFY(v04.contains("\"kbl\": \"0.4\""));
+        QByteArray v03 = v04;
+        v03.replace("\"kbl\": \"0.4\"", "\"kbl\": \"0.3\"").replace("/schema/0.4/", "/schema/0.3/");
+        for (const QByteArray &bytes : {v04, v03}) {
+            KblDocument doc;
+            QVERIFY(doc.loadBytes(bytes, QStringLiteral("x.kbl.json"), true));
+            QCOMPARE(doc.bytes(), bytes);
+            const QString version = doc.formatVersion();
+            const QString schema = doc.valueAt(QStringLiteral("/$schema")).toString();
+            QVERIFY(schema.endsWith(QStringLiteral("/schema/%1/kbl.schema.json").arg(version)));
+            const std::vector<std::function<void()>> edits{
+                [&] { doc.setValueAt(QStringLiteral("/targets/macos/layoutName"), QStringLiteral("Demo"), QStringLiteral("Set layoutName")); },
+                [&] { doc.setValueAt(QStringLiteral("/targets/ios/appName"), QStringLiteral("Demo")); },
+                [&] { doc.setJsonAt(QStringLiteral("/onLoss"), QStringLiteral(R"({"kinds": {"general.deviceClassDerived": "error"}})")); },
+                [&] { doc.setJsonAt(QStringLiteral("/touch"), QStringLiteral(R"([{"layers": [{"id": "base", "rows": [["a"]]}]}])")); },
+                [&] { doc.setValueAt(QStringLiteral("/touch/0/orientation"), QStringLiteral("portrait")); },
+                [&] { doc.setJsonAt(QStringLiteral("/touch/0/layers/0/rowHeights"), QStringLiteral("[1]")); },
+                [&] { doc.removeAt(QStringLiteral("/targets/ios")); },
+                [&] { doc.removeAt(QStringLiteral("/targets/macos")); },
+                [&] { doc.removeAt(QStringLiteral("/touch")); },
+            };
+            for (const auto &edit : edits) {
+                edit();
+                QCOMPARE(doc.formatVersion(), version);
+                QCOMPARE(doc.valueAt(QStringLiteral("/$schema")).toString(), schema);
+            }
+            // Pinning (mergeMissing) a target keeps them too.
+            ParseError e;
+            JPtr other = parseValue(R"({"targets": {"xkb": {"symbolsName": "demo"}}})", &e);
+            QCOMPARE(doc.mergeMissing(other, QStringLiteral("Pin defaults")), 1);
+            QCOMPARE(doc.formatVersion(), version);
+            while (doc.canUndo())
+                doc.undo();
+            QCOMPARE(doc.bytes(), bytes);
+        }
+    }
 
-        // A 0.2 example opens and serialises byte for byte; dropping its macOS target makes it 0.1.
-        KblDocument mac;
-        QVERIFY(mac.open(data("macos-option-deadkeys.kbl.json")));
-        QFile m(data("macos-option-deadkeys.kbl.json"));
-        QVERIFY(m.open(QIODevice::ReadOnly));
-        QCOMPARE(mac.bytes(), m.readAll());
-        QCOMPARE(mac.formatVersion(), QStringLiteral("0.2"));
-        mac.removeAt(QStringLiteral("/targets/macos"));
-        QCOMPARE(mac.formatVersion(), QStringLiteral("0.1"));
-
-        // Pinning (mergeMissing) a 0.2-only target into a 0.1 file raises the version in the same step.
-        KblDocument pin;
-        QVERIFY(pin.open(data("minimal-qwerty.kbl.json")));
-        const QByteArray before = pin.bytes();
-        ParseError e;
-        JPtr other = parseValue(R"({"targets": {"xkb": {"symbolsName": "demo"}}})", &e);
-        QCOMPARE(pin.mergeMissing(other, QStringLiteral("Pin defaults")), 1);
-        QCOMPARE(pin.formatVersion(), QStringLiteral("0.2"));
-        pin.undo();
-        QCOMPARE(pin.bytes(), before);
+    // Every test file is format 0.4 and opens and serialises byte for byte.
+    void testDataIs04()
+    {
+        const QStringList names = QDir(qEnvironmentVariable("YAKBD_TESTDATA")).entryList({QStringLiteral("*.kbl.json")}, QDir::Files);
+        QVERIFY(names.size() >= 10);
+        for (const QString &name : names) {
+            KblDocument t;
+            QVERIFY2(t.open(data(qPrintable(name))), qPrintable(name));
+            QFile f(data(qPrintable(name)));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(t.bytes(), f.readAll());
+            QCOMPARE(t.formatVersion(), QStringLiteral("0.4"));
+        }
     }
 
     // Touch views: sets with their device class (derived when the file names none), rows laid out by SPEC §9.4.
@@ -457,14 +367,13 @@ private slots:
         hw.addTouchSet();
         QCOMPARE(hw.touchSets().size(), 1);
         QCOMPARE(hw.touchLayout(0, 0).value(QStringLiteral("rows")).toList().size(), 3);
-        QCOMPARE(hw.formatVersion(), QStringLiteral("0.1"));
+        QCOMPARE(hw.formatVersion(), QStringLiteral("0.4"));
     }
 
-    // The 0.3 target forms: lists of mixed items and maps are JSON fields, never rewritten as lists of strings.
-    void targetForms03()
+    // The Android, iOS and Keyman target forms: lists of mixed items and maps are JSON fields, never rewritten as lists of strings.
+    void jsonFieldsInTargetForms()
     {
         SchemaModel s;
-        s.setVersion(QStringLiteral("0.3"));
         auto kind = [&](const char *obj, const char *name) {
             for (const QVariant &f : s.fields(s.schemaFor(QLatin1String(obj))))
                 if (f.toMap().value(QStringLiteral("name")).toString() == QLatin1String(name))
@@ -510,13 +419,13 @@ private slots:
 
     void reportPointers()
     {
-        const QByteArray json = R"({"entries":[
-          {"class":"diagnostic","severity":"error","kind":"kbl.schema","where":{"file":"a.kbl.json","path":"/hardware/layers/0/id"},"message":"m1"},
-          {"class":"defaulted","severity":"accept","kind":"windowsDefault.dllName","where":{"path":"/targets/windows"},"message":"m2","detail":{"value":"x"}},
+        const QByteArray json = R"({"format":1,"input":{"file":"a.kbl.json","format":"kbl.json"},"entries":[
+          {"class":"diagnostic","severity":"error","kind":"kbl.schema","where":{"file":"a.kbl.json","pointer":"/hardware/layers/0/id"},"message":"m1"},
+          {"class":"defaulted","severity":"accept","kind":"windowsDefault.dllName","where":{"pointer":"/targets/windows/dllName"},"message":"m2","detail":{"value":"x"}},
           {"class":"loss","severity":"warning","kind":"general.touchDropped","where":{"path":"DLL"},"message":"m3"},
           {"class":"diagnostic","severity":"error","kind":"kbl.json","where":{"file":"other.klc","line":4},"message":"m4"}]})";
         ReportModel r;
-        QVERIFY(r.load(json, QStringLiteral("validate"), true, QStringLiteral("a.kbl.json")));
+        QVERIFY(r.load(json, QStringLiteral("validate")));
         QCOMPARE(r.errorCount(), 2);
         QCOMPARE(r.warningCount(), 1);
         QCOMPARE(r.defaultCount(), 1);
@@ -524,7 +433,7 @@ private slots:
         const auto &e = r.entries();
         QCOMPARE(e[0].pointer, QStringLiteral("/hardware/layers/0/id"));
         QCOMPARE(e[1].pointer, QStringLiteral("/targets/windows/dllName"));
-        QVERIFY(e[2].pointer.isEmpty()); // a label, not a pointer
+        QVERIFY(e[2].pointer.isEmpty()); // where.path is a label
         QVERIFY(e[3].pointer.isEmpty()); // another file
         r.setFilter(QStringLiteral("problems"));
         QCOMPARE(r.rowCount(), 3);
@@ -533,17 +442,17 @@ private slots:
         QCOMPARE(r.data(r.index(0), ReportModel::DetailRole).toString(), QStringLiteral("{\"value\":\"x\"}"));
     }
 
-    // Report format 1 (yakbd 0.1.0-preview.2, docs/report-file.md): pointers only in where.pointer.
+    // Report format 1 (docs/report-file.md of yakbd-cli): pointers only in where.pointer; nothing else is read.
     void reportFormat1()
     {
-        const QByteArray json = R"({"format":1,"tool":{"name":"yakbd","version":"0.1.0-preview.2"},"command":"validate",
+        const QByteArray json = R"({"format":1,"tool":{"name":"yakbd","version":"0.4.0"},"command":"validate",
           "input":{"file":"x.kbl.json","format":"kbl.json"},"entries":[
           {"class":"defaulted","severity":"accept","kind":"windowsDefault.dllName","where":{"pointer":"/targets/windows/dllName","missing":true},"message":"m1","detail":{"value":"x"}},
           {"class":"loss","severity":"warning","kind":"windows.x","where":{"path":"/looks/like/a/pointer"},"message":"m2"},
           {"class":"diagnostic","severity":"error","kind":"kbl.schema","where":{"pointer":"/hardware/layers/0/bindings/a~1b"},"message":"m3"}]})";
         ReportModel r;
-        QVERIFY(r.load(json, QStringLiteral("validate"), true, QStringLiteral("other-name.kbl.json")));
-        QCOMPARE(r.toolVersion(), QStringLiteral("0.1.0-preview.2"));
+        QVERIFY(r.load(json, QStringLiteral("validate")));
+        QCOMPARE(r.toolVersion(), QStringLiteral("0.4.0"));
         const auto &e = r.entries();
         QCOMPARE(e[0].pointer, QStringLiteral("/targets/windows/dllName"));
         QVERIFY(e[0].missing);
@@ -553,8 +462,12 @@ private slots:
         // A conversion report (input .klc): nothing points into the open document.
         const QByteArray klc = R"({"format":1,"input":{"file":"a.klc","format":"klc"},"entries":[
           {"class":"loss","severity":"accept","kind":"klc.impliedRows","where":{"path":"/hardware/layers/0","file":"a.klc","line":3},"message":"m"}]})";
-        QVERIFY(r.load(klc, QStringLiteral("import"), true, QStringLiteral("a.kbl.json")));
+        QVERIFY(r.load(klc, QStringLiteral("import")));
         QVERIFY(r.entries()[0].pointer.isEmpty());
+
+        // A report without "format" (or of another format) is not read.
+        QVERIFY(!r.load(R"({"entries":[{"class":"loss","severity":"warning","kind":"x","message":"m"}]})", QStringLiteral("validate")));
+        QVERIFY(!r.load(R"({"format":2,"entries":[]})", QStringLiteral("validate")));
     }
 };
 

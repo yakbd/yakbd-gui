@@ -22,14 +22,12 @@ The target is picked in two places, which always agree:
 - **Layout › Target**.
 - The list beside **Validate** in the Problems panel.
 
-The editor remembers the pick. It offers only the targets the `yakbd` tool next to it can build; a tool from before
-targets (yakbd 0.1.0-preview.3 and earlier) builds for Windows only, and the editor then works as it always did. It asks
-the tool once, `yakbd targets -json`; a tool without that command (yakbd 0.2.0-preview.1 and earlier) is asked command
-by command.
+The editor remembers the pick. It offers only the targets the `yakbd` tool next to it can build, which it asks once
+with `yakbd targets -json`.
 
 ## What follows the target
 
-- **Validate** (F7, and shortly after every change): `yakbd validate -target <target>` (Windows: `-windows`).
+- **Validate** (F7, and shortly after every change): `yakbd validate -target <target>`.
 - **Layout › Pin … Defaults**: `yakbd pin -target <target>`; the values the tool chose are added to the file, as one
   undo step. Greyed out for a target without `pin`.
 - **Layout › Build …** (Ctrl+B): into a folder (or, for a target whose build is one file, into the file you name).
@@ -45,22 +43,18 @@ open the field they concern (a touch key opens the Touch Layout page). After the
 "changed since the last check" until the new check is done.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
-(`yakbd targets -json`, or its `compile -h` and `installer -h`).
+(`yakbd targets -json`).
 
 ## Format versions
 
-`targets.macos` and `targets.xkb` are new in format version 0.2; the Android, iOS, ChromeOS and Keyman targets and
-the new touch members (hint, the next-keyboard function, a set's orientation, device class and system row, a layer's
-row heights and return layer) are new in 0.3 (the kbl specification, §1.1). The editor reads 0.1, 0.2 and 0.3 files
-and writes the lowest version that holds the file, as the `yakbd` tool does:
+Layouts are format version 0.4, the one version the `yakbd` tool reads; the editor bundles its schema for the
+forms. It never changes `kbl` or `$schema` by itself: opening and saving never change a byte you did not edit, and
+no edit (a target, a pinned default, a touch member) changes the version.
 
-- Opening and saving never change the version: a file you did not edit is saved byte for byte.
-- The forms of a file use the schema of its version. A target page of an older file says in which version it is new:
-  the first value you set there raises `kbl` (and a `$schema` that names the older schema), in the same undo step as
-  your edit. Pinning a newer target's defaults, or a touch edit that uses a 0.3 member, does the same.
-- An edit that removes the last part a version needs lowers the file to the version it still needs (a 0.3 file whose
-  last iOS choice you remove, and which has a macOS target, becomes 0.2). A file that needs less than it says stays
-  as it is until such an edit.
+A file of an earlier version (0.1, 0.2 or 0.3) still opens and saves as it is, but the tool does not read it, so
+Validate shows its error at `kbl`. Such a file means the same as a 0.4 file: change `"kbl"` to `"0.4"` and
+`"$schema"` to `https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json` (on the JSON page, or in any text
+editor).
 
 ## For checks without a person
 

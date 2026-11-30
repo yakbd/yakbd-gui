@@ -33,6 +33,8 @@ class ProblemsPanel;
 class ReportModel;
 class SchemaModel;
 class SettingsWindow;
+class UpdateBar;
+class UpdateCheck;
 
 class MainWindow : public QMainWindow
 {
@@ -73,6 +75,8 @@ public:
     QString currentPageKey() const;
     // The menu bar (on Windows it sits in the window's own title bar, so QMainWindow::menuBar() would not find it).
     QMenuBar *menuBar() const { return m_menuBar; }
+    // The update check (Help › Check for Updates…, the bar above the content); main.cpp starts the automatic one.
+    UpdateCheck *updates() const { return m_updates; }
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -127,7 +131,8 @@ private:
             *m_quit = nullptr, *m_undo = nullptr, *m_redo = nullptr, *m_cut = nullptr, *m_copy = nullptr,
             *m_paste = nullptr, *m_selectAll = nullptr, *m_prefs = nullptr, *m_validate = nullptr,
             *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
-            *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr;
+            *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr,
+            *m_checkUpdates = nullptr;
     QActionGroup *m_appearance = nullptr;
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_recentMenu = nullptr;
@@ -153,6 +158,8 @@ private:
     QProgressBar *m_busy = nullptr;
     QToolButton *m_cliStatus = nullptr;
     QPointer<SettingsWindow> m_settingsWindow;
+    UpdateCheck *m_updates = nullptr;
+    UpdateBar *m_updateBar = nullptr;
 };
 
 } // namespace kbl

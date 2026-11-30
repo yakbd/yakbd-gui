@@ -1,5 +1,5 @@
 #!/bin/sh
-# The yakbd CLI of one tagged yakbd-cli release (0.1.0-preview.3 or later), checked, in the form the packages need:
+# The yakbd CLI of one tagged yakbd-cli release, checked, in the form the packages need:
 #   packaging/cli-release.sh <tag> <out dir> [--source-only]
 # Downloads the release's SHA256SUMS, yakbd-cli-setup.exe and the Linux x86-64 and macOS archives, checks them
 # against SHA256SUMS and their build provenance attestations (gh), and unpacks yakbd, LICENSE and NOTICE. The release
@@ -17,18 +17,12 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 mode=${3:-}
 v=${tag#v}
-# Releases up to 0.1.0-preview.3 put the version in the archive names (yakbd-<v>-<platform>.tar.gz); later ones are
-# version-free (yakbd-<platform>.tar.gz).
-case $v in
-  0.1.0-preview.[123]) arc=yakbd-$v- ;;
-  *) arc=yakbd- ;;
-esac
 dl="$out/download"
 
 if [ "$mode" != --source-only ]; then
   rm -rf "$dl" && mkdir -p "$dl"
   gh release download "$tag" -R yakbd/yakbd-cli -D "$dl" -p SHA256SUMS -p yakbd-cli-setup.exe \
-    -p "${arc}linux-amd64.tar.gz" -p "${arc}macos.tar.gz"
+    -p "yakbd-linux-amd64.tar.gz" -p "yakbd-macos.tar.gz"
   (cd "$dl" && sha256sum -c --ignore-missing SHA256SUMS && [ "$(sha256sum -c --ignore-missing SHA256SUMS | grep -c ': OK$')" = 3 ])
   for f in "$dl"/yakbd-cli-setup.exe "$dl"/yakbd-*.tar.gz; do
     gh attestation verify "$f" -R yakbd/yakbd-cli >/dev/null
@@ -36,8 +30,8 @@ if [ "$mode" != --source-only ]; then
   done
   for p in linux-amd64 macos; do
     mkdir -p "$out/$p"
-    tar -xzf "$dl/$arc$p.tar.gz" -C "$out/$p"
-    [ -x "$out/$p/yakbd" ] || { echo "no yakbd in $arc$p.tar.gz"; exit 1; }
+    tar -xzf "$dl/yakbd-$p.tar.gz" -C "$out/$p"
+    [ -x "$out/$p/yakbd" ] || { echo "no yakbd in yakbd-$p.tar.gz"; exit 1; }
   done
 fi
 

@@ -31,7 +31,7 @@ for layout in "$@"; do
   for t in $targets; do
     id="$name/$t"
     log="$out/$name-$t"
-    if [ "$t" = windows ]; then pick=-windows; else pick="-target $t"; fi
+    pick="-target $t"
     # What the tool says: exit code and the summary line "E error(s), W warning(s), ...; L loss(es), D default(s) used".
     "$cli" validate $pick "$layout" > "$log.cli.txt" 2>&1
     want=$?

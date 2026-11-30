@@ -137,14 +137,8 @@ public:
     // one undo step; returns the number of values added.
     int mergeMissing(const JPtr &other, const QString &label);
 
-    // The file's `kbl` value, and the lowest format version that holds a document (SPEC §1.1: "0.3" when it uses a
-    // 0.3-only member, else "0.2" when it uses a 0.2-only member, else "0.1").
+    // The file's `kbl` value (the editor never changes it by itself).
     Q_INVOKABLE QString formatVersion() const;
-    static QString requiredVersion(const JPtr &root);
-    static const QStringList kVersions;         // the format versions this editor reads and writes, oldest first
-    static const QStringList kVersion02Members; // the 0.2-only and 0.3-only targets (a test checks them against the
-    static const QStringList kVersion03Members; // schemas)
-    static const QStringList kKinds03;          // the 0.3 loss kinds of older families (a test checks them too)
 
 signals:
     void filePathChanged();
@@ -158,7 +152,6 @@ signals:
 private:
     friend class EditCommand;
     bool apply(const Edit &e, bool forward);
-    void addVersionEdits(std::vector<Edit> &edits) const;
     void touched();
     void setError(const QString &e);
     void resetUndo();

@@ -4,7 +4,8 @@ Static library `kblui`, linked into the app and the widget tests. `MainWindow` o
 menus, buttons and shortcuts use the same QAction), the menus, the navigation list and the page stack
 (`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
 the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
-in `MainWindow`); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
+in `MainWindow`); `updatebar.*` is the bar above the content that shows what the update check found (Download,
+Dismiss, Close); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
 `pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`); `forms/schemaform.*` builds forms
 from the bundled schemas; `views/`: `KeyDeck` (painted keys, selection, arrow keys, accessibility) with
@@ -26,15 +27,16 @@ font roles and small shared widgets.
   Window brush in the window's palette instead reaches every child (keys and selected tabs turn black), and
   WinUI3Style overrides palettes set on the panes. The sheet puts every widget under `QStyleSheetStyle`, whose header
   layout cuts WinUI3Style's labels, hence its `QHeaderView::section` padding rule; add no other style sheets.
-- Scroll areas are `Qt::NoFocus` and pages set no focus proxy; `MainWindow::orderTabs` sets the Tab order (navigation,
-  page, Problems panel). A page that can be taller than a small window scrolls (Keyboard, Touch Layout, forms) and
-  keeps the selected key in view.
+- Scroll areas are `Qt::NoFocus` and pages set no focus proxy; `MainWindow::orderTabs` sets the Tab order (update bar,
+  empty state or navigation, page, Problems panel); call it again when widgets are added later. A page that can be
+  taller than a small window scrolls (Keyboard, Touch Layout, forms) and keeps the selected key in view; so does
+  Preferences, which `placeOver` sizes and places within the main window's screen (frame included) before it shows.
 - Deck geometry is physical and never mirrored right to left. Touch deck keys are places ("Row R key I"), not key ids
   (one key may sit in several places).
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/<version>/kbl.schema.json` are copies of the spec's generated schemas; replace them from
-  `yakbd/kbl-spec`, never edit them by hand.
+- `resources/schema/0.4/kbl.schema.json` is a copy of the spec's generated schema (the bytes yakbd-cli embeds);
+  replace it from `yakbd/kbl-spec`, never edit it by hand.
 - User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
   `docs/targets.md` quote them, so a rename updates those too.

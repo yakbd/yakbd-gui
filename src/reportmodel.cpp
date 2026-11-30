@@ -96,56 +96,22 @@ void ReportModel::refilter()
     endResetModel();
 }
 
-QString ReportModel::fieldForDefault(const QString &kind)
-{
-    static const QHash<QString, QString> f{
-        {QStringLiteral("dllName"), QStringLiteral("/targets/windows/dllName")},
-        {QStringLiteral("builds"), QStringLiteral("/targets/windows/builds")},
-        {QStringLiteral("strings"), QStringLiteral("/targets/windows/strings")},
-        {QStringLiteral("versionInfo"), QStringLiteral("/targets/windows/versionInfo")},
-        {QStringLiteral("altGr"), QStringLiteral("/targets/windows/localeFlags/altGr")},
-        {QStringLiteral("shiftLock"), QStringLiteral("/targets/windows/localeFlags/shiftLock")},
-        {QStringLiteral("lrmRlm"), QStringLiteral("/targets/windows/localeFlags/lrmRlm")},
-        {QStringLiteral("kbdVersion"), QStringLiteral("/targets/windows/kbdVersion")},
-        {QStringLiteral("keyboardType"), QStringLiteral("/targets/windows/keyboardType")},
-        {QStringLiteral("modifierBits"), QStringLiteral("/targets/windows/modifiers")},
-        {QStringLiteral("modNumber"), QStringLiteral("/targets/windows/modifiers")},
-        {QStringLiteral("vk"), QStringLiteral("/targets/windows/keys")},
-        {QStringLiteral("scanCodeFlags"), QStringLiteral("/targets/windows/keys")},
-        {QStringLiteral("scanCodeTableSize"), QStringLiteral("/targets/windows/scanCodeTableSize")},
-        {QStringLiteral("attributes"), QStringLiteral("/targets/windows/keys")},
-        {QStringLiteral("tables"), QStringLiteral("/targets/windows/tables")},
-        {QStringLiteral("deadCharacter"), QStringLiteral("/targets/windows/deadKeys")},
-        {QStringLiteral("registration"), QStringLiteral("/targets/windows/registration")},
-        {QStringLiteral("productCode"), QStringLiteral("/targets/windows/registration/productCode")},
-        {QStringLiteral("enableForUser"), QStringLiteral("/targets/windows/install/enableForUser")},
-        {QStringLiteral("enableForSignInAndNewUsers"),
-         QStringLiteral("/targets/windows/install/enableForSignInAndNewUsers")},
-        {QStringLiteral("uninstallEntry"), QStringLiteral("/targets/windows/install")},
-    };
-    if (!kind.startsWith(QLatin1String("windowsDefault.")))
-        return {};
-    return f.value(kind.mid(int(qstrlen("windowsDefault."))), QStringLiteral("/targets/windows"));
-}
-
-bool ReportModel::load(const QByteArray &json, const QString &source, bool inDocument, const QString &documentFile)
+bool ReportModel::load(const QByteArray &json, const QString &source)
 {
     QJsonParseError err;
     const QJsonDocument d = QJsonDocument::fromJson(json, &err);
-    if (!d.isObject())
+    // Report format 1 (docs/report-file.md of yakbd-cli): where.pointer is a JSON Pointer into a .kbl.json input,
+    // where.path never is.
+    if (!d.isObject() || d.object().value(QStringLiteral("format")).toInt() != 1)
         return false;
     const QJsonObject root = d.object();
     m_all.clear();
     m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;
     m_source = source;
-    // Report format 1 (yakbd 0.1.0-preview.2 and later, docs/report-file.md of yakbd-cli): where.pointer is a
-    // JSON Pointer into a .kbl.json input, where.path never is. Without "format" (0.1.0-preview.1) every location
-    // is in where.path, pointers mixed with labels, and every default rule points at /targets/windows.
-    const bool format1 = root.value(QStringLiteral("format")).toInt() >= 1;
     m_toolVersion = root.value(QStringLiteral("tool")).toObject().value(QStringLiteral("version")).toString();
-    if (format1)
-        inDocument = root.value(QStringLiteral("input")).toObject().value(QStringLiteral("format")).toString()
-                     == QLatin1String("kbl.json");
+    // An import's locations are in its source file, not in the document.
+    const bool inDocument =
+        root.value(QStringLiteral("input")).toObject().value(QStringLiteral("format")).toString() == QLatin1String("kbl.json");
     for (const QJsonValue &v : root.value(QStringLiteral("entries")).toArray()) {
         const QJsonObject o = v.toObject();
         ReportEntry e;
@@ -165,23 +131,8 @@ bool ReportModel::load(const QByteArray &json, const QString &source, bool inDoc
             e.detail = QString::fromUtf8(QJsonDocument(det.toArray()).toJson(QJsonDocument::Compact));
         else if (!det.isUndefined())
             e.detail = det.toVariant().toString();
-        if (format1) {
-            if (inDocument && where.contains(QStringLiteral("pointer")))
-                e.pointer = where.value(QStringLiteral("pointer")).toString();
-        } else {
-            // preview.1: only paths that look like pointers, in the open document, are links; the CLI also
-            // wrote labels ("DLL", "x64", "keys[1]") in this field, and an import's locations are in its source.
-            const bool sameFile = e.file.isEmpty() || e.file == documentFile
-                                  || e.file.endsWith(QLatin1Char('/') + documentFile)
-                                  || e.file.endsWith(QLatin1Char('\\') + documentFile);
-            if (inDocument && sameFile && e.path.startsWith(QLatin1Char('/'))) {
-                e.pointer = e.path;
-                e.path.clear();
-            }
-            if (inDocument && e.entryClass == QLatin1String("defaulted")
-                && (e.pointer.isEmpty() || e.pointer == QLatin1String("/targets/windows")))
-                e.pointer = fieldForDefault(e.kind);
-        }
+        if (inDocument && where.contains(QStringLiteral("pointer")))
+            e.pointer = where.value(QStringLiteral("pointer")).toString();
         if (e.severity == QLatin1String("error"))
             ++m_errors;
         else if (e.severity == QLatin1String("warning"))

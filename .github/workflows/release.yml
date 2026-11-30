@@ -6,8 +6,9 @@ name: Packages
 # (universal, unsigned).
 # By default the latest tagged CLI release, verified by SHA256SUMS and its build provenance attestation.
 # Windows and macOS jobs are manual to save CI minutes (they are slow): run it when a check or a release needs it.
-# The packages are workflow artifacts. With a version, a last job collects them into a DRAFT release (tag v<version>,
-# SHA256SUMS, build provenance attestations); a maintainer publishes it.
+# The packages are workflow artifacts. With a version, a last job collects them into a DRAFT release (tag v<version>;
+# release.json for the update check, SHA256SUMS, build provenance attestations); a maintainer publishes it. A
+# rehearsal (X.Y.Z-rehearsal.N) is a pre-release.
 on:
   workflow_dispatch:
     inputs:
@@ -25,16 +26,12 @@ on:
         type: boolean
         default: false
       version:
-        description: "Release version: 0.3.0-preview.N or 0.3.0-rehearsal.N (empty: packages only, no release)"
+        description: "Release version: the project version of CMakeLists.txt (X.Y.Z), or X.Y.Z-rehearsal.N for a trial run (empty: packages only, no release)"
         type: string
         default: ""
 
 permissions:
   contents: read
-
-env:
-  # The editor's full version in every package (CMake YAKBD_GUI_VERSION_FULL); "-dev" without a release.
-  FULL: ${{ inputs.version != '' && inputs.version || '0.3.0-dev' }}
 
 jobs:
   cli:
@@ -45,6 +42,9 @@ jobs:
       attestations: read
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      # The editor's full version in every package (CMake YAKBD_GUI_VERSION_FULL): the release version, else
+      # <project version>-dev.
+      full: ${{ steps.tag.outputs.full }}
     steps:
       - uses: actions/checkout@v4
       - name: Tag
@@ -56,8 +56,14 @@ jobs:
           WANT: ${{ inputs.cli }}
           SOURCE_ONLY: ${{ inputs.cli_source_only }}
         run: |
+          # The version lives in one place, project() in CMakeLists.txt. A release is that version (a normal
+          # release) or that version with -rehearsal.N (a trial run: a pre-release, deleted after); no other suffix.
+          pv=$(sed -n 's/^project(yakbd-gui VERSION \([0-9]*\.[0-9]*\.[0-9]*\) .*/\1/p' CMakeLists.txt)
+          [ -n "$pv" ] || { echo "::error::no project version in CMakeLists.txt"; exit 1; }
+          echo "full=${VERSION:-$pv-dev}" >> "$GITHUB_OUTPUT"
           if [ -n "$VERSION" ]; then
-            echo "$VERSION" | grep -Eqx '0\.3\.0-(preview\.[0-9]+|rehearsal\.[0-9]+)' || { echo "::error::version $VERSION is not accepted"; exit 1; }
+            pe=${pv//./\\.}
+            echo "$VERSION" | grep -Eqx "$pe(-rehearsal\.[0-9]+)?" || { echo "::error::version $VERSION is not $pv or $pv-rehearsal.N"; exit 1; }
             [ "$PLATFORMS" = all ] || { echo "::error::a release needs platforms=all"; exit 1; }
             [ -n "$WANT" ] || { echo "::error::a release names its yakbd-cli tag explicitly (input cli)"; exit 1; }
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then echo "::error::tag v$VERSION exists"; exit 1; fi
@@ -96,6 +102,8 @@ jobs:
 
   linux:
     needs: cli
+    env:
+      FULL: ${{ needs.cli.outputs.full }}
     if: inputs.platforms == 'all' || inputs.platforms == 'linux'
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
@@ -139,6 +147,8 @@ jobs:
   windows:
     name: windows (${{ matrix.arch }})
     needs: cli
+    env:
+      FULL: ${{ needs.cli.outputs.full }}
     if: inputs.platforms == 'all' || inputs.platforms == 'windows'
     strategy:
       fail-fast: false
@@ -265,6 +275,8 @@ jobs:
   windows-setup:
     name: windows setup
     needs: [cli, windows]
+    env:
+      FULL: ${{ needs.cli.outputs.full }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -297,7 +309,9 @@ jobs:
 
   windows-setup-test:
     name: windows setup test (${{ matrix.arch }})
-    needs: windows-setup
+    needs: [cli, windows-setup]
+    env:
+      FULL: ${{ needs.cli.outputs.full }}
     strategy:
       fail-fast: false
       matrix:
@@ -376,6 +390,8 @@ jobs:
 
   macos:
     needs: cli
+    env:
+      FULL: ${{ needs.cli.outputs.full }}
     if: inputs.platforms == 'all' || inputs.platforms == 'macos'
     runs-on: macos-15
     timeout-minutes: 45
@@ -478,8 +494,23 @@ jobs:
           sha=$(sed -n 's/^set(WINUI3STYLE_SHA256 "\(.*\)")$/\1/p' tools/windows-pins.cmake)
           curl -fsSL -o "release/winui3style-source-$commit.tar.gz" "https://github.com/JulienMaille/WinUI3Style/archive/$commit.tar.gz"
           echo "$sha  release/winui3style-source-$commit.tar.gz" | sha256sum -c -
+      - name: CLI source at the tag (its release tool writes release.json)
+        run: git -c advice.detachedHead=false clone -q --depth 1 --branch "${{ needs.cli.outputs.tag }}" https://github.com/yakbd/yakbd-cli cli-src
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli-src/go.mod
+          cache: false
+      - name: release.json and SHA256SUMS
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          # release.json is the update check's manifest (yakbd-cli docs/updates.md), written by the CLI's release
+          # tool: it lists every file but SHA256SUMS and itself; SHA256SUMS lists every file, release.json too.
+          (cd cli-src && go run ./tools/release -manifest "$GITHUB_WORKSPACE/release" -product yakbd-gui -version "$V")
+          grep -q "\"version\": \"$V\"" release/release.json
           cd release
-          sha256sum * > SHA256SUMS
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > ../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
           cat SHA256SUMS
       - uses: actions/attest-build-provenance@v2
         with:
@@ -492,6 +523,13 @@ jobs:
         run: |
           sed -e "s/@VERSION@/$V/g" -e "s/@CLI_TAG@/$CLI_TAG/g" -e "s/@CLI_VERSION@/${CLI_TAG#v}/g" \
             packaging/RELEASE-NOTES.md > notes.md
+          # A rehearsal is a pre-release, so that releases/latest and the update check never see it; a release gets
+          # the latest mark when the draft is published (gh release edit --draft=false --latest).
+          mark=""
+          case "$V" in
+            *-rehearsal.*) mark="--prerelease" ;;
+            *-*) echo "::error::version $V has a suffix other than -rehearsal.N"; exit 1 ;;
+          esac
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$V" -f sha="$GITHUB_SHA" >/dev/null
-          gh release create "v$V" release/* --draft --verify-tag --title "YAKBD Editor $V" --notes-file notes.md
+          gh release create "v$V" release/* --draft $mark --verify-tag --title "YAKBD Editor $V" --notes-file notes.md
           echo "draft release v$V" >> "$GITHUB_STEP_SUMMARY"

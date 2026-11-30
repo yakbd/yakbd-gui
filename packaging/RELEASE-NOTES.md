@@ -1,6 +1,6 @@
 # YAKBD Editor @VERSION@
 
-A preview of the desktop editor for `.kbl.json` keyboard layouts, with the yakbd command-line tool @CLI_VERSION@ inside. What changed: [What's new](https://yakbd.github.io/releases).
+The desktop editor for `.kbl.json` keyboard layouts, with the yakbd command-line tool @CLI_VERSION@ inside. What changed: [What's new](https://yakbd.github.io/releases).
 
 - **Windows:** [`yakbd-gui-setup.exe`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui-setup.exe) (editor and CLI; x64 and ARM64)
 - **macOS:** [`yakbd-gui.dmg`](https://github.com/yakbd/yakbd-gui/releases/latest/download/yakbd-gui.dmg) (Apple silicon and Intel; not notarized: allow it once in Privacy & Security)

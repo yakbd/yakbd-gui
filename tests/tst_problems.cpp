@@ -160,8 +160,7 @@ private slots:
         if (!cli->available())
             QSKIP("no yakbd");
         const QStringList names = targetNames();
-        if (!names.contains(QLatin1String("macos")))
-            QSKIP("this yakbd has no macos target");
+        QVERIFY(names.contains(QLatin1String("macos")));
         QVERIFY(openChecked("macos-option-deadkeys.kbl.json"));
         win->resize(760, win->height());
         auto *picker = child<QComboBox>("targetPicker");

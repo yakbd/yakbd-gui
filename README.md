@@ -10,8 +10,8 @@ layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
 </picture>
 
 **Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64).
-**Builds layouts for** Windows, macOS and Linux (XKB, Wayland and X11) today; Android, iOS, ChromeOS and Keyman
-planned. Status: preview.
+**Builds layouts for** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS and Keyman, from
+`.kbl.json` files of format version 0.4. Status: version 0.4, before 1.0.
 
 ## Download
 

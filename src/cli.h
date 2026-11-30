@@ -76,10 +76,8 @@ public:
 
     // For tests: wait until the running command ends.
     bool waitForFinished(int msecs = 60000);
-    // The entries of targets after Windows, from `yakbd targets -json` (ok false: this CLI does not have it), or from
-    // probing each command's exit code and -h (older CLIs). probeTargets uses the first when it can; public for tests.
-    QVariantList listedTargets(bool *ok) const;
-    QVariantList probedTargets() const;
+    // The entries of targets after Windows, from `yakbd targets -json` (none when the CLI does not answer it).
+    QVariantList listedTargets() const;
 
 signals:
     void programChanged();
@@ -95,9 +93,9 @@ private:
     bool start(const QString &op, const QStringList &args, bool writeDocument);
     void onFinished(int exitCode, QProcess::ExitStatus status);
     void appendLog(const QString &text);
-    void probeTargets();
-    // The arguments that pick the current target for a command ("-windows" for validate on Windows).
-    QStringList targetArgs(const QString &command) const;
+    void loadTargets();
+    // The arguments that pick the current target for a command.
+    QStringList targetArgs() const;
 
     KblDocument *m_doc;
     ReportModel *m_report;

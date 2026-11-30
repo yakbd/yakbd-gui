@@ -64,14 +64,11 @@ public:
     bool stale() const { return m_stale; }
     void setStale(bool s);
 
-    // Reads a report. inDocument: the report's paths point into the open document (false for an import, whose
-    // locations are in the source file). documentFile: the file name the CLI was given for the document.
-    bool load(const QByteArray &json, const QString &source, bool inDocument, const QString &documentFile);
+    // Reads a report (format 1; false for anything else). Its pointers are links into the open document unless the
+    // CLI read another file (an import).
+    bool load(const QByteArray &json, const QString &source);
     Q_INVOKABLE void clear();
     const std::vector<ReportEntry> &entries() const { return m_all; }
-
-    // For a defaulted choice, the field that would override it (targets/windows.md §1, "overridden by").
-    static QString fieldForDefault(const QString &kind);
 
 signals:
     void filterChanged();

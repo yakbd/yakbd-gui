@@ -9,7 +9,9 @@ differ):
   `tst_forms` (generated forms, JSON page, Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
   `tst_problems` (Problems panel, Layout menu, builds), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
-  `tst_winshell` (style per OS, title bar, icons, the Mica window).
+  `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_updates` (the update check and its bar: canned
+  answers from a fake yakbd, which is the test program itself started as `version ...`, on every OS; the real yakbd
+  against a `release.json` served on 127.0.0.1 where Qt Network is built in, which is for this test only).
 
 Widget tests find widgets by `objectName`, answer dialogs with a fake `Asker` (`MainWindow::setAsker`) and assert
 against the document. Run all with
@@ -29,5 +31,5 @@ against the document. Run all with
   `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
   `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
-- Tests of a newer target skip when the CLI lacks it (`tst_cli` touchTargets; CI on push runs the pinned release,
-  which has none of the 0.3 targets): the Targets check workflow with a yakbd-cli branch is the run that covers them.
+- `tst_cli` and the widget tests need a CLI that reads format 0.4 and answers `yakbd targets -json` with every
+  target; with an older CLI they fail instead of skipping (another CLI: configure with `-DYAKBD_CLI=<path>`).

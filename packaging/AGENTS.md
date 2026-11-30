@@ -8,6 +8,12 @@
   `platforms=all`; it builds every package, attests them and makes a DRAFT release `v<version>` with
   `RELEASE-NOTES.md` as notes. A person publishes the draft. Then do the docs-after-release step in the root
   AGENTS.md (site re-pin and pages).
+- The version is `project(VERSION X.Y.Z)` in CMakeLists.txt, nowhere else. `version` must be `X.Y.Z` (a release;
+  published with `--latest`) or `X.Y.Z-rehearsal.N` (a trial run: a pre-release, deleted after); any other suffix is
+  refused. Without `version` the packages say `X.Y.Z-dev`.
+- Every release carries `release.json`, the update check's manifest (yakbd-cli `docs/updates.md`), written by
+  `go run ./tools/release -manifest` of the CLI tag before `SHA256SUMS`, which lists it; attested like the rest.
+  The CLI tag must be one whose release tool has `-manifest` (0.4.0 and later).
 - Keep `RELEASE-NOTES.md` short: what it is, one line per download, the install link on the site, one line for
   checksums/attestation/NOTICE. Only `@VERSION@`, `@CLI_VERSION@`, `@CLI_TAG@` are replaced.
 - Every package carries the CLI's LICENSE and NOTICE (`yakbd-cli-*`, from the CLI release's archives via
