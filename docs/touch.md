@@ -12,8 +12,8 @@ makes of them is the `yakbd` tool's: the page holds no platform rules.
   millimetres from which a device uses it, and **Target adds the bottom row** (`systemRow`: the rows leave out the
   next-keyboard, layer-switch, space and enter keys, and each target adds its own bottom row, drawn as a placeholder).
   **Preview landscape** draws a set that names no orientation with landscape proportions.
-- **Layer**: one tab per layer of the set, and **After a key, back to**: the layer a one-shot layer returns to
-  (`returnLayerId`, such as a shift layer that returns to `base` after one letter).
+- **Layers** (the second row of tabs): one tab per layer of the set, and **After a key, back to**: the layer a one-shot
+  layer returns to (`returnLayerId`, such as a shift layer that returns to `base` after one letter).
 - The **keyboard**: the layer's rows as the specification lays them out. Widths are key units; the widest row fills
   the keyboard, a shorter row gives its room to its stretching keys or is centred, and rows share the height by
   their row heights. A key shows its display text, output or dead key, the symbol of its special-key kind, or the

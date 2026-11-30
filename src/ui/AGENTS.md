@@ -27,6 +27,10 @@ font roles and small shared widgets.
   Window brush in the window's palette instead reaches every child (keys and selected tabs turn black), and
   WinUI3Style overrides palettes set on the panes. The sheet puts every widget under `QStyleSheetStyle`, whose header
   layout cuts WinUI3Style's labels, hence its `QHeaderView::section` padding rule; add no other style sheets.
+- The navigation list (`winuiNavigationView`) is not refreshed by WinUI3Style on a light/dark switch while QWindowKit
+  owns the backdrop: `MainWindow` hands it the application palette after each change (otherwise white text on the
+  light window); its viewport paints no fill. Tab rows that pick what a page shows are `ui::SelectorTabs` (WinUI
+  SelectorBar widths), without a label before them.
 - Scroll areas are `Qt::NoFocus` and pages set no focus proxy; `MainWindow::orderTabs` sets the Tab order (update bar,
   empty state or navigation, page, Problems panel); call it again when widgets are added later. A page that can be
   taller than a small window scrolls (Keyboard, Touch Layout, forms) and keeps the selected key in view; so does

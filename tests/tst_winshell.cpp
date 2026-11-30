@@ -188,6 +188,19 @@ private slots:
         // layout cut the WinUI3Style labels).
         if (win.property("yakbdMica").toBool())
             QVERIFY(win.styleSheet().contains(QLatin1String("QHeaderView::section")));
+        // The navigation list follows every light/dark switch (it kept its first palette: white text on the light
+        // window after dark -> light) and paints no fill of its own.
+        auto *nav = win.findChild<QAbstractItemView *>(QStringLiteral("sidebar"));
+        QVERIFY(nav);
+        QVERIFY(!nav->viewport()->autoFillBackground());
+        settings.setStyleName(QApplication::style()->name(), QApplication::style());
+        for (const char *mode : {"dark", "light", "dark", "system"}) {
+            settings.setAppearance(QLatin1String(mode));
+            QCoreApplication::processEvents();
+            const QColor want = QApplication::palette().color(QPalette::Text);
+            QTRY_COMPARE_WITH_TIMEOUT(nav->palette().color(QPalette::Text), want, 3000);
+            qInfo("appearance %s: navigation text %s", mode, qPrintable(nav->palette().color(QPalette::Text).name()));
+        }
 #else
         QCOMPARE(win.menuWidget(), static_cast<QWidget *>(menus));
 #endif

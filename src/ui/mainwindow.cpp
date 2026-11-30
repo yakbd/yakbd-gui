@@ -546,6 +546,32 @@ QWidget *MainWindow::createEditor()
     m_nav->setFrameShape(QFrame::NoFrame);
     m_nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_nav->setTextElideMode(Qt::ElideRight);
+    // The pane stands on the window's surface (Mica on Windows) as WinUI's NavigationView does: no fill of its own.
+    m_nav->viewport()->setAutoFillBackground(false);
+    // WinUI3Style refreshes a navigation view's palette only when the style owns the window's backdrop (here
+    // QWindowKit does): the list kept the palette it started with, and after a light/dark switch drew its old text
+    // colour (white on the light window) on its old fill. After each change of the application palette (watched on
+    // the application object, which gets the event once) it takes that palette, queued so that the style's refresh
+    // is done, with every role set (QWidget::setPalette ignores roles that are not set).
+    struct FollowPalette : QObject
+    {
+        QWidget *view;
+        explicit FollowPalette(QWidget *v) : QObject(v), view(v) {}
+        bool eventFilter(QObject *watched, QEvent *e) override
+        {
+            if (watched == qApp && e->type() == QEvent::ApplicationPaletteChange)
+                QMetaObject::invokeMethod(
+                    this,
+                    [this] {
+                        QPalette p = QGuiApplication::palette();
+                        p.setResolveMask(~QPalette::ResolveMask(0));
+                        view->setPalette(p);
+                    },
+                    Qt::QueuedConnection);
+            return false;
+        }
+    };
+    qApp->installEventFilter(new FollowPalette(m_nav));
     for (const PageEntry &e : m_pages)
         m_nav->addItem(new QListWidgetItem(ui::icon(ui::pageIconName(e.key)), e.title));
     sv->addWidget(m_nav, 1);
@@ -725,7 +751,7 @@ void MainWindow::openRecent(const QString &path)
 
 void MainWindow::showOpenDialog()
 {
-    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.klc *.xml *.dll)"),
+    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.json *.klc *.xml *.dll)"),
                                      tr("YAKBD layouts (*.kbl.json)"),
                                      tr("MSKLC source files (*.klc)"),
                                      tr("CLDR keyboards (*.xml)"),

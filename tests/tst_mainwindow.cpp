@@ -11,6 +11,8 @@
 #include "ui/page.h"
 #include "ui/settingswindow.h"
 
+#include <algorithm>
+
 #include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
@@ -37,6 +39,7 @@ class FakeAsker : public Asker
 public:
     Unsaved unsavedAnswer = Unsaved::Cancel;
     QString openAnswer, saveAnswer;
+    QStringList openFilters;
     int unsavedAsked = 0, openAsked = 0, saveAsked = 0, errors = 0;
     QString lastSuggested;
 
@@ -45,9 +48,10 @@ public:
         ++unsavedAsked;
         done(unsavedAnswer);
     }
-    void openFile(QWidget *, const QString &, const QString &, const QStringList &, PathDone done) override
+    void openFile(QWidget *, const QString &, const QString &, const QStringList &filters, PathDone done) override
     {
         ++openAsked;
+        openFilters = filters;
         done(openAnswer);
     }
     void saveFile(QWidget *, const QString &, const QString &suggested, const QStringList &, const QString &,
@@ -422,6 +426,38 @@ private slots:
         action("openAction")->trigger();
         QCOMPARE(asker->openAsked, 2);
         QCOMPARE(doc->filePath(), data("latin-altgr-deadkeys.kbl.json"));
+    }
+
+    // The default Open filter shows any .json: a browser saves a second download as "Name.kbl (1).json".
+    // The navigation list takes the application palette after every light/dark switch and paints no fill of its own
+    // (tst_winshell checks the same under WinUI3Style, where the list kept its first palette).
+    void navigationFollowsAppearance()
+    {
+        auto *nav = win->findChild<QListWidget *>(QStringLiteral("sidebar"));
+        QVERIFY(!nav->viewport()->autoFillBackground());
+        for (const char *mode : {"dark", "light", "system"}) {
+            settings->setAppearance(QLatin1String(mode));
+            QTRY_COMPARE(nav->palette().color(QPalette::Text), QApplication::palette().color(QPalette::Text));
+            QCOMPARE(nav->palette().color(QPalette::Base), QApplication::palette().color(QPalette::Base));
+        }
+    }
+
+    void openFilterShowsDownloadCopies()
+    {
+        asker->openAnswer.clear();
+        action("openAction")->trigger();
+        QVERIFY(!asker->openFilters.isEmpty());
+        const QString first = asker->openFilters.first();
+        const QStringList patterns = first.mid(first.indexOf(u'(') + 1).chopped(1).split(u' ');
+        const QString name = QStringLiteral("NordicPlus.kbl (1).json");
+        QVERIFY2(std::any_of(patterns.begin(), patterns.end(),
+                             [&](const QString &p) { return QDir::match(p, name); }),
+                 qPrintable(first));
+        QTemporaryDir dir;
+        const QString path = dir.filePath(name);
+        QVERIFY(QFile::copy(data("minimal-qwerty.kbl.json"), path));
+        QVERIFY(win->openPath(path));
+        QCOMPARE(doc->filePath(), path);
     }
 
     // Save for a layout that has no file yet asks for a name (the suffix is added), then the command runs; a

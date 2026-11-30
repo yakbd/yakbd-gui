@@ -2,6 +2,7 @@
 
 #include "kbldocument.h"
 #include "keypanel.h"
+#include "ui/ui.h"
 #include "ui/views/keydeckview.h"
 
 #include <QFrame>
@@ -55,9 +56,7 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     outer->addWidget(m_scroll, 1);
 
     auto *bar = new QHBoxLayout;
-    auto *label = new QLabel(tr("Layer"), column);
-    bar->addWidget(label);
-    m_tabs = new QTabBar(column);
+    m_tabs = new ui::SelectorTabs(column);
     m_tabs->setObjectName(QStringLiteral("layerRow"));
     m_tabs->setAccessibleName(tr("Layers"));
     m_tabs->setUsesScrollButtons(true);
@@ -65,7 +64,6 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     m_tabs->setElideMode(Qt::ElideNone);
     m_tabs->setDrawBase(false);
     m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    label->setBuddy(m_tabs);
     bar->addWidget(m_tabs, 1);
     m_allLayers = new QToolButton(column);
     m_allLayers->setObjectName(QStringLiteral("allLayersButton"));

@@ -8,6 +8,7 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleOption>
+#include <QTabBar>
 
 namespace kbl::ui {
 
@@ -73,6 +74,28 @@ protected:
         opt.initFrom(this);
         style()->drawPrimitive(QStyle::PE_PanelStatusBar, &opt, &p, this);
     }
+};
+
+// A row of tabs that picks what the page below shows (layers, layer sets), sized like WinUI's SelectorBar: a tab is
+// its text with 12 px on either side (SelectorBarItemPadding 12,10,12,7) and has no minimum width. A style that gives
+// more keeps no more than that (WinUI3Style gives TabView's 100 px minimum); one that gives less keeps its own. The
+// text is measured in DemiBold, the selected tab's weight, so selecting a tab never elides it.
+class SelectorTabs : public QTabBar
+{
+public:
+    using QTabBar::QTabBar;
+    static constexpr int Padding = 12;
+
+protected:
+    QSize tabSizeHint(int index) const override
+    {
+        QSize s = QTabBar::tabSizeHint(index);
+        QFont bold = font();
+        bold.setWeight(QFont::DemiBold);
+        s.setWidth(qMin(s.width(), QFontMetrics(bold).horizontalAdvance(tabText(index)) + 2 * Padding));
+        return s;
+    }
+    QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
 };
 
 } // namespace kbl::ui

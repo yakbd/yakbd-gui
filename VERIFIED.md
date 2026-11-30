@@ -165,6 +165,14 @@ Not checked yet on ARM64: the distribution and desktop checks (`tools/distro-che
 the x86-64 AppImage), a real ARM64 desktop (Raspberry Pi, ARM laptops), and the draft release itself (the first
 release with the file makes it).
 
+## Navigation pane, layer tabs, Open filter (development build, 2026-11-30)
+
+| check | where | result |
+|---|---|---|
+| the navigation pane after light/dark switches (View › Appearance and the Windows app mode while Appearance is System): before, the list kept the palette it started with (white text on a grey band in light mode after starting dark); now dark text on the window's surface in light mode, light text in dark, no band; `tst_winshell` (WinUI3Style) and `tst_mainwindow` check the list's palette after each switch | Windows 11 guest: start-up grabs at 100 % and 150 % (Windows light, dark and both mixed app/system modes x Appearance System, Light, Dark), the switches at 150 % (the old behaviour reproduced at 100 %); Linux (Ubuntu 22.04 container) | pass |
+| the layer tabs (Keyboard and Touch Layout) without the `Layer` label and as wide as their text plus 12 px each side (WinUI SelectorBar item padding), never elided; keyboard access and accessible names unchanged (`tst_keyboard`, `tst_touch`, `tst_a11y`, the UI Automation smoke) | Windows 11 guest at 100 % and 150 %; Linux | pass |
+| the Open dialog's default filter shows any `.json` (a browser saves a second download as `Name.kbl (1).json`), which opens as a layout | Linux (`tst_mainwindow`) | pass |
+
 ## Not verified yet
 
 - **macOS, by a person**: the "Open Anyway" flow for the unsigned app; everyday use with a trackpad and the
@@ -173,5 +181,5 @@ release with the file makes it).
 - **Linux**: a real KDE Plasma or GNOME session (the checks above ran in containers: X11 under Xvfb, headless
   Wayland compositors, a portal started by hand); GNOME on Wayland; Flatpak; the ARM64 AppImage beyond CI (above).
 - **Windows**: the Start-menu shortcut (it comes with yakbd-cli 0.1.0-preview.3); live light/dark switching while
-  the editor runs (each check started a new process); x86 Windows, where the setup installs the CLI only.
+  the editor runs beyond the navigation pane and the main window (above); x86 Windows, where the setup installs the CLI only.
 - **Accessibility** beyond keyboard navigation and accessible names (no screen-reader run).

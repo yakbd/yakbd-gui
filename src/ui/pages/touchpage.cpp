@@ -29,7 +29,7 @@ constexpr int kNarrow = 560; // below this width the key panel goes below the ke
 
 QTabBar *makeTabs(const char *name, const QString &accessible, QWidget *parent)
 {
-    auto *tabs = new QTabBar(parent);
+    auto *tabs = new ui::SelectorTabs(parent);
     tabs->setObjectName(QLatin1String(name));
     tabs->setAccessibleName(accessible);
     tabs->setUsesScrollButtons(true);
@@ -238,10 +238,7 @@ TouchPage::TouchPage(KblDocument *doc, Cli *cli, QWidget *parent) : Page(parent)
     // Layers of the set.
     {
         auto *bar = new QHBoxLayout;
-        auto *label = subtle(tr("Layer"), column);
-        bar->addWidget(label);
         m_layers = makeTabs("touchLayerRow", tr("Layers"), column);
-        label->setBuddy(m_layers);
         bar->addWidget(m_layers, 1);
         auto *more = makeTool("touchLayerMenuButton", tr("Layer…"), column);
         more->setAccessibleName(tr("Layer actions"));

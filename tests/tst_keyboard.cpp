@@ -9,11 +9,13 @@
 #include "ui/mainwindow.h"
 #include "ui/pages/keyboardpage.h"
 #include "ui/pages/keypanel.h"
+#include "ui/ui.h"
 #include "ui/views/keydeckview.h"
 
 #include <QAccessible>
 #include <QApplication>
 #include <QDir>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QScreen>
@@ -174,6 +176,23 @@ private slots:
         auto *panel = win->findChild<KeyPanel *>(QStringLiteral("keyPanel"));
         QCOMPARE(panel->layer(), 5);
         QCOMPARE(panel->position(), QStringLiteral("KeyA"));
+    }
+
+    // The layer tabs are compact (WinUI SelectorBar: the text and 12 px on either side, no minimum width) and stand
+    // without a "Layer" label before them.
+    void layerTabsCompact()
+    {
+        QTabBar *bar = tabs();
+        QVERIFY(bar->count() > 1);
+        QFont bold = bar->font();
+        bold.setWeight(QFont::DemiBold);
+        for (int i = 0; i < bar->count(); ++i) {
+            const int most = QFontMetrics(bold).horizontalAdvance(bar->tabText(i)) + 2 * ui::SelectorTabs::Padding;
+            QVERIFY2(bar->tabRect(i).width() <= most,
+                     qPrintable(QStringLiteral("tab %1 is %2 px, at most %3").arg(i).arg(bar->tabRect(i).width()).arg(most)));
+        }
+        for (QLabel *l : page()->findChildren<QLabel *>())
+            QVERIFY2(l->text() != QStringLiteral("Layer"), "a Layer label before the tabs");
     }
 
     // The selected layer's tab is always shown whole; a narrow window scrolls the tabs, and the menu lists every
