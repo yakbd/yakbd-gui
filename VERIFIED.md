@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-11-29: Qt 6.12.1, bundled yakbd CLI 0.3.0-preview.2 (earlier sections: 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-11-30: Qt 6.12.1, bundled yakbd CLI 0.4.0 (earlier sections: 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
