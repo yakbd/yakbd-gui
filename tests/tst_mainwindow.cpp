@@ -182,6 +182,23 @@ private slots:
         prefs->close();
     }
 
+    // The platform's Preferences shortcut (⌘, on macOS) opens Preferences, where the platform has one.
+    void preferencesShortcut()
+    {
+        const QKeySequence keys = win->findChild<QAction *>(QStringLiteral("preferencesAction"))->shortcut();
+#ifdef Q_OS_MACOS
+        QVERIFY2(!keys.isEmpty(), "macOS has ⌘, for Settings");
+#endif
+        if (keys.isEmpty())
+            QSKIP("this platform has no standard Preferences shortcut");
+        win->activateWindow();
+        win->findChild<QListWidget *>(QStringLiteral("sidebar"))->setFocus();
+        QTest::keySequence(win, keys);
+        auto *prefs = win->findChild<SettingsWindow *>(QStringLiteral("settingsWindow"));
+        QTRY_VERIFY(prefs && prefs->isVisible());
+        prefs->close();
+    }
+
     // Where Preferences goes: centred over the main window, shrunk to the room the screen has, frame included, and
     // moved inside it. The numbers of a 1600 x 900 screen at 150 % (1067 x 552 available above the taskbar).
     void preferencesFit()
@@ -238,23 +255,6 @@ private slots:
             QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
         prefs->close();
         win->setGeometry(before);
-    }
-
-    // The platform's Preferences shortcut (⌘, on macOS) opens Preferences, where the platform has one.
-    void preferencesShortcut()
-    {
-        const QKeySequence keys = win->findChild<QAction *>(QStringLiteral("preferencesAction"))->shortcut();
-#ifdef Q_OS_MACOS
-        QVERIFY2(!keys.isEmpty(), "macOS has ⌘, for Settings");
-#endif
-        if (keys.isEmpty())
-            QSKIP("this platform has no standard Preferences shortcut");
-        win->activateWindow();
-        win->findChild<QListWidget *>(QStringLiteral("sidebar"))->setFocus();
-        QTest::keySequence(win, keys);
-        auto *prefs = win->findChild<SettingsWindow *>(QStringLiteral("settingsWindow"));
-        QTRY_VERIFY(prefs && prefs->isVisible());
-        prefs->close();
     }
 
     // The menus carry the titles the documentation quotes, and the roles that put About, Settings and Quit into
