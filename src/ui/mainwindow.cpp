@@ -173,16 +173,23 @@ Page *MainWindow::ensurePage(int index)
     return e.widget;
 }
 
-// Tab goes in reading order: navigation, the page, then the Problems panel. A page made later, or the editor moved
-// into the window, would otherwise put the page after the panel.
+// Tab goes in reading order: the update bar above the content, then the empty state's buttons or the navigation,
+// the page and the Problems panel (hidden ones are skipped). A page made later, the editor moved into the window,
+// recent files listed again or the bar made after the editor would otherwise come after what they precede.
 void MainWindow::orderTabs()
 {
-    QList<QWidget *> order{m_nav};
-    for (QWidget *root : {static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)})
-        for (QWidget *w = m_nav->nextInFocusChain(); w != m_nav; w = w->nextInFocusChain())
+    QList<QWidget *> order;
+    for (QWidget *root : {static_cast<QWidget *>(m_updateBar), m_empty, static_cast<QWidget *>(m_nav),
+                          static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)}) {
+        if (!root)
+            continue;
+        if ((root->focusPolicy() & Qt::TabFocus) && !order.contains(root))
+            order << root;
+        for (QWidget *w = root->nextInFocusChain(); w != root; w = w->nextInFocusChain())
             if (root->isAncestorOf(w) && (w->focusPolicy() & Qt::TabFocus) && !order.contains(w)
                 && !(w->parentWidget() && (w->parentWidget()->focusPolicy() & Qt::TabFocus)))
                 order << w; // a compound widget (a tab bar and its scroll buttons) moves as one
+    }
     for (qsizetype i = 1; i < order.size(); ++i)
         QWidget::setTabOrder(order[i - 1], order[i]);
 }
@@ -497,6 +504,7 @@ void MainWindow::rebuildEmptyState()
         m_recentList->addWidget(b);
     }
     m_recentHeading->setVisible(!recent.isEmpty());
+    orderTabs(); // the new buttons were added at the end of the focus chain
 }
 
 QWidget *MainWindow::createEditor()
@@ -777,6 +785,8 @@ void MainWindow::showSettings()
 {
     if (!m_settingsWindow)
         m_settingsWindow = new SettingsWindow(m_settings, m_cli, [this]() -> Asker & { return *m_asker; }, this);
+    if (!m_settingsWindow->isVisible())
+        m_settingsWindow->placeOver(this); // each time it opens: over this window, on its screen
     m_settingsWindow->show();
     m_settingsWindow->raise();
     m_settingsWindow->activateWindow();

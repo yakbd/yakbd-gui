@@ -13,6 +13,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -20,6 +21,9 @@
 #include <QListWidget>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTemporaryDir>
@@ -176,6 +180,64 @@ private slots:
         QTest::mouseClick(win->findChild<QAbstractButton *>(QStringLiteral("cliStatus")), Qt::LeftButton);
         QTRY_VERIFY(prefs->isVisible());
         prefs->close();
+    }
+
+    // Where Preferences goes: centred over the main window, shrunk to the room the screen has, frame included, and
+    // moved inside it. The numbers of a 1600 x 900 screen at 150 % (1067 x 552 available above the taskbar).
+    void preferencesFit()
+    {
+        const QRect avail(0, 0, 1067, 552);
+        const QMargins frame(7, 31, 7, 7);
+        // Too tall for the screen: as tall as the room under the title bar, inside the screen.
+        QRect r = SettingsWindow::fit(QSize(560, 700), QRect(0, 0, 1067, 552), avail, frame);
+        QCOMPARE(r.size(), QSize(560, 552 - 31 - 7));
+        QVERIFY(avail.contains(r.marginsAdded(frame)));
+        // Fits: centred over the main window.
+        r = SettingsWindow::fit(QSize(520, 400), QRect(100, 50, 800, 480), avail, frame);
+        QCOMPARE(r.size(), QSize(520, 400));
+        QCOMPARE(r.center(), QRect(100, 50, 800, 480).center());
+        // A main window partly off the bottom right: the window moves back inside.
+        r = SettingsWindow::fit(QSize(520, 400), QRect(700, 400, 1100, 700), avail, frame);
+        QCOMPARE(r.size(), QSize(520, 400));
+        QCOMPARE(r.marginsAdded(frame).bottomRight(), avail.bottomRight());
+        // A second screen to the left (negative coordinates): the same rules there.
+        const QRect left(-1920, 0, 1920, 1040);
+        r = SettingsWindow::fit(QSize(520, 400), QRect(-2000, -50, 600, 400), left, frame);
+        QCOMPARE(r.marginsAdded(frame).topLeft(), left.topLeft());
+        // Wider than the screen: as wide as the room.
+        r = SettingsWindow::fit(QSize(1200, 300), QRect(0, 0, 800, 500), avail, frame);
+        QCOMPARE(r.width(), 1067 - 14);
+        QVERIFY(avail.contains(r.marginsAdded(frame)));
+    }
+
+    // Opened from a main window low on its screen, Preferences still opens within the screen, and what does not fit
+    // scrolls: the Updates switch can be scrolled into view.
+    void preferencesOnScreen()
+    {
+        const QRect before = win->geometry();
+        const QRect avail = win->screen()->availableGeometry();
+        win->move(avail.left() + 40, avail.top() + avail.height() * 2 / 3);
+        QApplication::processEvents();
+        win->showSettings();
+        auto *prefs = win->findChild<SettingsWindow *>(QStringLiteral("settingsWindow"));
+        QVERIFY(prefs);
+        QTRY_VERIFY(prefs->isVisible());
+        QApplication::processEvents();
+        qInfo("screen %d,%d %dx%d available; Preferences frame %d,%d %dx%d", avail.x(), avail.y(), avail.width(),
+              avail.height(), prefs->frameGeometry().x(), prefs->frameGeometry().y(), prefs->frameGeometry().width(),
+              prefs->frameGeometry().height());
+        QVERIFY2(avail.contains(prefs->frameGeometry()), "Preferences reaches past the screen's available area");
+        auto *scroll = prefs->findChild<QScrollArea *>(QStringLiteral("settingsScroll"));
+        auto *box = prefs->findChild<QCheckBox *>(QStringLiteral("checkUpdates"));
+        QVERIFY(scroll && box);
+        scroll->ensureWidgetVisible(box);
+        QApplication::processEvents();
+        const QRect shown = QRect(box->mapTo(scroll->viewport(), QPoint()), box->size());
+        QVERIFY(scroll->viewport()->rect().contains(shown));
+        if (scroll->widget()->height() <= scroll->viewport()->height())
+            QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
+        prefs->close();
+        win->setGeometry(before);
     }
 
     // The platform's Preferences shortcut (⌘, on macOS) opens Preferences, where the platform has one.

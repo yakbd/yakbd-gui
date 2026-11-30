@@ -382,6 +382,62 @@ private slots:
         prefs->close();
     }
 
+    // The bar comes first in Tab order, as it is first on screen: Download, Dismiss, then the empty state's buttons
+    // or, with a layout open, the navigation. Dismissed from the keyboard, focus goes on to what follows it.
+    void barInTabOrder()
+    {
+        AppSettings settings;
+        settings.setStyleName(qApp->style()->name());
+        settings.setCliPath(QCoreApplication::applicationFilePath());
+        settings.apply();
+        KblDocument doc;
+        ReportModel report;
+        SchemaModel schema;
+        Cli cli(&doc, &report, &settings);
+        cli.locate();
+        MainWindow win(&doc, &report, &schema, &cli, &settings);
+        win.updates()->setVersion(QStringLiteral("0.4.0"));
+        win.resize(1000, 640);
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        auto *download = win.findChild<QPushButton *>(QStringLiteral("updateDownload"));
+        auto *dismiss = win.findChild<QPushButton *>(QStringLiteral("updateDismiss"));
+        // The next widgets Tab reaches from a widget: the focus chain without hidden, disabled or untabbable ones.
+        const auto next = [](QWidget *from, int n) {
+            QStringList names;
+            for (QWidget *w = from->nextInFocusChain(); w != from && names.size() < n; w = w->nextInFocusChain())
+                if (w->isVisible() && w->isEnabled() && (w->focusPolicy() & Qt::TabFocus))
+                    names << w->objectName();
+            return names;
+        };
+        const auto showNewer = [&] {
+            fakeAnswer(answer("0.4.0", "0.4.1", true));
+            win.findChild<QAction *>(QStringLiteral("checkUpdatesAction"))->trigger();
+            QVERIFY(win.updates()->waitForFinished());
+            QTRY_VERIFY(download->isVisible() && dismiss->isVisible());
+        };
+
+        showNewer();
+        QCOMPARE(next(download, 3), (QStringList{QStringLiteral("updateDismiss"), QStringLiteral("emptyOpen"),
+                                                 QStringLiteral("emptyNew")}));
+
+        QVERIFY(win.openPath(QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QStringLiteral("minimal-qwerty.kbl.json"))));
+        QCOMPARE(next(download, 2), (QStringList{QStringLiteral("updateDismiss"), QStringLiteral("sidebar")}));
+
+        win.activateWindow();
+        dismiss->setFocus(Qt::TabFocusReason);
+        if (!dismiss->hasFocus())
+            QSKIP("the desktop did not activate the window, so it has no keyboard focus");
+        QTest::keyClick(dismiss, Qt::Key_Tab);
+        QCOMPARE(QApplication::focusWidget()->objectName(), QStringLiteral("sidebar"));
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Backtab);
+        QCOMPARE(QApplication::focusWidget(), dismiss);
+        QTest::keyClick(dismiss, Qt::Key_Space);
+        QTRY_VERIFY(!win.findChild<QWidget *>(QStringLiteral("updateBar"))->isVisible());
+        QVERIFY(QApplication::focusWidget());
+        QCOMPARE(QApplication::focusWidget()->objectName(), QStringLiteral("sidebar"));
+    }
+
     // The real yakbd with a release.json on 127.0.0.1: newer, the same version, and nothing listening.
     void realCliEndToEnd()
     {
