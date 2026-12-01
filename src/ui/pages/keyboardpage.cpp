@@ -1,10 +1,12 @@
 #include "keyboardpage.h"
 
+#include "appsettings.h"
 #include "kbldocument.h"
 #include "keypanel.h"
 #include "ui/ui.h"
 #include "ui/views/keydeckview.h"
 
+#include <QCheckBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -39,7 +41,7 @@ private:
 
 } // namespace
 
-KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_doc(doc)
+KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *parent) : Page(parent), m_doc(doc)
 {
     auto *outer = new QHBoxLayout(this);
     // The left column scrolls, so that the whole keyboard stays reachable in a small window.
@@ -48,7 +50,8 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the tabs, the deck and the panel
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // A full-size keyboard is wider than the smallest window allows: the column scrolls sideways there.
+    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     auto *column = new QWidget(m_scroll);
     auto *left = new QVBoxLayout(column);
     left->setContentsMargins(0, 0, 0, 0);
@@ -110,7 +113,7 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
         l->setWordWrap(true);
         legend->addWidget(l, 1);
     };
-    KeyDeck::Key text, dead, fallback, none;
+    KeyDeck::Key text, dead, fallback, none, modifier;
     text.label = QStringLiteral("a");
     dead.label = QStringLiteral("´");
     dead.dead = true;
@@ -120,7 +123,24 @@ KeyboardPage::KeyboardPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     addLegend(dead, tr("dead key"));
     addLegend(fallback, tr("from the layer without Caps Lock"));
     addLegend(none, tr("no binding in this layer"));
+    modifier.modifier = true;
+    addLegend(modifier, tr("modifier key: held to choose a layer"));
     left->addWidget(m_legend);
+    // Keys the layout does not use yet (F13-F24, the number pad, ...) are hidden until asked for; a key bound there
+    // becomes part of the layout and stays.
+    m_showAll = new QCheckBox(tr("Show all keys"), column);
+    m_showAll->setObjectName(QStringLiteral("showAllKeys"));
+    m_showAll->setToolTip(tr("Also show the keys of a full-size keyboard that this layout does not use yet, to give "
+                             "them bindings"));
+    m_showAll->setChecked(settings && settings->showAllKeys());
+    m_deck->setAllKeys(m_showAll->isChecked());
+    connect(m_showAll, &QCheckBox::toggled, this, [this, settings](bool on) {
+        m_deck->setAllKeys(on);
+        if (settings)
+            settings->setShowAllKeys(on);
+        revealSelected();
+    });
+    left->addWidget(m_showAll);
     left->addStretch(1);
 
     m_panelBox = new QFrame(this);
@@ -194,6 +214,7 @@ void KeyboardPage::syncLayers()
     m_allLayers->setVisible(any);
     m_deck->setVisible(any);
     m_legend->setVisible(any);
+    m_showAll->setVisible(any);
 }
 
 void KeyboardPage::setLayerIndex(int layer)

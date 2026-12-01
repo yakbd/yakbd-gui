@@ -9,6 +9,7 @@
 #include "schemamodel.h"
 #include "ui/mainwindow.h"
 #include "ui/pages/touchpage.h"
+#include "ui/ui.h"
 #include "ui/views/touchdeckview.h"
 
 #include <QAccessible>
@@ -254,6 +255,21 @@ private slots:
         doc->undo();
         doc->undo();
         QCOMPARE(doc->bytes(), original);
+    }
+
+    // Each set and layer tab is its text (in the font it is drawn with) and the same 12 px on either side.
+    void tabsEvenPadding()
+    {
+        for (const char *name : {"touchSetRow", "touchLayerRow"}) {
+            auto *bar = static_cast<ui::SelectorTabs *>(find<QTabBar>(name));
+            QVERIFY(bar->count() > 0);
+            for (int i = 0; i < bar->count(); ++i) {
+                const int text = QFontMetrics(bar->labelFont(i)).horizontalAdvance(bar->tabText(i));
+                QVERIFY2(qAbs(bar->tabRect(i).width() - text - 2 * ui::SelectorTabs::Padding) <= 1,
+                         qPrintable(QStringLiteral("%1 tab %2 (%3): %4 px for %5 px of text").arg(QLatin1String(name)).arg(i)
+                                        .arg(bar->tabText(i)).arg(bar->tabRect(i).width()).arg(text)));
+            }
+        }
     }
 
     void setsAndLayers()

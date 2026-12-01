@@ -27,6 +27,7 @@ option(YAKBD_GUI_TESTS "Build the tests (needs Qt Test)" ON)
 add_library(kblcore STATIC
   src/jsontree.cpp src/jsontree.h
   src/kbldocument.cpp src/kbldocument.h src/kbllayout.cpp src/kbltouch.cpp
+  src/keygeometry.cpp src/keygeometry.h
   src/reportmodel.cpp src/reportmodel.h
   src/cli.cpp src/cli.h
   src/schemamodel.cpp src/schemamodel.h

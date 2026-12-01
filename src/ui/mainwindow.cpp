@@ -149,7 +149,7 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::registerPages()
 {
-    addPage(QStringLiteral("keyboard"), tr("Keyboard"), [this] { return new KeyboardPage(m_doc); });
+    addPage(QStringLiteral("keyboard"), tr("Keyboard"), [this] { return new KeyboardPage(m_doc, m_settings); });
     addPage(QStringLiteral("touch"), tr("Touch Layout"), [this] { return new TouchPage(m_doc, m_cli); });
     addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
     addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });

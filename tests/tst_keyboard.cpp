@@ -14,6 +14,7 @@
 
 #include <QAccessible>
 #include <QApplication>
+#include <QCheckBox>
 #include <QDir>
 #include <QLabel>
 #include <QLineEdit>
@@ -178,19 +179,26 @@ private slots:
         QCOMPARE(panel->position(), QStringLiteral("KeyA"));
     }
 
-    // The layer tabs are compact (WinUI SelectorBar: the text and 12 px on either side, no minimum width) and stand
-    // without a "Layer" label before them.
+    // The layer tabs are compact (WinUI SelectorBar: the text in the font it is drawn with and 12 px on either side,
+    // no minimum width), the same for short and long labels and for the selected tab, and stand without a "Layer"
+    // label before them.
     void layerTabsCompact()
     {
-        QTabBar *bar = tabs();
+        auto *bar = static_cast<ui::SelectorTabs *>(tabs());
         QVERIFY(bar->count() > 1);
-        QFont bold = bar->font();
-        bold.setWeight(QFont::DemiBold);
-        for (int i = 0; i < bar->count(); ++i) {
-            const int most = QFontMetrics(bold).horizontalAdvance(bar->tabText(i)) + 2 * ui::SelectorTabs::Padding;
-            QVERIFY2(bar->tabRect(i).width() <= most,
-                     qPrintable(QStringLiteral("tab %1 is %2 px, at most %3").arg(i).arg(bar->tabRect(i).width()).arg(most)));
+        QVERIFY(bar->testAttribute(Qt::WA_SetFont)); // a style's own label font (WinUI3Style's 12 px) never applies
+        for (int selected : {0, bar->count() - 1}) {
+            page()->setLayerIndex(selected);
+            QTRY_COMPARE(bar->currentIndex(), selected);
+            for (int i = 0; i < bar->count(); ++i) {
+                const int text = QFontMetrics(bar->labelFont(i)).horizontalAdvance(bar->tabText(i));
+                const int padding = bar->tabRect(i).width() - text;
+                QVERIFY2(qAbs(padding - 2 * ui::SelectorTabs::Padding) <= 1,
+                         qPrintable(QStringLiteral("selected %1: tab %2 (%3) is %4 px for %5 px of text")
+                                        .arg(selected).arg(i).arg(bar->tabText(i)).arg(bar->tabRect(i).width()).arg(text)));
+            }
         }
+        page()->setLayerIndex(0);
         for (QLabel *l : page()->findChildren<QLabel *>())
             QVERIFY2(l->text() != QStringLiteral("Layer"), "a Layer label before the tabs");
     }
@@ -283,6 +291,69 @@ private slots:
         view->setFocus();
         QTRY_VERIFY(view->hasFocus());
         QCOMPARE(iface->focusChild(), child);
+    }
+
+    // Show All Keys (remembered in the settings) shows the keys the layout does not use yet, such as F13 above F1;
+    // one bound there becomes part of the layout and stays when the toggle is off again.
+    void showAllKeysMakesUnusedKeysBindable()
+    {
+        auto *toggle = win->findChild<QCheckBox *>(QStringLiteral("showAllKeys"));
+        QVERIFY(toggle);
+        QVERIFY(toggle->isVisible());
+        QVERIFY(!toggle->isChecked());
+        KeyDeckView *view = deck();
+        QCOMPARE(view->indexOf(QStringLiteral("F13")), -1);
+        toggle->click();
+        QVERIFY(settings->showAllKeys());
+        const int f13 = view->indexOf(QStringLiteral("F13")), f1 = view->indexOf(QStringLiteral("F1"));
+        QVERIFY(f13 >= 0 && f1 >= 0);
+        QVERIFY(view->indexOf(QStringLiteral("Numpad0")) >= 0);
+        QCOMPARE(view->keyRect(f13).left(), view->keyRect(f1).left());
+        QVERIFY(view->keyRect(f13).bottom() < view->keyRect(f1).top());
+        QVERIFY(view->keys()[size_t(f13)].absent);
+        // A click on it selects it; the key panel binds it.
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->keyRect(f13).center());
+        QCOMPARE(view->selected(), QStringLiteral("F13"));
+        QTest::keyClick(view, Qt::Key_Return);
+        QLineEdit *text = field("bindingText");
+        QTRY_VERIFY(text->hasFocus());
+        QTest::keyClicks(text, QStringLiteral("x"));
+        QTest::keyClick(text, Qt::Key_Tab);
+        QCOMPARE(doc->bindingAt(0, QStringLiteral("F13")).value(QStringLiteral("value")).toString(), QStringLiteral("x"));
+        toggle->click();
+        QVERIFY(!settings->showAllKeys());
+        QVERIFY(view->indexOf(QStringLiteral("F13")) >= 0);
+        QVERIFY(!view->keys()[size_t(view->indexOf(QStringLiteral("F13")))].absent);
+        QCOMPARE(view->indexOf(QStringLiteral("Numpad0")), -1);
+        doc->undo();
+        QCOMPARE(view->indexOf(QStringLiteral("F13")), -1);
+    }
+
+    // Every field of the key panel shows the selected key only (no text or code points of the key before); a modifier
+    // key gets an explanation instead of the binding editor (SPEC §19: no binding on a modifier), its position
+    // fields stay editable.
+    void modifierKeyPanel()
+    {
+        page()->setSelected(QStringLiteral("KeyQ"));
+        QLineEdit *text = field("bindingText");
+        QLineEdit *cp = field("bindingCodePoints");
+        QVERIFY(!cp->text().isEmpty());
+        page()->setSelected(QStringLiteral("KeyE"));
+        page()->setSelected(QStringLiteral("ShiftRight"));
+        QVERIFY(text->text().isEmpty());
+        QVERIFY(cp->text().isEmpty());
+        QVERIFY2(cp->placeholderText().startsWith(QStringLiteral("e.g.")), qPrintable(cp->placeholderText()));
+        auto *note = win->findChild<QLabel *>(QStringLiteral("modifierNote"));
+        QVERIFY(note && note->isVisible());
+        QVERIFY(!win->findChild<QWidget *>(QStringLiteral("bindingKind"))->isVisible());
+        QVERIFY(!text->isVisible());
+        QVERIFY(!cp->isVisible());
+        QVERIFY(field("scanCode")->isVisible() && field("scanCode")->isEnabled());
+        QVERIFY(deck()->keys()[size_t(deck()->indexOf(QStringLiteral("ShiftRight")))].tip.contains(QStringLiteral("modifier")));
+        page()->setSelected(QStringLiteral("KeyQ"));
+        QVERIFY(!note->isVisible());
+        QVERIFY(text->isVisible());
+        QCOMPARE(text->text(), doc->bindingAt(0, QStringLiteral("KeyQ")).value(QStringLiteral("value")).toString());
     }
 
     // The page lives across documents: it reads each one and forgets the previous selection.

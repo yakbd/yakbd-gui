@@ -8,8 +8,7 @@ namespace kbl {
 
 namespace {
 
-constexpr qreal kGap = 0.08;      // between keys and rows, in key units
-constexpr qreal kFrameGap = 0.18; // extra space below the function row
+constexpr qreal kInset = 0.05; // each side of a cap, in key units: 0.1u between keys
 
 QString shortName(const QString &id)
 {
@@ -29,6 +28,36 @@ QString shortName(const QString &id)
     return it == names.constEnd() ? id : KeyDeckView::tr(it.value());
 }
 
+// The name an unbound key shows where the file gives it nothing to type (the keyboard's printed legend).
+QString legend(const QString &id)
+{
+    static const QRegularExpression fn(QStringLiteral("^F[0-9]{1,2}$"));
+    if (fn.match(id).hasMatch())
+        return id;
+    static const QHash<QString, const char *> names{
+        {QStringLiteral("Escape"), QT_TRANSLATE_NOOP("KeyDeckView", "Esc")},
+        {QStringLiteral("Backspace"), QT_TRANSLATE_NOOP("KeyDeckView", "Backspace")},
+        {QStringLiteral("Tab"), QT_TRANSLATE_NOOP("KeyDeckView", "Tab")},
+        {QStringLiteral("Enter"), QT_TRANSLATE_NOOP("KeyDeckView", "Enter")},
+        {QStringLiteral("PrintScreen"), QT_TRANSLATE_NOOP("KeyDeckView", "PrtSc")},
+        {QStringLiteral("ScrollLock"), QT_TRANSLATE_NOOP("KeyDeckView", "ScrLk")},
+        {QStringLiteral("Pause"), QT_TRANSLATE_NOOP("KeyDeckView", "Pause")},
+        {QStringLiteral("Insert"), QT_TRANSLATE_NOOP("KeyDeckView", "Ins")},
+        {QStringLiteral("Home"), QT_TRANSLATE_NOOP("KeyDeckView", "Home")},
+        {QStringLiteral("PageUp"), QT_TRANSLATE_NOOP("KeyDeckView", "PgUp")},
+        {QStringLiteral("Delete"), QT_TRANSLATE_NOOP("KeyDeckView", "Del")},
+        {QStringLiteral("End"), QT_TRANSLATE_NOOP("KeyDeckView", "End")},
+        {QStringLiteral("PageDown"), QT_TRANSLATE_NOOP("KeyDeckView", "PgDn")},
+        {QStringLiteral("ArrowUp"), QT_TRANSLATE_NOOP("KeyDeckView", "↑")},
+        {QStringLiteral("ArrowLeft"), QT_TRANSLATE_NOOP("KeyDeckView", "←")},
+        {QStringLiteral("ArrowDown"), QT_TRANSLATE_NOOP("KeyDeckView", "↓")},
+        {QStringLiteral("ArrowRight"), QT_TRANSLATE_NOOP("KeyDeckView", "→")},
+        {QStringLiteral("NumLock"), QT_TRANSLATE_NOOP("KeyDeckView", "Num")},
+    };
+    const auto it = names.constFind(id);
+    return it == names.constEnd() ? QString() : KeyDeckView::tr(it.value());
+}
+
 } // namespace
 
 KeyDeckView::KeyDeckView(KblDocument *doc, QWidget *parent) : KeyDeck(parent), m_doc(doc)
@@ -45,49 +74,64 @@ void KeyDeckView::setLayer(int layer)
     refresh();
 }
 
+void KeyDeckView::setAllKeys(bool on)
+{
+    if (on == m_allKeys)
+        return;
+    m_allKeys = on;
+    refresh();
+}
+
 void KeyDeckView::refresh()
 {
     static const QRegularExpression prefix(QStringLiteral("^Key|^Digit"));
     std::vector<Key> keys;
     m_rows.clear();
-    const QVariantList rows = m_doc->keyboardRows(m_layer);
-    qreal y = 0;
+    m_startRow = 0;
+    const QVariantList rows = m_doc->keyboardRows(m_layer, m_allKeys);
     for (int r = 0; r < rows.size(); ++r) {
-        if (r == 1)
-            y += kFrameGap;
         std::vector<int> row;
-        qreal x = 0;
         for (const QVariant &v : rows[r].toList()) {
             const QVariantMap m = v.toMap();
             Key k;
             k.id = m.value(QStringLiteral("id")).toString();
-            const qreal w = m.value(QStringLiteral("width")).toDouble();
-            k.rect = QRectF(x, y, w > 0 ? w : 1, 1);
-            x += k.rect.width() + kGap;
+            // Cells touch on the 1u grid; the caps leave a gap between them.
+            k.rect = m.value(QStringLiteral("rect")).toRectF().adjusted(kInset, kInset, -kInset, -kInset);
+            if (m.contains(QStringLiteral("rect2")))
+                k.rect2 = m.value(QStringLiteral("rect2")).toRectF().adjusted(kInset, kInset, -kInset, -kInset);
+            if (k.id == QLatin1String("Escape"))
+                m_startRow = r + 1; // the digit row
             const QString kind = m.value(QStringLiteral("kind")).toString();
             k.modifier = m.value(QStringLiteral("modifier")).toBool();
             k.dead = kind == QLatin1String("deadKey");
             k.absent = !m.value(QStringLiteral("present")).toBool();
-            const QString shown = k.modifier && kind == QLatin1String("unbound") ? shortName(k.id)
-                                                                                 : m.value(QStringLiteral("label")).toString();
             const QString fallback = m.value(QStringLiteral("fallback")).toString();
-            k.fallback = kind == QLatin1String("unbound") && !fallback.isEmpty();
+            const bool unbound = kind == QLatin1String("unbound");
+            const QString shown = unbound && k.modifier                ? shortName(k.id)
+                                  : unbound && fallback.isEmpty()      ? legend(k.id)
+                                                                       : m.value(QStringLiteral("label")).toString();
+            k.fallback = unbound && !fallback.isEmpty();
             k.label = k.fallback ? fallback : shown;
-            k.corner = QString(k.id).remove(prefix);
+            // A key that shows its printed name needs no position name in the corner.
+            k.name = unbound && !k.modifier && fallback.isEmpty() && !legend(k.id).isEmpty();
+            k.corner = k.name ? QString() : QString(k.id).remove(prefix);
             k.mark = kind == QLatin1String("nothing")     ? tr("none")
                      : kind == QLatin1String("key")       ? tr("key")
                      : kind == QLatin1String("codeUnits") ? tr("units")
                                                           : QString();
-            k.tip = shown.isEmpty() ? k.id : k.id + QStringLiteral(" → ") + shown;
+            k.tip = k.modifier       ? tr("%1: modifier key, held to choose a layer").arg(k.id)
+                    : shown.isEmpty() ? k.id
+                                      : k.id + QStringLiteral(" → ") + shown;
             row.push_back(int(keys.size()));
             keys.push_back(std::move(k));
         }
         m_rows.push_back(std::move(row));
-        y += 1 + kGap;
     }
     setKeys(std::move(keys));
 }
 
+// Left and right: the neighbour in the row. Up and down: the first row in that direction with a key under this one
+// (from the arrows up to End, from Delete down to the left arrow), else the nearest key of the next row.
 QString KeyDeckView::moveFrom(const QString &from, int dr, int dc) const
 {
     if (m_rows.empty())
@@ -103,16 +147,24 @@ QString KeyDeckView::moveFrom(const QString &from, int dr, int dc) const
                 break;
             }
     if (atRow < 0) {
-        const auto &start = m_rows[size_t(qMin(1, int(m_rows.size()) - 1))];
+        const auto &start = m_rows[size_t(qBound(0, m_startRow, int(m_rows.size()) - 1))];
         return start.empty() ? QString() : all[size_t(start.front())].id;
     }
     const auto &row = m_rows[size_t(atRow)];
     if (dc != 0)
         return all[size_t(row[size_t(qBound(0, atCol + dc, int(row.size()) - 1))])].id;
-    const int r = qBound(0, atRow + dr, int(m_rows.size()) - 1);
-    if (r == atRow || m_rows[size_t(r)].empty())
+    const Key &at = all[size_t(index)];
+    const qreal x = at.rect.center().x();
+    for (int r = atRow + dr; r >= 0 && r < int(m_rows.size()); r += dr)
+        for (int i : m_rows[size_t(r)]) {
+            const Key &k = all[size_t(i)];
+            if ((k.rect.left() <= x && x <= k.rect.right())
+                || (!k.rect2.isEmpty() && k.rect2.left() <= x && x <= k.rect2.right()))
+                return k.id;
+        }
+    const int r = atRow + dr;
+    if (r < 0 || r >= int(m_rows.size()) || m_rows[size_t(r)].empty())
         return {};
-    const qreal x = all[size_t(index)].rect.center().x();
     int best = m_rows[size_t(r)].front();
     qreal bestD = 1e9;
     for (int i : m_rows[size_t(r)]) {

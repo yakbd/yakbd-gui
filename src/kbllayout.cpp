@@ -1,6 +1,7 @@
 // The editor's views of a layout: layers, the keyboard picture, bindings and dead keys. Everything here follows
 // SPEC.md (the .kbl.json format); the picture's geometry is presentation only.
 #include "kbldocument.h"
+#include "keygeometry.h"
 
 #include <QCoreApplication>
 #include <QGlyphRun>
@@ -47,25 +48,6 @@ QList<QStringList> impliedForm(const QString &id)
                 QStringList{QStringLiteral("IntlBackslash")} + kLetterRows[2] + cps, space};
     return {digitRow(), kLetterRows[0] + p + QStringList{QStringLiteral("Backslash")}, kLetterRows[1] + sq,
             kLetterRows[2] + cps, space};
-}
-
-struct Frame {
-    QString id;
-    double width;
-};
-
-double widthOf(const QString &id)
-{
-    static const QHash<QString, double> w{
-        {QStringLiteral("Backspace"), 2.0},   {QStringLiteral("Tab"), 1.5},
-        {QStringLiteral("CapsLock"), 1.75},   {QStringLiteral("Enter"), 2.25},
-        {QStringLiteral("ShiftLeft"), 2.25},  {QStringLiteral("ShiftRight"), 2.75},
-        {QStringLiteral("ControlLeft"), 1.25}, {QStringLiteral("MetaLeft"), 1.25},
-        {QStringLiteral("AltLeft"), 1.25},    {QStringLiteral("AltRight"), 1.25},
-        {QStringLiteral("MetaRight"), 1.25},  {QStringLiteral("ContextMenu"), 1.25},
-        {QStringLiteral("ControlRight"), 1.25}, {QStringLiteral("Space"), 6.25},
-    };
-    return w.value(id, 1.0);
 }
 
 const QSet<QString> &modifierPositions()
@@ -382,7 +364,7 @@ QVariantMap KblDocument::positionInfo(const QString &position) const
     return m;
 }
 
-QVariantList KblDocument::keyboardRows(int layer) const
+QVariantList KblDocument::keyboardRows(int layer, bool allKeys) const
 {
     QVariantList out;
     if (!loaded())
@@ -407,11 +389,13 @@ QVariantList KblDocument::keyboardRows(int layer) const
 
     // Main block: the file's own form if it names one, otherwise the implied form that fits.
     QList<QStringList> rows;
+    QString formName;
     JPtr formId = node(QStringLiteral("/hardware/formId"));
     JPtr form = formId && formId->type == JNode::String
                     ? node(QStringLiteral("/forms/") + escapePointerToken(formId->str) + QStringLiteral("/rows"))
                     : JPtr();
     if (form && form->type == JNode::Array) {
+        formName = formId->str;
         for (const auto &r : form->items) {
             QStringList row;
             for (const auto &x : r->items)
@@ -419,80 +403,31 @@ QVariantList KblDocument::keyboardRows(int layer) const
             rows << row;
         }
     } else {
-        rows = impliedForm(knownSet.contains(QStringLiteral("IntlBackslash")) ? QStringLiteral("iso")
-                                                                             : QStringLiteral("us"));
+        formName = knownSet.contains(QStringLiteral("IntlBackslash")) ? QStringLiteral("iso") : QStringLiteral("us");
+        rows = impliedForm(formName);
     }
-    // Frame keys around it, where the file has them.
-    QStringList fn{QStringLiteral("Escape")};
-    for (int i = 1; i <= 12; ++i)
-        fn << QStringLiteral("F%1").arg(i);
-    QList<QStringList> board;
-    board << fn;
-    for (int i = 0; i < rows.size(); ++i) {
-        QStringList r = rows[i];
-        const bool last = i == rows.size() - 1;
-        if (i == 0)
-            r << QStringLiteral("Backspace");
-        else if (i == 1)
-            r.prepend(QStringLiteral("Tab"));
-        else if (i == 2) {
-            r.prepend(QStringLiteral("CapsLock"));
-            r << QStringLiteral("Enter");
-        } else if (i == 3) {
-            r.prepend(QStringLiteral("ShiftLeft"));
-            r << QStringLiteral("ShiftRight");
-        }
-        if (last && r.contains(QStringLiteral("Space"))) {
-            r = QStringList{QStringLiteral("ControlLeft"), QStringLiteral("MetaLeft"), QStringLiteral("AltLeft")} + r
-                + QStringList{QStringLiteral("AltRight"), QStringLiteral("MetaRight"), QStringLiteral("ContextMenu"),
-                              QStringLiteral("ControlRight")};
-        }
-        board << r;
-    }
-    QSet<QString> placed;
-    const bool iso = knownSet.contains(QStringLiteral("IntlBackslash"));
-    auto keyItem = [&](const QString &id, double width) {
+    auto keyItem = [&](const PlacedKey &p) {
         QVariantMap k;
-        k[QStringLiteral("id")] = id;
-        k[QStringLiteral("width")] = width;
-        const QVariantMap b = bindingAt(layer, id);
+        k[QStringLiteral("id")] = p.id;
+        k[QStringLiteral("rect")] = p.rect;
+        if (!p.rect2.isEmpty())
+            k[QStringLiteral("rect2")] = p.rect2;
+        const QVariantMap b = bindingAt(layer, p.id);
         const QString label = b.value(QStringLiteral("display")).toString();
         k[QStringLiteral("label")] = renderable(label) ? label : codePoints(label);
         k[QStringLiteral("kind")] = b.value(QStringLiteral("kind"));
         const QString fb = b.value(QStringLiteral("fallback")).toString();
         k[QStringLiteral("fallback")] = renderable(fb) ? fb : codePoints(fb);
-        k[QStringLiteral("present")] = knownSet.contains(id);
-        k[QStringLiteral("modifier")] = positionInfo(id).value(QStringLiteral("modifier"));
+        k[QStringLiteral("present")] = knownSet.contains(p.id);
+        k[QStringLiteral("modifier")] = positionInfo(p.id).value(QStringLiteral("modifier"));
         return k;
     };
-    for (const QStringList &r : board) {
+    for (const QList<PlacedKey> &r : placeHardwareKeys(rows, formName, known, allKeys)) {
         QVariantList row;
-        for (const QString &id : r) {
-            if (placed.contains(id))
-                continue;
-            const bool frame = !rows.isEmpty() && !std::any_of(rows.begin(), rows.end(), [&](const QStringList &x) {
-                return x.contains(id);
-            });
-            if (frame && !knownSet.contains(id) && !modifierPositions().contains(id))
-                continue; // a frame key the file does not mention is left out
-            double w = widthOf(id);
-            if (iso && id == QLatin1String("ShiftLeft"))
-                w = 1.25;
-            if (iso && id == QLatin1String("Enter"))
-                w = 1.25;
-            placed.insert(id);
-            row << keyItem(id, w);
-        }
-        if (!row.isEmpty())
-            out << QVariant(row);
+        for (const PlacedKey &p : r)
+            row << keyItem(p);
+        out << QVariant(row);
     }
-    // Everything else the file has, in file order.
-    QVariantList rest;
-    for (const QString &id : known)
-        if (!placed.contains(id))
-            rest << keyItem(id, 1.0);
-    for (int i = 0; i < rest.size(); i += 15)
-        out << QVariant(rest.mid(i, 15));
     return out;
 }
 

@@ -76,9 +76,16 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     m_notDeclared = caption(tr("Not declared in positions; it has no scan code."), content);
     v->addWidget(m_notDeclared);
 
+    // A modifier key is held to choose a layer; a binding on it is an error (SPEC §19, general.bindingOnModifier).
+    m_modifierNote = caption(tr("A modifier key: hold it to choose a layer (each layer names the modifiers it serves). "
+                                "A modifier key types nothing, so it has no binding."), content);
+    m_modifierNote->setObjectName(QStringLiteral("modifierNote"));
+    v->addWidget(m_modifierNote);
+
     m_layerHeading = heading(QString(), content);
     v->addWidget(m_layerHeading);
     auto *kindLabel = new QLabel(tr("Binding"), content);
+    m_kindLabel = kindLabel;
     v->addWidget(kindLabel);
     m_kind = new QComboBox(content);
     m_kind->setObjectName(QStringLiteral("bindingKind"));
@@ -121,7 +128,7 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     m_cp = new QLineEdit(content);
     m_cp->setObjectName(QStringLiteral("bindingCodePoints"));
     m_cp->setAccessibleName(tr("Code points of the text"));
-    m_cp->setPlaceholderText(tr("U+00E6 U+0301"));
+    m_cp->setPlaceholderText(tr("e.g. U+0060"));
     m_cp->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_cpLabel->setBuddy(m_cp);
     m_cpWarning = new QAction(style()->standardIcon(QStyle::SP_MessageBoxWarning),
@@ -275,6 +282,10 @@ void KeyPanel::refresh()
     m_title->setText(m_position);
     m_notDeclared->setVisible(!m_pos.value(QStringLiteral("exists")).toBool());
     m_layerHeading->setText(tr("In layer %1").arg(str(layerInfo, "label")));
+    m_modifierOnly = m_pos.value(QStringLiteral("modifier")).toBool();
+    for (const QVariant &v : m_doc->bindingsForPosition(m_position))
+        if (str(v.toMap(), "kind") != QLatin1String("unbound"))
+            m_modifierOnly = false; // a binding there (an error validate reports) stays editable, to remove it
 
     const QString kind = m_binding.value(QStringLiteral("kind"), QStringLiteral("unbound")).toString();
     static const QStringList editable{QStringLiteral("text"), QStringLiteral("deadKey"), QStringLiteral("key"),
@@ -334,9 +345,14 @@ void KeyPanel::refresh()
 void KeyPanel::syncVisibility()
 {
     const QString choice = m_kind->currentData().toString();
-    const bool on = m_kind->isEnabled();
-    m_jsonNote->setVisible(!on);
-    m_showJson->setVisible(!on);
+    m_modifierNote->setVisible(m_pos.value(QStringLiteral("modifier")).toBool());
+    m_layerHeading->setVisible(!m_modifierOnly);
+    m_kindLabel->setVisible(!m_modifierOnly);
+    m_kind->setVisible(!m_modifierOnly);
+    const bool on = m_kind->isEnabled() && !m_modifierOnly;
+    const bool json = !m_kind->isEnabled() && !m_modifierOnly;
+    m_jsonNote->setVisible(json);
+    m_showJson->setVisible(json);
     const bool text = on && (choice == QLatin1String("text") || choice == QLatin1String("unbound"));
     m_textLabel->setVisible(text);
     m_text->setVisible(text);
@@ -366,7 +382,7 @@ void KeyPanel::syncVisibility()
     m_refNote->setVisible(ref && m_ref->count() == 0);
     m_refNote->setText(dead ? tr("The layout has no dead keys yet; add one on the Dead Keys page.")
                             : tr("The layout has no keys list; type an id (a single letter or digit is an implied key)."));
-    const bool openDead = dead && str(m_binding, "kind") == QLatin1String("deadKey");
+    const bool openDead = on && dead && str(m_binding, "kind") == QLatin1String("deadKey");
     m_openDeadKey->setVisible(openDead);
     m_openDeadKey->setText(tr("Open Dead Key “%1”").arg(str(m_binding, "value")));
 }

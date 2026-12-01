@@ -1,5 +1,6 @@
 // The editor's views and edits of a layout, without the CLI.
 #include "kbldocument.h"
+#include "keygeometry.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
 
@@ -19,6 +20,19 @@ using namespace kbl;
 static QString data(const char *name)
 {
     return QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QLatin1String(name));
+}
+
+// Every key of a keyboard picture by id: its cell and, for a two-row Enter, its second part.
+static QHash<QString, QPair<QRectF, QRectF>> cells(const QVariantList &rows)
+{
+    QHash<QString, QPair<QRectF, QRectF>> out;
+    for (const QVariant &r : rows)
+        for (const QVariant &k : r.toList()) {
+            const QVariantMap m = k.toMap();
+            out.insert(m.value(QStringLiteral("id")).toString(),
+                       {m.value(QStringLiteral("rect")).toRectF(), m.value(QStringLiteral("rect2")).toRectF()});
+        }
+    return out;
 }
 
 static QStringList ids(const QVariantList &row)
@@ -59,6 +73,152 @@ private slots:
         const QStringList qRow = ids(rows[2].toList());
         QCOMPARE(qRow.first(), QStringLiteral("Tab"));
         QVERIFY(qRow.contains(QStringLiteral("Backslash")));
+    }
+
+    // The keyboard picture (keygeometry.cpp): a 104/105-key keyboard on a 1u grid.
+    void keyboardGeometryNoOverlaps()
+    {
+        // No two keys share any area, in every test layout, with and without the keys the layout does not use.
+        for (const QString &name : QDir(qEnvironmentVariable("YAKBD_TESTDATA")).entryList({QStringLiteral("*.kbl.json")})) {
+            KblDocument doc;
+            QVERIFY(doc.open(data(name.toUtf8().constData())));
+            for (bool all : {false, true}) {
+                const auto c = cells(doc.keyboardRows(0, all));
+                QVector<QPair<QString, QRectF>> parts;
+                for (auto it = c.begin(); it != c.end(); ++it) {
+                    parts.append({it.key(), it.value().first});
+                    if (!it.value().second.isEmpty())
+                        parts.append({it.key(), it.value().second});
+                }
+                for (int i = 0; i < parts.size(); ++i)
+                    for (int j = i + 1; j < parts.size(); ++j) {
+                        if (parts[i].first == parts[j].first)
+                            continue;
+                        const QRectF x = parts[i].second.intersected(parts[j].second);
+                        QVERIFY2(x.width() < 1e-6 || x.height() < 1e-6,
+                                 qPrintable(QStringLiteral("%1 (all %2): %3 overlaps %4").arg(name).arg(all)
+                                                .arg(parts[i].first, parts[j].first)));
+                    }
+            }
+        }
+    }
+
+    void keyboardGeometryRowsAndClusters()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("pinned-minimal-qwerty.kbl.json"))); // F13-F24, arrows, number pad; implied iso
+        const QVariantList rows = doc.keyboardRows(0);
+        const auto c = cells(rows);
+        const auto r = [&](const char *id) { return c.value(QLatin1String(id)).first; };
+        // F13-F24 directly above F1-F12, same columns; the function keys in groups of four.
+        for (int i = 1; i <= 12; ++i) {
+            const QRectF lo = r(qPrintable(QStringLiteral("F%1").arg(i))), hi = r(qPrintable(QStringLiteral("F%1").arg(i + 12)));
+            QCOMPARE(hi.x(), lo.x());
+            QCOMPARE(hi.bottom(), lo.top());
+        }
+        QCOMPARE(r("F1").x() - r("Escape").right(), 1.0);
+        QCOMPARE(r("F5").x() - r("F4").right(), 0.5);
+        QCOMPARE(r("F9").x() - r("F8").right(), 0.5);
+        QCOMPARE(r("F12").right(), 15.0);
+        QCOMPARE(ids(rows[0].toList()).first(), QStringLiteral("F13"));
+        // ISO Enter: 1.5u on the Q row, 1.25u down into the A row, Backslash to its left.
+        const auto enter = c.value(QStringLiteral("Enter"));
+        QVERIFY(!enter.second.isEmpty());
+        QCOMPARE(enter.first.top(), r("KeyQ").top());
+        QCOMPARE(enter.first.width(), 1.5);
+        QCOMPARE(enter.first.right(), 15.0);
+        QCOMPARE(enter.second.width(), 1.25);
+        QCOMPARE(enter.second.bottom(), r("KeyA").bottom());
+        QCOMPARE(enter.second.left(), r("Backslash").right());
+        QCOMPARE(r("IntlBackslash").right(), r("KeyZ").left());
+        QCOMPARE(r("ShiftLeft").width(), 1.25);
+        // Main block rows end at 15u.
+        for (const char *last : {"Backspace", "ShiftRight", "ControlRight"})
+            QCOMPARE(r(last).right(), 15.0);
+        // Navigation block a quarter key right of the main block; inverted-T arrows beside Shift and Space.
+        QCOMPARE(r("Insert").x(), 15.25);
+        QCOMPARE(r("Insert").top(), r("Digit1").top());
+        QCOMPARE(r("Delete").top(), r("KeyQ").top());
+        QCOMPARE(r("ArrowUp").x(), r("ArrowDown").x());
+        QCOMPARE(r("ArrowUp").bottom(), r("ArrowDown").top());
+        QCOMPARE(r("ArrowUp").top(), r("KeyZ").top());
+        QCOMPARE(r("ArrowDown").top(), r("Space").top());
+        QCOMPARE(r("ArrowLeft").right(), r("ArrowDown").left());
+        QCOMPARE(r("ArrowDown").right(), r("ArrowRight").left());
+        // Number pad on the far right: tall + and Enter, wide 0.
+        QCOMPARE(r("NumLock").x(), r("PageUp").right() + 0.25);
+        QCOMPARE(r("NumLock").top(), r("Digit1").top());
+        QCOMPARE(r("Numpad7").top(), r("KeyQ").top());
+        QCOMPARE(r("Numpad1").top(), r("KeyZ").top());
+        QCOMPARE(r("NumpadAdd").height(), 2.0);
+        QCOMPARE(r("NumpadAdd").top(), r("Numpad9").top());
+        QCOMPARE(r("NumpadEnter").height(), 2.0);
+        QCOMPARE(r("NumpadEnter").bottom(), r("Space").bottom());
+        QCOMPARE(r("Numpad0").width(), 2.0);
+        QCOMPARE(r("NumpadDecimal").left(), r("Numpad0").right());
+
+        // ANSI ("us"): Backslash 1.5u at the end of the Q row, a one-row Enter 2.25u, Shift 2.25u; a layout without
+        // navigation keys or a number pad stays 15u wide.
+        KblDocument us;
+        QVERIFY(us.open(data("latin-altgr-deadkeys.kbl.json")));
+        const auto u = cells(us.keyboardRows(0));
+        QVERIFY(u.value(QStringLiteral("Enter")).second.isEmpty());
+        QCOMPARE(u.value(QStringLiteral("Enter")).first, QRectF(12.75, u.value(QStringLiteral("KeyA")).first.top(), 2.25, 1));
+        QCOMPARE(u.value(QStringLiteral("Backslash")).first.width(), 1.5);
+        QCOMPARE(u.value(QStringLiteral("Backslash")).first.right(), 15.0);
+        QCOMPARE(u.value(QStringLiteral("ShiftLeft")).first.width(), 2.25);
+        qreal right = 0;
+        for (const auto &k : u)
+            right = qMax(right, k.first.right());
+        QCOMPARE(right, 15.0);
+        QVERIFY(!u.contains(QStringLiteral("F13")) && !u.contains(QStringLiteral("Numpad0")));
+        // Show All Keys: F13-F24, the navigation block and the number pad, also where the file has none of them.
+        const auto all = cells(us.keyboardRows(0, true));
+        for (const char *id : {"F13", "F24", "Insert", "ArrowUp", "Numpad0", "NumpadEnter"})
+            QVERIFY2(all.contains(QLatin1String(id)), id);
+        QCOMPARE(all.value(QStringLiteral("F13")).first.x(), all.value(QStringLiteral("F1")).first.x());
+    }
+
+    // The CLDR forms of SPEC Appendix A: every main row ends at 15u; JIS and ABNT2 keep their extra keys.
+    void keyboardGeometryForms()
+    {
+        const QStringList digits{"Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7",
+                                 "Digit8", "Digit9", "Digit0", "Minus", "Equal"};
+        const QStringList q{"KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight"};
+        const QStringList a{"KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote"};
+        const QStringList z{"KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash"};
+        const QStringList space{"Space"};
+        const QStringList bs{"Backslash"};
+        const QHash<QString, QList<QStringList>> forms{
+            {"us", {digits, q + bs, a, z, space}},
+            {"iso", {digits, q, a + bs, QStringList{"IntlBackslash"} + z, space}},
+            {"abnt2", {digits, q, a + bs, QStringList{"IntlBackslash"} + z + QStringList{"IntlRo"}, space}},
+            {"jis", {digits + QStringList{"IntlYen"}, q, a + bs, z + QStringList{"IntlRo"}, space}},
+            {"ks", {digits + bs, q, a, z, space}},
+        };
+        const QStringList known{"NonConvert", "Convert", "KanaMode", "NumpadComma", "Numpad1"};
+        for (auto it = forms.begin(); it != forms.end(); ++it) {
+            QHash<QString, PlacedKey> k;
+            for (const auto &row : placeHardwareKeys(it.value(), it.key(), known))
+                for (const PlacedKey &p : row)
+                    k.insert(p.id, p);
+            for (const char *last : {"Backspace", "Enter", "ShiftRight", "ControlRight"})
+                QVERIFY2(qAbs(k.value(QLatin1String(last)).bounds().right() - 15) < 1e-9, qPrintable(it.key() + QLatin1Char(' ') + QLatin1String(last)));
+            QCOMPARE(k.value(QStringLiteral("Tab")).rect.width(), 1.5);
+            QCOMPARE(k.value(QStringLiteral("CapsLock")).rect.width(), 1.75);
+            // Two-row Enter on iso, abnt2, jis (and the Korean big Enter); one row on us.
+            QCOMPARE(k.value(QStringLiteral("Enter")).rect2.isEmpty(), it.key() == QLatin1String("us"));
+            if (it.key() == QLatin1String("jis")) {
+                QCOMPARE(k.value(QStringLiteral("IntlYen")).rect.right(), k.value(QStringLiteral("Backspace")).rect.left());
+                QCOMPARE(k.value(QStringLiteral("NonConvert")).rect.right(), k.value(QStringLiteral("Space")).rect.left());
+                QCOMPARE(k.value(QStringLiteral("Convert")).rect.left(), k.value(QStringLiteral("Space")).rect.right());
+                QCOMPARE(k.value(QStringLiteral("KanaMode")).rect.left(), k.value(QStringLiteral("Convert")).rect.right());
+            } else {
+                QVERIFY(k.value(QStringLiteral("NonConvert")).rect.top() > k.value(QStringLiteral("Space")).rect.bottom());
+            }
+            // ABNT2 splits the number pad's + for its comma.
+            QCOMPARE(k.value(QStringLiteral("NumpadAdd")).rect.height(), it.key() == QLatin1String("abnt2") ? 1.0 : 2.0);
+        }
     }
 
     void bindingsAndFallback()

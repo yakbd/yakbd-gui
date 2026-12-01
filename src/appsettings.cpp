@@ -36,6 +36,7 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         s.endGroup();
         m_target = s.value(QStringLiteral("target"), m_target).toString();
         m_checkUpdates = s.value(QStringLiteral("checkForUpdates"), true).toBool();
+        m_showAllKeys = s.value(QStringLiteral("keyboard/showAllKeys"), false).toBool();
         m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
         m_updateFound = s.value(QStringLiteral("updateCheck/found")).toMap();
         m_updateDismissed = s.value(QStringLiteral("updateCheck/dismissed")).toString();
@@ -321,6 +322,15 @@ void AppSettings::setCheckUpdates(bool on)
     m_checkUpdates = on;
     storeOne(QStringLiteral("checkForUpdates"), on);
     emit checkUpdatesChanged();
+}
+
+void AppSettings::setShowAllKeys(bool on)
+{
+    if (on == m_showAllKeys)
+        return;
+    m_showAllKeys = on;
+    storeOne(QStringLiteral("keyboard/showAllKeys"), on);
+    emit showAllKeysChanged();
 }
 
 void AppSettings::setUpdateCheckedAt(const QDateTime &t)

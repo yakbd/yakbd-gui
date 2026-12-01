@@ -102,7 +102,8 @@ public:
 
     // Layout views (format knowledge only)
     Q_INVOKABLE QVariantList layers() const;
-    Q_INVOKABLE QVariantList keyboardRows(int layer) const;
+    // The keyboard picture of a layer (keygeometry.h); allKeys: also the keys the layout does not use yet.
+    Q_INVOKABLE QVariantList keyboardRows(int layer, bool allKeys = false) const;
     Q_INVOKABLE QVariantMap bindingAt(int layer, const QString &position) const;
     Q_INVOKABLE QVariantList bindingsForPosition(const QString &position) const;
     Q_INVOKABLE void setBinding(int layer, const QString &position, const QString &kind, const QString &value);

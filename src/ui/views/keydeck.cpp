@@ -220,7 +220,7 @@ QSizeF KeyDeck::extent() const
 {
     QRectF all;
     for (const Key &k : m_keys)
-        all = all.united(k.rect);
+        all = all.united(k.rect2.isEmpty() ? k.rect : k.rect.united(k.rect2));
     return all.isValid() ? QSizeF(all.right(), all.bottom()) : QSizeF(1, 1);
 }
 
@@ -234,15 +234,27 @@ QRect KeyDeck::keyRect(int index) const
 {
     if (index < 0 || index >= int(m_keys.size()))
         return {};
+    const Key &k = m_keys[size_t(index)];
+    return toPixels(k.rect2.isEmpty() ? k.rect : k.rect.united(k.rect2)).toAlignedRect();
+}
+
+QRectF KeyDeck::toPixels(const QRectF &r) const
+{
     const qreal u = unit();
-    const QRectF r = m_keys[size_t(index)].rect;
-    return QRectF(kPad + r.x() * u, kPad + r.y() * u, r.width() * u, r.height() * u).toAlignedRect();
+    return QRectF(kPad + r.x() * u, kPad + r.y() * u, r.width() * u, r.height() * u);
+}
+
+bool KeyDeck::hits(int index, const QPoint &pos) const
+{
+    const Key &k = m_keys[size_t(index)];
+    return toPixels(k.rect).toAlignedRect().contains(pos)
+           || (!k.rect2.isEmpty() && toPixels(k.rect2).toAlignedRect().contains(pos));
 }
 
 int KeyDeck::keyAt(const QPoint &pos) const
 {
     for (int i = 0; i < int(m_keys.size()); ++i)
-        if (keyRect(i).contains(pos))
+        if (hits(i, pos))
             return i;
     return -1;
 }
@@ -274,8 +286,20 @@ int KeyDeck::heightForWidth(int w) const
     return int(e.height() * u) + 2 * kPad;
 }
 
-void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, bool selected, const QPalette &pal)
+void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, bool selected, const QPalette &pal,
+                       const QRectF &r2)
 {
+    // The cap's outline: one rounded rectangle, or the union of two (a two-row Enter), each shrunk the same way.
+    const auto shape = [&](qreal l, qreal t, qreal rr, qreal b, qreal radius) {
+        QPainterPath path;
+        path.addRoundedRect(r.adjusted(l, t, rr, b), radius, radius);
+        if (!r2.isEmpty()) {
+            QPainterPath second;
+            second.addRoundedRect(r2.adjusted(l, t, rr, b), radius, radius);
+            path = path.united(second);
+        }
+        return path;
+    };
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     if (k.absent && !k.modifier)
@@ -302,20 +326,21 @@ void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, b
     };
     p.setPen(Qt::NoPen);
     p.setBrush(selected ? pal.color(QPalette::Highlight) : towardsText(0.45));
-    p.drawRoundedRect(r, radius, radius);
-    QRectF face = selected ? r.adjusted(2, 2, -2, -2) : r.adjusted(0, 0, 0, -qMax(2.0, unit * 0.06));
+    p.drawPath(shape(0, 0, 0, 0, radius));
+    const qreal edge = qMax(2.0, unit * 0.06);
+    const QRectF face = selected ? r.adjusted(2, 2, -2, -2) : r.adjusted(0, 0, 0, -edge);
     p.setBrush(fill);
     if (k.dead)
         p.setPen(QPen(pal.color(QPalette::Link), 1.5, Qt::DashLine));
     else if (!selected)
         p.setPen(QPen(towardsText(ui::highContrast() ? 1.0 : 0.3), 1)); // a contrast theme: the outline in full
-    p.drawRoundedRect(face.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1, radius - 1);
+    p.drawPath(selected ? shape(2.5, 2.5, -2.5, -2.5, radius - 1) : shape(0.5, 0.5, -0.5, -edge - 0.5, radius - 1));
 
     const QColor text = k.dead ? pal.color(QPalette::Link)
                         : k.fallback ? pal.color(QPalette::PlaceholderText)
                                      : pal.color(QPalette::ButtonText);
     QFont f = p.font();
-    const bool small = k.modifier || k.label.size() > 2;
+    const bool small = k.modifier || k.name || k.label.size() > 2;
     f.setPixelSize(qMax(7, int(unit * (small ? 0.24 : 0.40))));
     f.setItalic(k.fallback);
     p.setFont(f);
@@ -354,10 +379,14 @@ void KeyDeck::paintEvent(QPaintEvent *)
     const qreal u = unit();
     const int sel = indexOf(m_selected);
     for (int i = 0; i < int(m_keys.size()); ++i) {
-        QRectF r = keyRect(i);
-        if (i == m_hover && i != sel)
-            r.adjust(0, -1, 0, -1);
-        paintCap(p, r, m_keys[size_t(i)], u, i == sel, pal);
+        const Key &k = m_keys[size_t(i)];
+        QRectF r = toPixels(k.rect).toAlignedRect();
+        QRectF r2 = k.rect2.isEmpty() ? QRectF() : QRectF(toPixels(k.rect2).toAlignedRect());
+        if (i == m_hover && i != sel) {
+            r.translate(0, -1);
+            r2.translate(0, -1);
+        }
+        paintCap(p, r, k, u, i == sel, pal, r2);
     }
     if (hasFocus()) {
         QStyleOptionFocusRect o;

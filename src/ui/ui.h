@@ -77,22 +77,37 @@ protected:
 };
 
 // A row of tabs that picks what the page below shows (layers, layer sets), sized like WinUI's SelectorBar: a tab is
-// its text with 12 px on either side (SelectorBarItemPadding 12,10,12,7) and has no minimum width. A style that gives
-// more keeps no more than that (WinUI3Style gives TabView's 100 px minimum); one that gives less keeps its own. The
-// text is measured in DemiBold, the selected tab's weight, so selecting a tab never elides it.
+// its text with 12 px on either side (SelectorBarItemPadding 12,10,12,7) and has no minimum width. The text is
+// measured in the font the tab is drawn with: the bar's own font, set on the bar (WinUI3Style draws labels of a bar
+// without an explicit font smaller than the font it reports, which left the longer tabs wider than their text), in
+// DemiBold for the selected tab where the style draws it so (WinUI3Style); Qt lays the bar out again when the
+// selected tab's size changes.
 class SelectorTabs : public QTabBar
 {
 public:
-    using QTabBar::QTabBar;
+    explicit SelectorTabs(QWidget *parent = nullptr) : QTabBar(parent)
+    {
+        QFont f = font();
+        f.setWeight(f.weight()); // marks the font as the bar's own
+        setFont(f);
+    }
     static constexpr int Padding = 12;
+
+    // The font tab index is drawn with.
+    QFont labelFont(int index) const
+    {
+        QFont f = font();
+        static const bool boldSelected = QApplication::style()->name().compare(QLatin1String("winui3"), Qt::CaseInsensitive) == 0;
+        if (boldSelected && index == currentIndex())
+            f.setWeight(QFont::DemiBold);
+        return f;
+    }
 
 protected:
     QSize tabSizeHint(int index) const override
     {
         QSize s = QTabBar::tabSizeHint(index);
-        QFont bold = font();
-        bold.setWeight(QFont::DemiBold);
-        s.setWidth(qMin(s.width(), QFontMetrics(bold).horizontalAdvance(tabText(index)) + 2 * Padding));
+        s.setWidth(QFontMetrics(labelFont(index)).horizontalAdvance(tabText(index)) + 2 * Padding);
         return s;
     }
     QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }

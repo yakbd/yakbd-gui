@@ -20,11 +20,13 @@ public:
     struct Key {
         QString id;          // the position or key id (what the deck selects by)
         QRectF rect;         // in key units
+        QRectF rect2;        // a second part of the cap (a two-row Enter), overlapping rect; empty for most keys
         QString label;       // what it shows
         QString corner;      // small text top left (the position name)
         QString mark;        // small text top right ("none", "key", ...)
         bool dead = false;   // a dead key: link colour and an outline
         bool modifier = false;
+        bool name = false;     // the label is the key's printed name (Esc, F1): small, like a modifier's
         bool absent = false; // not in the file: drawn faded
         bool fallback = false; // the label comes from another layer: italic, placeholder colour
         QString tip;
@@ -37,7 +39,7 @@ public:
     int indexOf(const QString &id) const;
     QString selected() const { return m_selected; }
     void setSelected(const QString &id);
-    // The key's rectangle in widget pixels.
+    // The key's bounding rectangle in widget pixels (both parts of a two-row Enter).
     QRect keyRect(int index) const;
     int keyAt(const QPoint &pos) const;
     // The accessible name of a key: "KeyQ, q" (position, then what it types).
@@ -48,8 +50,9 @@ public:
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int w) const override;
 
-    // Draws one key cap; the legend uses it too.
-    static void paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, bool selected, const QPalette &pal);
+    // Draws one key cap; the legend uses it too. r2: the cap's second part in pixels (a two-row Enter), or empty.
+    static void paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, bool selected, const QPalette &pal,
+                         const QRectF &r2 = {});
 
 signals:
     void selectedChanged(const QString &id);
@@ -74,6 +77,8 @@ private:
     friend class KeyDeckAccessible;
     qreal unit() const;
     QSizeF extent() const; // the keys' bounding size in units
+    QRectF toPixels(const QRectF &units) const;
+    bool hits(int index, const QPoint &pos) const;
     QAccessibleInterface *childInterface(int index);
     void dropChildInterfaces();
     void notifySelection();

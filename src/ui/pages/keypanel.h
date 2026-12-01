@@ -58,6 +58,8 @@ private:
     QVariantMap m_pos;
 
     QStackedLayout *m_stack;
+    bool m_modifierOnly = false; // a modifier position without bindings: no binding editor (SPEC §19)
+    QLabel *m_kindLabel, *m_modifierNote;
     QLabel *m_title, *m_notDeclared, *m_layerHeading, *m_jsonNote, *m_textLabel, *m_cpLabel, *m_refLabel, *m_refNote;
     QComboBox *m_kind, *m_ref;
     QPushButton *m_showJson, *m_openDeadKey;

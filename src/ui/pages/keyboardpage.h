@@ -5,6 +5,7 @@
 
 #include "ui/page.h"
 
+class QCheckBox;
 class QLabel;
 class QTabBar;
 class QToolButton;
@@ -13,6 +14,7 @@ class QScrollArea;
 
 namespace kbl {
 
+class AppSettings;
 class KblDocument;
 class KeyDeckView;
 class KeyPanel;
@@ -22,7 +24,8 @@ class KeyboardPage : public Page
     Q_OBJECT
 
 public:
-    explicit KeyboardPage(KblDocument *doc, QWidget *parent = nullptr);
+    // settings: where Show All Keys is remembered (none: not remembered).
+    explicit KeyboardPage(KblDocument *doc, AppSettings *settings = nullptr, QWidget *parent = nullptr);
 
     // /hardware/layers/N[/bindings/Position] and /positions/Position.
     void select(const QString &pointer) override;
@@ -49,6 +52,7 @@ private:
     QLabel *m_noLayers;
     KeyDeckView *m_deck;
     QWidget *m_legend;
+    QCheckBox *m_showAll;
     QWidget *m_panelBox;
     KeyPanel *m_panel;
 };

@@ -24,6 +24,8 @@ class AppSettings : public QObject
     // Preferences › "Check for updates automatically" (default on; a packager or administrator sets another default
     // in the platform settings: it is written to the user's settings only when the person changes it).
     Q_PROPERTY(bool checkUpdates READ checkUpdates WRITE setCheckUpdates NOTIFY checkUpdatesChanged)
+    // The Keyboard page shows every key of a full-size keyboard, also those the layout does not use yet.
+    Q_PROPERTY(bool showAllKeys READ showAllKeys WRITE setShowAllKeys NOTIFY showAllKeysChanged)
     Q_PROPERTY(QString platform READ platform CONSTANT)
     Q_PROPERTY(QString style READ style)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -61,6 +63,8 @@ public:
 
     bool checkUpdates() const { return m_checkUpdates; }
     void setCheckUpdates(bool on);
+    bool showAllKeys() const { return m_showAllKeys; }
+    void setShowAllKeys(bool on);
     // The update check's memory (updatecheck.h): the time of the last check, what it found ({current, latest,
     // newer}) and the newer version the person dismissed.
     QDateTime updateCheckedAt() const { return m_updateCheckedAt; }
@@ -95,6 +99,7 @@ signals:
     void lastFolderChanged();
     void targetChanged();
     void checkUpdatesChanged();
+    void showAllKeysChanged();
 
 private:
     void store();
@@ -105,6 +110,7 @@ private:
     QVariantMap m_outputFolders; // dialog -> folder
     QString m_target = QStringLiteral("windows");
     bool m_checkUpdates = true;
+    bool m_showAllKeys = false;
     QDateTime m_updateCheckedAt;
     QVariantMap m_updateFound;
     QString m_updateDismissed;
