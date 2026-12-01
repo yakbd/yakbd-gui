@@ -237,8 +237,9 @@ int main(int argc, char *argv[])
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
     QCommandLineOption checkUpdates(QStringLiteral("check-updates"), QStringLiteral("Check for updates after start, as Help › Check for Updates… does."));
     QCommandLineOption picker(QStringLiteral("picker"), QStringLiteral("Open the character picker with QUERY for the selected key's Code points (with --grab: also FILE-picker.png)."), QStringLiteral("query"));
+    QCommandLineOption showAllKeys(QStringLiteral("show-all-keys"), QStringLiteral("Keyboard page: show all keys for this run, as its Show all keys box does."));
     cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt,
-                   checkUpdates, picker});
+                   checkUpdates, picker, showAllKeys});
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
@@ -248,6 +249,8 @@ int main(int argc, char *argv[])
     settings.setStyleName(app.style()->name(), app.style());
     if (cl.isSet(appearance))
         settings.setAppearance(cl.value(appearance));
+    if (cl.isSet(showAllKeys))
+        settings.setShowAllKeys(true);
     settings.apply();
     // A contrast theme switched on or off while the editor runs: the style follows (Fusion under high contrast).
     QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged,

@@ -1,5 +1,6 @@
 #include "keygeometry.h"
 
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -12,6 +13,7 @@ namespace {
 constexpr qreal kMainWidth = 15;  // the main block of a 104/105-key keyboard
 constexpr qreal kClusterGap = 0.25; // between the main block, the navigation block and the number pad
 constexpr qreal kRowGap = 0.5;      // below the function row, above the keys that have no place
+constexpr qreal kGroupGap = 0.5;    // between the groups of keys below the keyboard
 
 QString s(const char *id)
 {
@@ -22,6 +24,70 @@ QString s(const char *id)
 qreal functionKeyX(int n)
 {
     return 2 + (n - 1) + 0.5 * ((n - 1) / 4);
+}
+
+// The number pad's extra keys: the four of the line above it first, in their places.
+const QStringList kPadExtras{"NumpadEqual",       "NumpadParenLeft",      "NumpadParenRight",   "NumpadBackspace",
+                             "NumpadComma",       "NumpadClear",          "NumpadClearEntry",   "NumpadHash",
+                             "NumpadStar",        "NumpadMemoryStore",    "NumpadMemoryRecall", "NumpadMemoryClear",
+                             "NumpadMemoryAdd",   "NumpadMemorySubtract"};
+
+// The groups below the keyboard, in this order, each with its keys' order (W3C code names; names a group does not
+// list follow its listed ones alphabetically).
+enum Group { Media, Browser, Launch, System, International, NumberPad, Other, ScanCodes, kGroupCount };
+const QStringList kGroupOrder[kGroupCount] = {
+    {"MediaTrackPrevious", "MediaPlayPause", "MediaTrackNext", "MediaStop", "MediaPlay", "MediaPause", "MediaRecord",
+     "MediaRewind", "MediaFastForward", "MediaSelect"},
+    {"BrowserBack", "BrowserForward", "BrowserRefresh", "BrowserStop", "BrowserSearch", "BrowserFavorites",
+     "BrowserHome"},
+    {"LaunchMail", "LaunchApp1", "LaunchApp2"},
+    {"Power", "Sleep", "WakeUp", "Eject", "SysRq", "Break", "Fn", "FnLock"},
+    {"IntlBackslash", "IntlYen", "IntlRo", "NonConvert", "Convert", "KanaMode", "Lang1", "Lang2", "Lang3", "Lang4",
+     "Lang5", "Hiragana", "Katakana"},
+    kPadExtras,
+    {},
+    {},
+};
+
+qsizetype orderIn(const QStringList &order, const QString &id)
+{
+    const qsizetype i = order.indexOf(id);
+    return i < 0 ? order.size() : i;
+}
+
+// A position named by its scan code ("sc5A", "scE021"): the code's value, else -1.
+qint64 scanCodeValue(const QString &id)
+{
+    static const QRegularExpression re(QStringLiteral("^sc([0-9A-Fa-f]{1,8})$"));
+    const QRegularExpressionMatch m = re.match(id);
+    return m.hasMatch() ? m.captured(1).toLongLong(nullptr, 16) : -1;
+}
+
+int groupOf(const QString &id)
+{
+    for (int g = 0; g < kGroupCount; ++g)
+        if (kGroupOrder[g].contains(id))
+            return g;
+    const auto starts = [&](const char *p) { return id.startsWith(QLatin1String(p)); };
+    if (starts("Audio") || starts("Media"))
+        return Media;
+    if (starts("Browser"))
+        return Browser;
+    if (starts("Launch"))
+        return Launch;
+    if (starts("Intl") || starts("Lang"))
+        return International;
+    if (starts("Numpad"))
+        return NumberPad;
+    return scanCodeValue(id) >= 0 ? ScanCodes : Other;
+}
+
+bool before(int group, const QString &a, const QString &b)
+{
+    if (group == ScanCodes)
+        return scanCodeValue(a) < scanCodeValue(b);
+    const qsizetype ia = orderIn(kGroupOrder[group], a), ib = orderIn(kGroupOrder[group], b);
+    return ia != ib ? ia < ib : a < b;
 }
 
 } // namespace
@@ -50,12 +116,16 @@ QList<QList<PlacedKey>> placeHardwareKeys(const QList<QStringList> &formRows, co
     QStringList high;
     for (int i = 13; i <= 24; ++i)
         high << QStringLiteral("F%1").arg(i);
+    // The volume keys (Mute, Down, Up) share that row, above PrintScreen, ScrollLock and Pause, as on many full-size
+    // keyboards; the row is there when either is.
+    const QStringList volume{s("AudioVolumeMute"), s("AudioVolumeDown"), s("AudioVolumeUp")};
+    const bool volumeKeys = any(volume);
     qreal y = 0;
-    if (any(high)) {
+    if (any(high))
         for (int i = 13; i <= 24; ++i)
             put(QStringLiteral("F%1").arg(i), functionKeyX(i - 12), y);
+    if (any(high) || volumeKeys)
         y += 1;
-    }
     const qreal fnY = y;
     put(s("Escape"), 0, fnY);
     for (int i = 1; i <= 12; ++i)
@@ -194,13 +264,16 @@ QList<QList<PlacedKey>> placeHardwareKeys(const QList<QStringList> &formRows, co
         put(s("ArrowDown"), navX + 1, top + 4);
         put(s("ArrowRight"), navX + 2, top + 4);
     }
+    if (volumeKeys)
+        for (int i = 0; i < 3; ++i)
+            put(volume[i], navX + i, 0);
     // The number pad: tall + and Enter, wide 0. ABNT2 splits the + to make room for its NumpadComma.
     QStringList pad{s("NumLock"), s("NumpadDivide"), s("NumpadMultiply"), s("NumpadSubtract"), s("NumpadAdd"),
                     s("NumpadEnter"), s("NumpadDecimal")};
     for (int i = 0; i <= 9; ++i)
         pad << QStringLiteral("Numpad%1").arg(i);
+    const qreal px = nav ? navX + 3 + kClusterGap : navX;
     if (any(pad)) {
-        const qreal px = nav ? navX + 3 + kClusterGap : navX;
         put(s("NumLock"), px, top);
         put(s("NumpadDivide"), px + 1, top);
         put(s("NumpadMultiply"), px + 2, top);
@@ -216,19 +289,64 @@ QList<QList<PlacedKey>> placeHardwareKeys(const QList<QStringList> &formRows, co
         put(s("NumpadDecimal"), px + 2, top + 4);
     }
 
-    // Everything else the file has, in file order, below the keyboard.
+    // The number pad's extra keys on the line above it, which a 104/105-key keyboard leaves empty: =, (, ) and its
+    // own Backspace in that order (Microsoft's Natural Ergonomic Keyboard 4000), others in the free places.
+    QStringList padExtras;
+    if (everything)
+        padExtras << s("NumpadEqual");
+    for (const QString &id : known)
+        if (id.startsWith(QLatin1String("Numpad")) && !placed.contains(id) && !padExtras.contains(id))
+            padExtras << id;
+    std::stable_sort(padExtras.begin(), padExtras.end(), [](const QString &a, const QString &b) {
+        return orderIn(kPadExtras, a) < orderIn(kPadExtras, b);
+    });
+    {
+        QList<bool> used(4, false);
+        QStringList free;
+        for (const QString &id : padExtras) {
+            const int slot = int(orderIn(kPadExtras, id));
+            if (slot < 4 && !used[slot]) {
+                used[slot] = true;
+                put(id, px + slot, fnY);
+            } else {
+                free << id;
+            }
+        }
+        for (int slot = 0; slot < 4 && !free.isEmpty(); ++slot)
+            if (!used[slot])
+                put(free.takeFirst(), px + slot, fnY);
+    }
+
+    // Everything else the file has, below the keyboard in groups (media, browser, launch, system, international,
+    // number pad, other names, scan codes), half a key between groups, each in a fixed order.
     qreal width = 0;
     for (const PlacedKey &k : all)
         width = std::max(width, k.bounds().right());
-    const int perRow = std::max(1, int(std::floor(width)));
-    QStringList rest;
+    QList<QStringList> groups(kGroupCount);
     for (const QString &id : known)
         if (!placed.contains(id))
-            rest << id;
-    for (int i = 0; i < rest.size(); ++i) {
-        if (i == 0)
-            bottom += kRowGap;
-        put(rest[i], i % perRow, bottom + i / perRow);
+            groups[groupOf(id)] << id;
+    qreal gx = 0, gy = bottom + kRowGap;
+    for (int g = 0; g < kGroupCount; ++g) {
+        QStringList &ids = groups[g];
+        if (ids.isEmpty())
+            continue;
+        std::stable_sort(ids.begin(), ids.end(), [g](const QString &a, const QString &b) { return before(g, a, b); });
+        if (gx > 0) {
+            gx += kGroupGap;
+            if (gx + ids.size() > width + 1e-9) { // a group that does not fit starts a new line
+                gx = 0;
+                gy += 1;
+            }
+        }
+        for (const QString &id : ids) {
+            if (gx > 0 && gx + 1 > width + 1e-9) {
+                gx = 0;
+                gy += 1;
+            }
+            put(id, gx, gy);
+            gx += 1;
+        }
     }
 
     // Rows by the top of each key, keys left to right: the reading and Tab order of assistive technology.

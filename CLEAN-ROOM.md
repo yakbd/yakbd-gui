@@ -19,6 +19,10 @@ which the editor runs. This file records what the editor's authors read.
 | [`JulienMaille/WinUI3Style`](https://github.com/JulienMaille/WinUI3Style), [`stdware/qwindowkit`](https://github.com/stdware/qwindowkit), [`microsoft/fluentui-system-icons`](https://github.com/microsoft/fluentui-system-icons) at the commits pinned in `tools/windows-pins.cmake` and NOTICE | their READMEs, examples and build options; WinUI3Style's style keys, dynamic properties and header painting (to keep its labels whole); WinUI3Style's source at its pinned commit and the commits after it (its `themeMode` property and where it takes light or dark from, its popup surface, acrylic re-arm and menu open animation: to set the editor's appearance on it and to explain how a menu's first frames look; LGPL, nothing copied); the icon SVGs (copied unchanged) |
 | GitHub releases of CMake, AppImage `appimagetool` and `type2-runtime`, libfuse 3.15.0 | build and packaging tools, pinned by SHA-256; the runtime's LICENSE and libfuse's LGPL-2.1 text copied to `third_party/licenses/`; the runtime's build script read to list the libraries it embeds |
 | gnu.org, the Unicode licence | the licence texts in `third_party/licenses/`, unchanged |
+| W3C, [UI Events KeyboardEvent code Values](https://www.w3.org/TR/uievents-code/) (read 2026-12-01) | the code names of the Numpad section (NumpadEqual, NumpadComma, NumpadParenLeft/Right and NumpadBackspace "found on the Microsoft Natural Keyboard", NumpadClear, NumpadHash, NumpadStar, the memory keys), the Media keys section (Audio*, Media*, Browser*, Launch*, Eject, Power, Sleep, WakeUp; "these keys do not have a standard location"), Lang1-Lang5, Hiragana, Katakana, Fn, FnLock, and where IntlYen (between = and Backspace) and IntlRo (between / and right Shift) sit: the groups and their order on the Keyboard page |
+| Reviews and retailer listings of Microsoft's Natural Ergonomic Keyboard 4000 (a web search, 2026-12-01; e.g. blog.codinghorror.com "Keyboarding: Microsoft Natural Ergonomic 4000") | its four keys above the number pad (=, ( , ) and a Backspace): the line above the Keyboard page's number pad |
+| Wikipedia, "Apple keyboards"; Apple support pages "Magic Keyboard with Numeric Keypad" (a web search, 2026-12-01) | that Apple's full-size keyboards have a Clear key in Num Lock's place and an = key on the number pad (the exact place was not found) |
+| USB HID Usage Tables 1.5 (usb.org, fetched 2026-12-01) | fetched, but its Keyboard/Keypad page could not be read here as text: nothing used |
 
 ## Not read
 
@@ -31,6 +35,11 @@ which the editor runs. This file records what the editor's authors read.
 - The keyboard picture draws the file's own `forms` rows, or CLDR's implied `us` or `iso` form as SPEC Appendix A
   translates them, and adds the keys around that block (Tab, Shift, Space and so on) by their W3C `code` names.
   Key widths are ordinary presentation choices, not data.
+  Where keys outside the 104/105-key set go is presentation only, chosen to look like a plausible keyboard: the
+  volume keys above PrintScreen, ScrollLock and Pause (as on many full-size keyboards; the W3C names no place), the
+  number pad's =, (, ) and Backspace on the line above it (the Natural Ergonomic Keyboard 4000), the rest below the
+  keyboard grouped by their W3C names. A position named after its scan code (`sc5A`) is only sorted by the number
+  in its name; the editor gives it no meaning.
 - Which positions are shown as modifiers (Shift, Control, Alt, Meta, Caps Lock by W3C name, and the file's
   `customModifiers`) only changes how a key is drawn.
 - The editor never writes a value it computed for a target: "Pin Windows Defaults" (and "Pin macOS Defaults", ...)

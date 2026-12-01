@@ -221,6 +221,73 @@ private slots:
         }
     }
 
+    // Keys outside the 104/105-key set: the volume keys above PrintScreen-Pause, the number pad's extras on the line
+    // above it, everything else below the keyboard in groups half a key apart, each in its fixed order.
+    void keyboardGeometryHomes()
+    {
+        const QList<QStringList> us{
+            {"Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"},
+            {"KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight", "Backslash"},
+            {"KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote"},
+            {"KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash"},
+            {"Space"}};
+        const auto place = [&](const QStringList &known, bool everything = false) {
+            QHash<QString, QRectF> k;
+            QStringList order;
+            for (const auto &row : placeHardwareKeys(us, QStringLiteral("us"), known, everything))
+                for (const PlacedKey &p : row) {
+                    k.insert(p.id, p.bounds());
+                    order << p.id;
+                }
+            return qMakePair(k, order);
+        };
+        const QStringList below{"scE021", "MediaStop", "Sleep", "sc7C", "BrowserHome", "IntlRo", "Foo", "SysRq",
+                                "LaunchMail", "MediaPlayPause", "NonConvert", "BrowserBack", "sc5A"};
+        const auto [k, order] = place(QStringList{"F13", "PrintScreen", "Numpad1", "AudioVolumeUp", "NumpadComma",
+                                                  "NumpadParenLeft", "NumpadEqual"} + below);
+        // Mute, Down, Up above PrintScreen, ScrollLock, Pause, in the row of F13-F24.
+        int i = 0;
+        for (const char *v : {"AudioVolumeMute", "AudioVolumeDown", "AudioVolumeUp"}) {
+            const QRectF under = k.value(QStringList{"PrintScreen", "ScrollLock", "Pause"}[i++]);
+            QCOMPARE(k.value(QLatin1String(v)).x(), under.x());
+            QCOMPARE(k.value(QLatin1String(v)).bottom(), under.top());
+            QCOMPARE(k.value(QLatin1String(v)).top(), k.value(QStringLiteral("F13")).top());
+        }
+        // = and ( in their places over the number pad's first columns, the comma in the next free one.
+        const QRectF numLock = k.value(QStringLiteral("NumLock"));
+        QCOMPARE(k.value(QStringLiteral("NumpadEqual")).x(), numLock.x());
+        QCOMPARE(k.value(QStringLiteral("NumpadParenLeft")).x(), numLock.x() + 1);
+        QCOMPARE(k.value(QStringLiteral("NumpadComma")).x(), numLock.x() + 2);
+        QCOMPARE(k.value(QStringLiteral("NumpadEqual")).top(), k.value(QStringLiteral("F1")).top());
+        // Below: media, browser, launch, system, international, other names, scan codes (by value).
+        const QStringList expected{"MediaPlayPause", "MediaStop", "BrowserBack", "BrowserHome", "LaunchMail", "Sleep",
+                                   "SysRq", "IntlRo", "NonConvert", "Foo", "sc5A", "sc7C", "scE021"};
+        QCOMPARE(order.mid(order.size() - expected.size()), expected);
+        QVERIFY(k.value(QStringLiteral("MediaPlayPause")).top() >= k.value(QStringLiteral("Space")).bottom() + 0.5);
+        QCOMPARE(k.value(QStringLiteral("MediaPlayPause")).x(), 0.0);
+        for (int j = 1; j < expected.size(); ++j) {
+            const QRectF a = k.value(expected[j - 1]), b = k.value(expected[j]);
+            if (a.top() != b.top())
+                continue; // a new line
+            const bool sameGroup = QSet<QString>{"MediaStop", "BrowserHome", "SysRq", "NonConvert", "sc7C", "scE021"}
+                                       .contains(expected[j]);
+            QCOMPARE(b.left() - a.right(), sameGroup ? 0.0 : 0.5);
+        }
+
+        // No F13-F24 and no navigation block: the volume keys still get a row above the function row.
+        const auto [v, vOrder] = place({"AudioVolumeMute"});
+        QCOMPARE(v.value(QStringLiteral("AudioVolumeMute")).top(), 0.0);
+        QCOMPARE(v.value(QStringLiteral("AudioVolumeUp")).top(), 0.0);
+        QCOMPARE(v.value(QStringLiteral("Escape")).top(), 1.0);
+        QCOMPARE(v.value(QStringLiteral("AudioVolumeMute")).x(), 15.25);
+        QVERIFY(!v.contains(QStringLiteral("PrintScreen")) && !v.contains(QStringLiteral("F13")));
+        // Show All Keys: the volume keys and = have a home, so they show too; the groups below stay the file's.
+        const auto [e, eOrder] = place({}, true);
+        QCOMPARE(e.value(QStringLiteral("AudioVolumeMute")).x(), e.value(QStringLiteral("PrintScreen")).x());
+        QCOMPARE(e.value(QStringLiteral("NumpadEqual")).x(), e.value(QStringLiteral("NumLock")).x());
+        QVERIFY(!e.contains(QStringLiteral("MediaStop")));
+    }
+
     void bindingsAndFallback()
     {
         KblDocument doc;

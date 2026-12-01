@@ -78,6 +78,7 @@ theme's on Linux; Fusion under Windows high contrast). The editor takes these op
 | `--grab out.png` | take a screenshot and quit |
 | `--appearance light\|dark` | force the appearance |
 | `--page NAME`, `--select POINTER` | open a page, select a key or field |
+| `--show-all-keys` | the Keyboard page shows all keys for this run (its Show all keys box) |
 | `--validate` | validate at start |
 | `--target NAME`, `--build DIR` | pick a target; build everything for it into a folder ([targets](targets.md)) |
 
