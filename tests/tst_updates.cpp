@@ -9,6 +9,7 @@
 #include "kbldocument.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
+#include "ui/asker.h"
 #include "ui/mainwindow.h"
 #include "ui/settingswindow.h"
 #include "updatecheck.h"
@@ -16,12 +17,16 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QStyle>
 #include <QTest>
+#include <QThread>
+#include <QSignalSpy>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -57,6 +62,7 @@ class ReleaseServer : public QTcpServer
 {
 public:
     QByteArray body;
+    QMap<QByteArray, QByteArray> files; // by request path, instead of body
     int requests = 0;
     QByteArray lastRequest;
 
@@ -65,12 +71,16 @@ public:
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = nextPendingConnection()) {
                 connect(s, &QTcpSocket::readyRead, s, [this, s] {
-                    lastRequest += s->readAll();
-                    if (!lastRequest.contains("\r\n\r\n"))
+                    const QByteArray req = s->property("request").toByteArray() + s->readAll();
+                    s->setProperty("request", req);
+                    if (!req.contains("\r\n\r\n"))
                         return;
+                    lastRequest = req;
                     ++requests;
+                    const QByteArray path = req.split(' ').value(1);
+                    const QByteArray b = files.contains(path) ? files.value(path) : body;
                     s->write("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
-                             + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                             + QByteArray::number(b.size()) + "\r\n\r\n" + b);
                     s->disconnectFromHost();
                 });
                 connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
@@ -80,6 +90,26 @@ public:
     QByteArray url() const { return "http://127.0.0.1:" + QByteArray::number(serverPort()) + "/release.json"; }
 };
 #endif
+
+// Answers "Do you want to save the changes?" with next, and counts the questions.
+class ScriptedAsker : public Asker
+{
+public:
+    Unsaved next = Unsaved::Cancel;
+    int asked = 0;
+    void unsaved(QWidget *, const QString &, std::function<void(Unsaved)> done) override
+    {
+        ++asked;
+        done(next);
+    }
+    void openFile(QWidget *, const QString &, const QString &, const QStringList &, PathDone done) override { done({}); }
+    void saveFile(QWidget *, const QString &, const QString &, const QStringList &, const QString &, PathDone done) override
+    {
+        done({});
+    }
+    void folder(QWidget *, const QString &, const QString &, PathDone done) override { done({}); }
+    void error(QWidget *, const QString &) override {}
+};
 
 } // namespace
 
@@ -102,6 +132,7 @@ class TestUpdates : public QObject
         {
             settings.setCliPath(QCoreApplication::applicationFilePath());
             check.setVersion(QStringLiteral("0.4.0"));
+            check.setDownloads(false); // Download opens the release page; the download tests switch it on
             check.setOpener([this](const QUrl &u) {
                 opened << u;
                 return true;
@@ -327,6 +358,7 @@ private slots:
         MainWindow win(&doc, &report, &schema, &cli, &settings);
         QList<QUrl> opened;
         win.updates()->setVersion(QStringLiteral("0.4.0"));
+        win.updates()->setDownloads(false);
         win.updates()->setOpener([&opened](const QUrl &u) {
             opened << u;
             return true;
@@ -397,6 +429,7 @@ private slots:
         cli.locate();
         MainWindow win(&doc, &report, &schema, &cli, &settings);
         win.updates()->setVersion(QStringLiteral("0.4.0"));
+        win.updates()->setDownloads(false);
         win.resize(1000, 640);
         win.show();
         QVERIFY(QTest::qWaitForWindowExposed(&win));
@@ -436,6 +469,242 @@ private slots:
         QTRY_VERIFY(!win.findChild<QWidget *>(QStringLiteral("updateBar"))->isVisible());
         QVERIFY(QApplication::focusWidget());
         QCOMPARE(QApplication::focusWidget()->objectName(), QStringLiteral("sidebar"));
+    }
+
+    // Download and install with the fake yakbd: the command, progress, the downloaded file and what Install now and
+    // Show in folder open; failures (an error, a yakbd without -download) offer the release page.
+    void downloadAndInstall()
+    {
+        Fake f;
+        f.check.setDownloads(true);
+        f.check.setDownloadFolder(tmp.path());
+        QStringList started;
+        f.check.setStarter([&started](const QString &p) {
+            started << p;
+            return true;
+        });
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        f.check.checkNow();
+        QVERIFY(f.check.waitForFinished());
+        QCOMPARE(f.check.state(), UpdateCheck::State::Newer);
+
+        const QString file = QDir(tmp.path()).filePath(QStringLiteral("yakbd-gui-setup.exe"));
+        QByteArray final = answer("0.4.0", "0.4.1", true);
+        final.chop(1);
+        final += ",\"file\":\"" + file.toUtf8() + "\",\"kind\":\"setup\"}";
+        fakeAnswer("{\"event\":\"download\",\"part\":\"" + file.toUtf8() + ".part\",\"size\":1000}\n"
+                   "{\"event\":\"progress\",\"received\":500,\"size\":1000}\n{\"event\":\"later\"}\n"
+                   + final + "\n");
+        QSignalSpy progress(&f.check, &UpdateCheck::progressChanged);
+        f.check.download();
+        QCOMPARE(f.check.state(), UpdateCheck::State::Downloading);
+        QVERIFY(f.check.waitForFinished());
+        QCOMPARE(f.check.state(), UpdateCheck::State::Downloaded);
+        QVERIFY(progress.count() >= 2);
+        QCOMPARE(f.check.downloadInfo().file, file);
+        QCOMPARE(f.check.downloadInfo().kind, QStringLiteral("setup"));
+        QFile args(qEnvironmentVariable("YAKBD_FAKE_ARGS"));
+        QVERIFY(args.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(args.readAll().trimmed()),
+                 QStringLiteral("version -check -json -product editor -current 0.4.0 -download ") + QDir::toNativeSeparators(tmp.path()));
+        QVERIFY(f.opened.isEmpty()); // nothing opened by itself
+
+        f.check.checkNow(); // Help › Check for Updates… keeps the downloaded file's bar
+        QCOMPARE(f.check.state(), UpdateCheck::State::Downloaded);
+        QVERIFY(!f.check.running());
+        f.check.showInFolder();
+        QCOMPARE(f.opened.value(0), QUrl::fromLocalFile(tmp.path()));
+        QSignalSpy install(&f.check, &UpdateCheck::installRequested);
+        f.check.install();
+        QCOMPARE(install.count(), 1);
+        QVERIFY(f.check.launch());
+        QCOMPARE(f.opened.value(1), QUrl::fromLocalFile(file)); // the setup, opened as the file manager opens it
+        QVERIFY(started.isEmpty());
+
+        // An AppImage is started; a failed start says so.
+        final.replace("\"setup\"", "\"appimage\"");
+        fakeAnswer(final + "\n");
+        f.check.dismiss();
+        f.check.checkNow(); // the fake answers the check with the same line
+        QVERIFY(f.check.waitForFinished());
+        f.check.download();
+        QVERIFY(f.check.waitForFinished());
+        QCOMPARE(f.check.state(), UpdateCheck::State::Downloaded);
+        QVERIFY(f.check.launch());
+        QCOMPARE(started, QStringList{file});
+        f.check.setStarter([](const QString &) { return false; });
+        f.check.dismiss();
+        f.check.checkNow();
+        QVERIFY(f.check.waitForFinished());
+        f.check.download();
+        QVERIFY(f.check.waitForFinished());
+        QVERIFY(!f.check.launch());
+        QCOMPARE(f.check.state(), UpdateCheck::State::DownloadFailed);
+        QVERIFY(f.check.result().error.contains(QLatin1String("could not be started")));
+
+        // yakbd says why: the bar says it and offers the release page.
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        f.check.checkNow();
+        QVERIFY(f.check.waitForFinished());
+        QByteArray failed = answer("0.4.0", "0.4.1", true);
+        failed.chop(1);
+        failed += ",\"error\":\"downloading yakbd-gui-setup.exe: SHA-256 0f, release.json says 1e\"}\n";
+        fakeAnswer(failed, "yakbd version: downloading ...\n", 1);
+        f.check.download();
+        QVERIFY(f.check.waitForFinished());
+        QCOMPARE(f.check.state(), UpdateCheck::State::DownloadFailed);
+        QCOMPARE(f.check.result().error, QStringLiteral("downloading yakbd-gui-setup.exe: SHA-256 0f, release.json says 1e"));
+        f.opened.clear();
+        f.check.openReleasePage();
+        QCOMPARE(f.opened, (QList<QUrl>{QUrl(QStringLiteral("https://github.com/yakbd/yakbd-gui/releases/tag/v0.4.1"))}));
+
+        // A yakbd before 0.6.0: no -download.
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        f.check.checkNow();
+        QVERIFY(f.check.waitForFinished());
+        fakeAnswer({}, "flag provided but not defined: -download\nUsage: ...\n", 2);
+        f.check.download();
+        QVERIFY(f.check.waitForFinished());
+        QCOMPARE(f.check.state(), UpdateCheck::State::DownloadFailed);
+        QCOMPARE(f.check.result().error, QStringLiteral("yakbd cannot download (flag provided but not defined: -download)"));
+    }
+
+    // Cancel stops yakbd and deletes the partial file it named; the bar offers the newer version again.
+    void downloadCancel()
+    {
+        Fake f;
+        f.check.setDownloads(true);
+        f.check.setDownloadFolder(tmp.path());
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        f.check.checkNow();
+        QVERIFY(f.check.waitForFinished());
+        const QString part = QDir(tmp.path()).filePath(QStringLiteral("yakbd-gui-setup.exe.part"));
+        fakeAnswer("{\"event\":\"download\",\"part\":\"" + part.toUtf8() + "\",\"size\":1000}\n");
+        qputenv("YAKBD_FAKE_TOUCH", part.toLocal8Bit());
+        qputenv("YAKBD_FAKE_SLEEP_MS", "20000");
+        f.check.download();
+        QTRY_COMPARE(f.check.downloadInfo().part, part);
+        QVERIFY(QFile::exists(part));
+        f.check.cancelDownload();
+        qunsetenv("YAKBD_FAKE_TOUCH");
+        qunsetenv("YAKBD_FAKE_SLEEP_MS");
+        QCOMPARE(f.check.state(), UpdateCheck::State::Newer);
+        QVERIFY(!f.check.running());
+        QVERIFY(!QFile::exists(part));
+    }
+
+    // In the window: the bar's buttons through the download, and Install now closes the window (no unsaved changes).
+    void installInWindow()
+    {
+        AppSettings settings;
+        settings.setStyleName(qApp->style()->name());
+        settings.setCliPath(QCoreApplication::applicationFilePath());
+        settings.apply();
+        KblDocument doc;
+        ReportModel report;
+        SchemaModel schema;
+        Cli cli(&doc, &report, &settings);
+        cli.locate();
+        MainWindow win(&doc, &report, &schema, &cli, &settings);
+        QList<QUrl> opened;
+        win.updates()->setVersion(QStringLiteral("0.4.0"));
+        win.updates()->setDownloads(true);
+        win.updates()->setDownloadFolder(tmp.path());
+        win.updates()->setOpener([&opened](const QUrl &u) {
+            opened << u;
+            return true;
+        });
+        win.resize(1000, 640);
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        auto *bar = win.findChild<QWidget *>(QStringLiteral("updateBar"));
+        const auto button = [bar](const char *name) { return bar->findChild<QPushButton *>(QLatin1String(name)); };
+        auto *text = bar->findChild<QLabel *>(QStringLiteral("updateText"));
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        win.updates()->checkNow();
+        QVERIFY(win.updates()->waitForFinished());
+        QCOMPARE(button("updateDownload")->text(), QStringLiteral("Download and install"));
+        QVERIFY(!button("updateInstall")->isVisible() && !button("updateCancel")->isVisible());
+
+        const QString file = QDir(tmp.path()).filePath(QStringLiteral("yakbd-gui-setup.exe"));
+        QByteArray final = answer("0.4.0", "0.4.1", true);
+        final.chop(1);
+        final += ",\"file\":\"" + file.toUtf8() + "\",\"kind\":\"setup\"}\n";
+        fakeAnswer("{\"event\":\"download\",\"part\":\"" + file.toUtf8() + ".part\",\"size\":2000000}\n"
+                   "{\"event\":\"progress\",\"received\":1000000,\"size\":2000000}\n" + final);
+        qputenv("YAKBD_FAKE_SLEEP_MS", "1500");
+        button("updateDownload")->click();
+        QTRY_VERIFY(text->text().contains(QLatin1String("of")));
+        auto *progress = bar->findChild<QProgressBar *>(QStringLiteral("updateProgress"));
+        QVERIFY(progress->isVisible() && button("updateCancel")->isVisible() && !button("updateDismiss")->isVisible());
+        QCOMPARE(progress->value(), 500);
+        shoot(win, settings, QStringLiteral("update-downloading"));
+        QVERIFY(win.updates()->waitForFinished());
+        qunsetenv("YAKBD_FAKE_SLEEP_MS");
+        QCOMPARE(text->text(), QStringLiteral("YAKBD Editor 0.4.1 is downloaded: ") + QDir::toNativeSeparators(file));
+        QVERIFY(button("updateInstall")->isVisible() && button("updateFolder")->isVisible() && !progress->isVisible());
+        QCOMPARE(button("updateInstall")->text(), QStringLiteral("Install now"));
+        shoot(win, settings, QStringLiteral("update-downloaded"));
+        button("updateInstall")->click();
+        QCOMPARE(opened, (QList<QUrl>{QUrl::fromLocalFile(file)}));
+        QTRY_VERIFY(!win.isVisible());
+    }
+
+    // Install now with unsaved changes: the window asks first; Cancel keeps the editor open with nothing started,
+    // Discard starts the setup and closes the window.
+    void installAsksToSave()
+    {
+        AppSettings settings;
+        settings.setStyleName(qApp->style()->name());
+        settings.setCliPath(QCoreApplication::applicationFilePath());
+        settings.apply();
+        KblDocument doc;
+        ReportModel report;
+        SchemaModel schema;
+        Cli cli(&doc, &report, &settings);
+        cli.locate();
+        MainWindow win(&doc, &report, &schema, &cli, &settings);
+        auto asker = std::make_unique<ScriptedAsker>();
+        ScriptedAsker *answers = asker.get();
+        win.setAsker(std::move(asker));
+        QList<QUrl> opened;
+        win.updates()->setVersion(QStringLiteral("0.4.0"));
+        win.updates()->setDownloads(true);
+        win.updates()->setDownloadFolder(tmp.path());
+        win.updates()->setOpener([&opened](const QUrl &u) {
+            opened << u;
+            return true;
+        });
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        QVERIFY(win.openPath(QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QStringLiteral("minimal-qwerty.kbl.json"))));
+        doc.setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Edited"));
+        QVERIFY(doc.dirty());
+
+        fakeAnswer(answer("0.4.0", "0.4.1", true));
+        win.updates()->checkNow();
+        QVERIFY(win.updates()->waitForFinished());
+        const QString file = QDir(tmp.path()).filePath(QStringLiteral("yakbd-gui-setup.exe"));
+        QByteArray final = answer("0.4.0", "0.4.1", true);
+        final.chop(1);
+        final += ",\"file\":\"" + file.toUtf8() + "\",\"kind\":\"setup\"}\n";
+        fakeAnswer(final);
+        win.updates()->download();
+        QVERIFY(win.updates()->waitForFinished());
+        QCOMPARE(win.updates()->state(), UpdateCheck::State::Downloaded);
+
+        answers->next = Asker::Unsaved::Cancel;
+        win.updates()->install();
+        QCOMPARE(answers->asked, 1);
+        QVERIFY(opened.isEmpty());
+        QVERIFY(win.isVisible());
+        QCOMPARE(win.updates()->state(), UpdateCheck::State::Downloaded);
+
+        answers->next = Asker::Unsaved::Discard;
+        win.updates()->install();
+        QCOMPARE(answers->asked, 2);
+        QCOMPARE(opened, (QList<QUrl>{QUrl::fromLocalFile(file)}));
+        QTRY_VERIFY(!win.isVisible());
     }
 
     // The real yakbd with a release.json on 127.0.0.1: newer, the same version, and nothing listening.
@@ -499,6 +768,62 @@ private slots:
 #endif
     }
 
+    // Download and install with the real yakbd (one with -download) and a release served on 127.0.0.1.
+    void realCliDownload()
+    {
+        if (realCli.isEmpty())
+            QSKIP("no YAKBD_CLI");
+#ifndef YAKBD_TEST_SERVER
+        QSKIP("built without Qt Network");
+#else
+        qputenv("YAKBD_CLI", realCli);
+        AppSettings settings;
+        KblDocument doc;
+        ReportModel report;
+        Cli cli(&doc, &report, &settings);
+        cli.locate();
+        qunsetenv("YAKBD_CLI");
+        QVERIFY2(cli.available(), qPrintable(cli.problem()));
+        UpdateCheck check(&cli, &settings);
+        ReleaseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        // Download and install end to end (a yakbd with -download, an editor file for this machine): the file lands in
+        // the folder, checked against release.json.
+        check.setVersion(QStringLiteral("0.4.0"));
+        check.setDownloads(true);
+        check.setDownloadFolder(tmp.path());
+        const QString asset =
+#if defined(Q_OS_MACOS)
+            QStringLiteral("yakbd-gui.dmg");
+#elif defined(Q_PROCESSOR_ARM_64)
+            QStringLiteral("yakbd-gui-aarch64.AppImage");
+#else
+            QStringLiteral("yakbd-gui-x86_64.AppImage");
+#endif
+        const QByteArray data = QByteArray("the new editor ").repeated(1000);
+        server.files.insert("/" + asset.toUtf8(), data);
+        server.body = "{\"format\":1,\"product\":\"yakbd-gui\",\"version\":\"0.4.1\",\"tag\":\"v0.4.1\","
+                      "\"page\":\"https://github.com/yakbd/yakbd-gui/releases/tag/v0.4.1\",\"assets\":{\""
+                      + asset.toUtf8() + "\":{\"size\":" + QByteArray::number(data.size()) + ",\"sha256\":\""
+                      + QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex() + "\"}}}";
+        qputenv("YAKBD_UPDATE_URL", server.url());
+        check.checkNow();
+        QVERIFY(check.waitForFinished());
+        QCOMPARE(check.state(), UpdateCheck::State::Newer);
+        check.download();
+        QVERIFY(check.waitForFinished());
+        qunsetenv("YAKBD_UPDATE_URL");
+        if (check.state() == UpdateCheck::State::DownloadFailed && check.result().error.contains(QLatin1String("-download")))
+            QSKIP(qPrintable(QStringLiteral("yakbd %1 has no -download").arg(cli.version())));
+        QVERIFY2(check.state() == UpdateCheck::State::Downloaded, qPrintable(check.result().error));
+        QCOMPARE(check.downloadInfo().file, QDir(tmp.path()).filePath(asset));
+        QFile got(check.downloadInfo().file);
+        QVERIFY(got.open(QIODevice::ReadOnly));
+        QCOMPARE(got.readAll(), data);
+        QVERIFY(!QFile::exists(check.downloadInfo().file + QStringLiteral(".part")));
+#endif
+    }
+
 private:
     // YAKBD_SHOTS: the window with the bar, in light and dark (offscreen: Fusion with the editor's palettes).
     static void shoot(MainWindow &win, AppSettings &settings, const QString &name)
@@ -533,8 +858,14 @@ int main(int argc, char **argv)
             }
         }
         const char *out = std::getenv("YAKBD_FAKE_OUT"), *err = std::getenv("YAKBD_FAKE_ERR"), *code = std::getenv("YAKBD_FAKE_EXIT");
+        if (const char *touch = std::getenv("YAKBD_FAKE_TOUCH")) // the download's partial file
+            if (FILE *f = std::fopen(touch, "wb"))
+                std::fclose(f);
         std::fputs(out ? out : "", stdout);
         std::fputs(err ? err : "", stderr);
+        std::fflush(stdout);
+        if (const char *sleep = std::getenv("YAKBD_FAKE_SLEEP_MS")) // a download that takes its time (Cancel)
+            QThread::msleep(std::atoi(sleep));
         return code ? std::atoi(code) : 0;
     }
     if (argc >= 2 && argv[1][0] != '-')

@@ -59,6 +59,16 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
 
     m_updates = new UpdateCheck(cli, settings, this);
+    // Install now: unsaved changes first (Cancel keeps the editor open), then the new version starts and this one
+    // closes, so that the setup can replace its files without a restart.
+    connect(m_updates, &UpdateCheck::installRequested, this, [this] {
+        guard([this] {
+            if (m_updates->launch()) {
+                m_forceClose = true;
+                close();
+            }
+        });
+    });
     registerPages();
     createActions();
     createLayoutActions();

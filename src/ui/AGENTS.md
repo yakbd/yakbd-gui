@@ -4,7 +4,8 @@ Static library `kblui`, linked into the app and the widget tests. `MainWindow` o
 menus, buttons and shortcuts use the same QAction), the menus, the navigation list and the page stack
 (`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
 the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
-in `MainWindow`); `updatebar.*` is the bar above the content that shows what the update check found (Download,
+in `MainWindow`); `updatebar.*` is the bar above the content that shows what the update check found (Download and
+install with its progress and Cancel, Install now or Start the new version, Show in folder, Open release page,
 Dismiss, Close); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
 `pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`); `forms/schemaform.*` builds forms

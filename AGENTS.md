@@ -40,9 +40,13 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
 - `src/updatecheck.*`: the update check. The editor uses no network: it runs `yakbd version -check -json -product
   editor -current <its version>` in a process of its own (on start at most once in 24 hours when Preferences allows
   and the editor is a release, or YAKBD_UPDATE_URL is set; Help › Check for Updates… always), keeps the time, what it
-  found and a dismissed version in the settings, and only opens the release page (`releasePage`, built from the
-  constant repository) in the browser. `main.cpp` starts the automatic check, never under `--grab`, `--build` or
-  `--no-settings`.
+  found and a dismissed version in the settings. "Download and install" runs the same command with `-download
+  <Downloads folder>` (the CLI downloads and checks the file; the editor reads its JSON Lines, shows the progress,
+  deletes the `.part` file on Cancel), then opens the file through the shell (Windows setup, macOS disk image) or
+  starts the AppImage, after `MainWindow`'s unsaved-changes guard, and closes (yakbd-cli docs/updates.md
+  "Downloading an update"); on Linux only an editor run as an AppImage downloads, any other opens the release page
+  (`releasePage`, built from the constant repository). `main.cpp` starts the automatic check, never under `--grab`,
+  `--build` or `--no-settings`.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1 only);
   `src/schemamodel.*`: forms from the bundled schema (`resources/schema/0.4/`; schema pointers run through `$ref`s)
   and the spec's known values beside it (keyed by where a field is written, `canonical`).

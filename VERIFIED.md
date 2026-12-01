@@ -143,7 +143,18 @@ case-insensitive file system; the app is "YAKBD Editor.app" since.
 | the editor with the real `yakbd.exe` and `YAKBD_UPDATE_URL` on a local server: the bar for a newer version, "up to date" and a refused connection, light and dark (Mica), at 100 % and 150 %; Help › Check for Updates… in the Help menu; the Preferences switch | Windows 11 guest, screen grabs | pass |
 | the system-wide default: `checkForUpdates` = `false` in `HKEY_LOCAL_MACHINE\Software\YAKBD\YAKBD Editor` stops the automatic check (no request), without it the check runs (one request); the same with `/etc/xdg/YAKBD/YAKBD Editor.conf`, and a user setting `true` wins over it | Windows 11 guest; Linux container | pass |
 
-Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
+## Download and install (development build, 2026-12-01)
+
+| check | where | result |
+|---|---|---|
+| `tst_updates`: Download and install with a fake yakbd (the `-download` command line, JSON Lines with progress, the downloaded file and its kind, Install now opening the setup, an AppImage started, a failed start, yakbd's error and a yakbd without `-download` with Open release page, Cancel deleting the partial file, a check during a download keeping the bar, Install now asking to save: Cancel keeps the window, Discard closes it); with the real yakbd (yakbd-cli main) a file downloaded from 127.0.0.1 and checked | Linux (Ubuntu 22.04 container); the fake-yakbd part also in the Windows 11 guest | pass |
+| the installed editor (a cross-built test build) with `YAKBD_UPDATE_URL` on 127.0.0.1: the bar, Download and install into Downloads with the download mark, Install now closing the editor and starting the setup through the shell; the setup asking to close the editor opened again, then installing without a restart | Windows 11 guest, run elevated (the unelevated path with its permission prompt not run) | pass |
+
+Not checked yet: the macOS disk image opened by Install now; a real AppImage starting the next AppImage (the start is
+tested with a recorded starter only).
+
+Not checked yet: the macOS system-wide default
+ (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
 
 ## Release 0.5.2 (2026-12-01)
 
