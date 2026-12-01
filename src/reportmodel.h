@@ -18,6 +18,7 @@ struct ReportEntry {
     bool missing = false; // the document has no value at pointer yet (a default rule fills it)
     QString detail;     // compact JSON
     bool editorNote = false; // the editor's own note (setNote), not the CLI's
+    bool yields = false;     // an editor note that is left out while the CLI reports at the same pointer
 };
 
 class ReportModel : public QAbstractListModel
@@ -84,6 +85,7 @@ private:
     void refilter();
     bool accepts(const ReportEntry &e) const;
     void recount();
+    bool noteYields() const;
 
     std::vector<ReportEntry> m_all;
     std::vector<int> m_rows;

@@ -709,6 +709,8 @@ void MainWindow::noteUnknownLanguage()
     note.severity = QStringLiteral("info");
     note.pointer = QLatin1String(langIdPointer);
     note.missing = true;
+    // Without the registry's candidates it says no more than the CLI's warning at the same field (yakbd 0.6).
+    note.yields = candidates.isEmpty();
     note.message = tr("Windows language not known. Pick one (optional: without it the installer uses the user's "
                       "keyboard language)");
     if (!candidates.isEmpty())

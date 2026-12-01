@@ -517,6 +517,38 @@ private slots:
         QCOMPARE(r.data(r.index(0), ReportModel::DetailRole).toString(), QStringLiteral("{\"value\":\"x\"}"));
     }
 
+    // A diagnostic warning (yakbd 0.6's installer.supplies) is a warning and a problem, not a loss, and blocks nothing.
+    // An editor note that yields is left out while the CLI reports at its pointer; one that does not stays.
+    void reportInstallerSupplies()
+    {
+        const QString ptr = QStringLiteral("/targets/windows/registration/langId");
+        const QByteArray json = R"({"format":1,"input":{"file":"a.kbl.json","format":"kbl.json"},"entries":[
+          {"class":"diagnostic","severity":"warning","kind":"installer.supplies","where":{"pointer":"/targets/windows/registration/langId","missing":true},"message":"m"}]})";
+        ReportModel r;
+        ReportEntry note;
+        note.entryClass = QStringLiteral("diagnostic");
+        note.severity = QStringLiteral("info");
+        note.pointer = ptr;
+        note.message = QStringLiteral("note");
+        note.yields = true;
+        r.setNote(note);
+        QCOMPARE(r.total(), 1);
+        QVERIFY(r.load(json, QStringLiteral("validate")));
+        QCOMPARE(r.errorCount(), 0);
+        QCOMPARE(r.warningCount(), 1);
+        QCOMPARE(r.lossCount(), 0);
+        QCOMPARE(r.problemCount(), 1);
+        QCOMPARE(r.total(), 1);
+        QVERIFY(r.hasNote());
+        QCOMPARE(r.entries()[0].pointer, ptr);
+        QVERIFY(r.entries()[0].missing);
+        note.yields = false;
+        r.setNote(note);
+        QCOMPARE(r.total(), 2);
+        QVERIFY(r.load(json, QStringLiteral("validate")));
+        QCOMPARE(r.total(), 2);
+    }
+
     // Report format 1 (docs/report-file.md of yakbd-cli): pointers only in where.pointer; nothing else is read.
     void reportFormat1()
     {

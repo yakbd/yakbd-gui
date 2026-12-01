@@ -48,7 +48,10 @@ typing part of a name or a value finds it, and the meaning of the value in the f
 that is not in the list is kept and marked "not in the list of known values". After opening a Windows layout DLL
 that names no language, the Problems panel shows a note that leads to `registration.langId`; the language is
 optional, since an installer built without it uses the keyboard language that is active when it runs (the tool's
-rule). Layout › Build Layout DLLs still needs it and says so.
+rule). With yakbd 0.6 or later every check of a Windows layout without it shows a warning at that field
+(`installer.supplies`: the DLL needs a LANGID, the installer supplies it), which replaces the note unless the note
+names the languages this computer files the DLL under; a warning never blocks Build Installer.
+Layout › Build Layout DLLs still needs it and says so.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
 (`yakbd targets -json`).

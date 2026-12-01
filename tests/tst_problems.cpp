@@ -386,9 +386,16 @@ private slots:
         QVERIFY(settled());
         QCOMPARE(report->source(), QStringLiteral("validate"));
         child<QTabBar>("problemsTabs")->setCurrentIndex(0);
-        const int row = noteRow();
+        // yakbd 0.6 and later warn at the field themselves (installer.supplies): the note, which says no more, yields.
+        int warned = -1;
+        for (int i = 0; i < report->rowCount(); ++i)
+            if (report->index(i).data(ReportModel::KindRole).toString() == QLatin1String("installer.supplies"))
+                warned = i;
+        const int row = warned >= 0 ? warned : noteRow();
         QVERIFY(row >= 0);
-        QCOMPARE(report->index(row).data(ReportModel::SeverityRole).toString(), QStringLiteral("info"));
+        QCOMPARE(noteRow() >= 0, warned < 0);
+        QCOMPARE(report->index(row).data(ReportModel::SeverityRole).toString(), QString::fromLatin1(warned >= 0 ? "warning" : "info"));
+        QVERIFY(action("installerAction")->isEnabled());
         QCOMPARE(report->index(row).data(ReportModel::PointerRole).toString(), ptr);
         auto *list = child<QTreeView>("problemsList");
         QTRY_VERIFY(list->isVisible());

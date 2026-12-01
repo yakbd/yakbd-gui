@@ -136,7 +136,7 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
             e.pointer = where.value(QStringLiteral("pointer")).toString();
         m_all.push_back(e);
     }
-    if (m_hasNote)
+    if (m_hasNote && !noteYields())
         m_all.push_back(m_note);
     recount();
     m_stale = false;
@@ -164,13 +164,24 @@ void ReportModel::recount()
     }
 }
 
+// A yielding note is left out while the CLI's report has an entry at its pointer (yakbd 0.6's installer.supplies says
+// what the note about the Windows language says).
+bool ReportModel::noteYields() const
+{
+    if (!m_note.yields || m_note.pointer.isEmpty())
+        return false;
+    return std::any_of(m_all.begin(), m_all.end(),
+                       [this](const ReportEntry &e) { return !e.editorNote && e.pointer == m_note.pointer; });
+}
+
 void ReportModel::setNote(const ReportEntry &note)
 {
     clearNote();
     m_note = note;
     m_note.editorNote = true;
     m_hasNote = true;
-    m_all.push_back(m_note);
+    if (!noteYields())
+        m_all.push_back(m_note);
     recount();
     refilter();
     emit countsChanged();
