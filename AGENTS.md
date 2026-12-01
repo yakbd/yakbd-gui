@@ -31,6 +31,9 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
   edits), the views the UI reads (layers, keyboard rows, bindings, dead keys; touch sets, rows laid out by SPEC §9.4,
   keys and their gestures). A compound edit (a key with its implied definition, a row with its `rowHeights` entry) is
   one `applyEdits` call, planned with `applyPlanned`/`rollBackPlanned` when a later edit depends on an earlier one.
+  With the schema (`setSchema`, done by `MainWindow`) edits leave no partial object: a set that creates an object
+  creates its other required members (`SchemaModel::defaultFor`), clearing a required or the last member of an optional
+  object removes it, and `fixFor`/`applyFix` repair a file that has one (the Problems panel's Fix button).
 - `src/updatecheck.*`: the update check. The editor uses no network: it runs `yakbd version -check -json -product
   editor -current <its version>` in a process of its own (on start at most once in 24 hours when Preferences allows
   and the editor is a release, or YAKBD_UPDATE_URL is set; Help › Check for Updates… always), keeps the time, what it

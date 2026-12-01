@@ -47,5 +47,8 @@ font roles and small shared widgets.
 - A form field the known-values file names a list for is an editable `QComboBox` (objectName = the pointer; its
   line edit `<pointer>#text`, the label under it `<pointer>#knownLabel`); items show "value — label", the line edit
   holds the value. Closed (`enum`) fields keep their values and show the labels.
+- File dialogs start at `AppSettings::startFolder`: Open at the last folder, each output dialog (Save As, Build,
+  Build Installer) at its own last folder, else Downloads, never the application's folder. `DialogAsker::saveFile`
+  hands the folder to the dialog itself (the native Windows dialog uses only the file name of a selected path).
 - User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
   `docs/targets.md` quote them, so a rename updates those too.
