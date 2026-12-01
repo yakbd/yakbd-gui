@@ -75,7 +75,7 @@ install -m 0644 "$clidocs/yakbd-cli-LICENSE" "$clidocs/yakbd-cli-NOTICE" "$stage
 tools="$tmpdir/tools"
 mkdir -p "$tools"
 fetch() { # url sha256 file
-  curl -fsSL -o "$3" "$1"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$3" "$1" # GitHub release downloads fail now and then (HTTP 618)
   echo "$2  $3" | sha256sum -c -
 }
 fetch "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage" \

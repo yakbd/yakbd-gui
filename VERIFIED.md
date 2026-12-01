@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-12-01: Qt 6.12.1, bundled yakbd CLI 0.5.2 (earlier sections: 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-01: Qt 6.12.1, bundled yakbd CLI 0.6.0 (earlier sections: 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -148,7 +148,7 @@ case-insensitive file system; the app is "YAKBD Editor.app" since.
 | check | where | result |
 |---|---|---|
 | `tst_updates`: Download and install with a fake yakbd (the `-download` command line, JSON Lines with progress, the downloaded file and its kind, Install now opening the setup, an AppImage started, a failed start, yakbd's error and a yakbd without `-download` with Open release page, Cancel deleting the partial file, a check during a download keeping the bar, Install now asking to save: Cancel keeps the window, Discard closes it); with the real yakbd (yakbd-cli main) a file downloaded from 127.0.0.1 and checked | Linux (Ubuntu 22.04 container); the fake-yakbd part also in the Windows 11 guest | pass |
-| the installed editor (a cross-built test build) with `YAKBD_UPDATE_URL` on 127.0.0.1: the bar, Download and install into Downloads with the download mark, Install now closing the editor and starting the setup through the shell; the setup asking to close the editor opened again, then installing without a restart | Windows 11 guest, run elevated (the unelevated path with its permission prompt not run) | pass |
+| the installed editor (a cross-built test build) with `YAKBD_UPDATE_URL` on 127.0.0.1: the bar, Download and install into Downloads with the download mark, Install now closing the editor and starting the setup through the shell; the setup asking to close the editor opened again, then installing without a restart | Windows 11 guest, run elevated (the unelevated path with its permission prompt: release 0.6.0 below) | pass |
 
 Not checked yet: the macOS disk image opened by Install now; a real AppImage starting the next AppImage (the start is
 tested with a recorded starter only).
@@ -163,6 +163,26 @@ Not checked yet: the macOS system-wide default
 | `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style) | pass |
 | `tst_charpicker::nothingClippedAtTheRight`: no field, button or label of the key panel, the touch key panel and the Dead Keys page is cut off at the right, in the smallest window at the application font and at 1.5 times it (the panels are never narrower than their content; the keys beside them scroll) | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style, where the fields used to run past the panel's edge) | pass |
 | the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 238-242 light, 43-48 dark); the key panel's fields and the picker buttons after their labels inside the panel | Windows 11 guest, 150 % | pass |
+
+## Release 0.6.0 (2026-12-01)
+
+| check | where | result |
+|---|---|---|
+| Linux build and all 18 tests with yakbd 0.6.0 (the rehearsal build, then the release) | Ubuntu container, Qt 6.12.1 | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; rehearsals first. The first rehearsal failed on Windows only: `tst_touch::narrowPutsThePanelBelow` still expected the touch key panel's old fixed cap of 360 although the panel is now never narrower than its fields (wider under the Windows style); the test was corrected. The release run's Linux x86-64 packaging failed once on a download from GitHub (HTTP 618) and passed when the job was run again; the packaging script now retries downloads | Packages runs [46611933737](https://github.com/yakbd/yakbd-gui/actions/runs/46611933737) (rehearsal 1, failed), [46614465729](https://github.com/yakbd/yakbd-gui/actions/runs/46614465729) (rehearsal 2) and [46616305149](https://github.com/yakbd/yakbd-gui/actions/runs/46616305149) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.6.0), a build provenance attestation for every file (`--signer-workflow` the release workflow); the x86-64 AppImage bundles yakbd 0.6.0 | the draft release, checked after download | pass |
+| the released editor 0.5.2 with `YAKBD_UPDATE_URL` on a local copy of the 0.6.0 draft's `release.json`: its bar says 0.6.0 is available (0.5.2's bar only opens the release page; Download and install starts with 0.6.0) | Windows 11 guest, 150 % | pass |
+| `0.6.0-rehearsal.2` (the rehearsal's setup) installed `/quiet` over 0.5.2; that editor started **unelevated** (through Explorer, Medium integrity level) found the 0.6.0 draft on the local server: Download and install wrote the draft's `yakbd-gui-setup.exe` byte for byte into Downloads with the download mark (ZoneId=3); Install now closed the editor and started the setup through the shell; with the editor opened again the wizard said "Close YAKBD Editor to continue." (Retry asked again while it was open); after closing it, Retry went on: Windows showed a SmartScreen prompt for the setup's elevated copy (offline guest: "SmartScreen can't be reached right now", answered Run), then the permission prompt (answered Yes); finish page, exit 0, version 0.6.0, the editor's files replaced, no file left for a restart | Windows 11 guest, 150 %, offline | pass |
+| FaroeseCoder with `keyboardType {"type":4}`: Problems shows the error and **Fix: Add subType 0**; after Fix and Validate no schema problem; the saved file has `{"type":4,"subType":0}` and `yakbd validate -target windows` finds it valid. With `keyboardType {}`: **Fix: Remove the empty keyboardType**, saved file without `keyboardType`, valid. Without `keyboardType`, typing 4 into the Windows page's keyboard type field and leaving it writes `{"type":4,"subType":0}` | Windows 11 guest, 150 %, the 0.6.0 draft | pass |
+| a file without `registration.langId`: `yakbd validate -target windows` exits 0 with `installer.supplies`; the editor's Problems lists that warning; `--build` writes the installer (not blocked) | Windows 11 guest, the 0.6.0 draft | pass |
+| Keyboard page with Show all keys on (F13-F24, navigation keys, number pad) and the character picker window beside it, light and dark; the update bar of the installed editor (Download and install, Dismiss) light and dark for the docs | Windows 11 guest, 150 %, screen grabs | pass |
+| Build Installer on a fresh profile starts in Downloads (not the install folder `C:\Program Files\YAKBD\Editor`); after one build (saved with the dialog's default name) the editor keeps `outputFolders\installer` = that folder | Windows 11 guest, 150 %, the 0.6.0 draft | pass |
+| `yakbd version -check -json -product editor` against the real `releases/latest/download/release.json` once published: 0.6.0 not newer, 0.5.2 newer | Linux | pass |
+
+Not checked on Windows: that the dialog starts in a different folder chosen in the previous build (the test harness
+could not type a path into the native save dialog; `tst_problems::installerFolder` checks it on Linux with a real
+build). Not checked: the macOS disk image opened by Install now; an online SmartScreen prompt ("Windows protected
+your PC"); the AppImage starting the next AppImage.
 
 ## Release 0.5.2 (2026-12-01)
 
