@@ -399,7 +399,10 @@ private slots:
         QCOMPARE(box->width(), alone.width() - 2 * alone.layout()->contentsMargins().left());
         alone.resize(1000, 700);
         QTRY_VERIFY(at(box).x() > at(view).x() + view->width() / 2);
-        QVERIFY(box->width() <= 360);
+        // At most 360, unless its fields need more (a wider style such as Windows', larger fonts): never narrower than
+        // its content (TouchPage::fitPanel).
+        QVERIFY2(box->width() <= qMax(360, box->minimumSizeHint().width()),
+                 qPrintable(QStringLiteral("%1 > max(360, %2)").arg(box->width()).arg(box->minimumSizeHint().width())));
     }
 };
 
