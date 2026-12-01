@@ -169,6 +169,12 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     m_picker->setToolTip(tr("Target: what Validate checks and Layout › Build builds"));
     m_picker->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     header->addWidget(m_picker);
+    m_fix = new QToolButton(this);
+    m_fix->setObjectName(QStringLiteral("fixButton"));
+    m_fix->setAutoRaise(true);
+    m_fix->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_fix->setVisible(false);
+    header->addWidget(m_fix);
     m_validate = new QToolButton(this);
     m_validate->setObjectName(QStringLiteral("validateButton"));
     m_validate->setDefaultAction(validate);
@@ -209,6 +215,14 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     m_list->header()->resizeSection(ReportColumns::Location, 220);
     m_list->installEventFilter(this);
     connect(m_list, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex &i) { go(i.row()); });
+    connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &ProblemsPanel::syncFix);
+    connect(report, &QAbstractItemModel::modelReset, this, &ProblemsPanel::syncFix);
+    connect(doc, &KblDocument::changed, this, &ProblemsPanel::syncFix);
+    connect(m_fix, &QToolButton::clicked, this, [this] {
+        const QModelIndex i = m_list->currentIndex();
+        if (i.isValid())
+            m_doc->applyFix(m_report->index(i.row(), 0).data(ReportModel::PointerRole).toString());
+    });
     m_listOrEmpty->addWidget(m_list);
     m_empty = new QLabel(m_listOrEmpty);
     m_empty->setObjectName(QStringLiteral("problemsEmpty"));
@@ -325,6 +339,16 @@ void ProblemsPanel::go(int row)
     const QModelIndex i = m_report->index(row, 0);
     if (i.isValid() && i.data(ReportModel::NavigableRole).toBool())
         m_doc->navigate(i.data(ReportModel::PointerRole).toString());
+}
+
+void ProblemsPanel::syncFix()
+{
+    const QModelIndex i = m_list->currentIndex();
+    const QString fix = i.isValid() ? m_doc->fixFor(m_report->index(i.row(), 0).data(ReportModel::PointerRole).toString())
+                                    : QString();
+    m_fix->setText(fix.isEmpty() ? QString() : tr("Fix: %1").arg(fix));
+    m_fix->setAccessibleName(m_fix->text());
+    m_fix->setVisible(!fix.isEmpty());
 }
 
 void ProblemsPanel::changeEvent(QEvent *event)

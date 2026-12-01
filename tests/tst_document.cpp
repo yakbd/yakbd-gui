@@ -576,6 +576,77 @@ private slots:
         QVERIFY(!r.load(R"({"entries":[{"class":"loss","severity":"warning","kind":"x","message":"m"}]})", QStringLiteral("validate")));
         QVERIFY(!r.load(R"({"format":2,"entries":[]})", QStringLiteral("validate")));
     }
+
+    // With the schema, a set that creates an object creates its other required members too, and clearing a required
+    // member (or the last member) of an optional object removes the object; each is one undo step.
+    void noPartialObjects()
+    {
+        SchemaModel schema;
+        KblDocument doc;
+        doc.setSchema(&schema);
+        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
+        const QByteArray original = doc.bytes();
+        const QString obj = QStringLiteral("/targets/windows/keyboardType");
+        QVERIFY(!doc.exists(obj));
+
+        doc.setValueAt(obj + QStringLiteral("/subType"), 2);
+        QCOMPARE(doc.undoStack()->count(), 1);
+        QCOMPARE(doc.jsonAt(obj).simplified(), QStringLiteral("{ \"subType\": 2, \"type\": 0 }"));
+        doc.setValueAt(obj + QStringLiteral("/type"), 4);
+        doc.removeAt(obj + QStringLiteral("/type")); // a required member of an optional object
+        QVERIFY(!doc.exists(obj));
+        QVERIFY(doc.exists(QStringLiteral("/targets/windows")));
+        doc.undo();
+        QCOMPARE(doc.jsonAt(obj).simplified(), QStringLiteral("{ \"subType\": 2, \"type\": 4 }"));
+        doc.undo();
+        doc.undo();
+        QCOMPARE(doc.bytes(), original);
+
+        // The last member of an optional object: the object goes.
+        const QString reg = QStringLiteral("/targets/windows/registration");
+        doc.setValueAt(reg + QStringLiteral("/langId"), QStringLiteral("0438"));
+        QVERIFY(doc.exists(reg));
+        if (doc.keysAt(reg) == QStringList{QStringLiteral("langId")}) {
+            doc.removeAt(reg + QStringLiteral("/langId"));
+            QVERIFY(!doc.exists(reg));
+        }
+        // A member of a required object stays a member: metadata keeps the rest.
+        doc.removeAt(QStringLiteral("/metadata/name"));
+        QVERIFY(doc.exists(QStringLiteral("/metadata/id")));
+
+        // Without the schema an edit changes only what it names.
+        KblDocument plain;
+        QVERIFY(plain.open(data("minimal-qwerty.kbl.json")));
+        plain.setValueAt(obj + QStringLiteral("/type"), 4);
+        QCOMPARE(plain.keysAt(obj), QStringList{QStringLiteral("type")});
+        QVERIFY(plain.fixFor(obj).isEmpty());
+    }
+
+    // The fix for an object that lacks required members: add them (their values), or remove an empty optional object.
+    void fixRequiredMembers()
+    {
+        SchemaModel schema;
+        KblDocument doc;
+        doc.setSchema(&schema);
+        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
+        const QString obj = QStringLiteral("/targets/windows/keyboardType");
+        QVERIFY(doc.fixFor(obj).isEmpty());
+        QVERIFY(doc.setJsonAt(obj, QStringLiteral("{\"type\": 4}")).isEmpty());
+        QCOMPARE(doc.fixFor(obj), QStringLiteral("Add subType 0"));
+        const int n = doc.undoStack()->index();
+        QVERIFY(doc.applyFix(obj));
+        QCOMPARE(doc.undoStack()->index(), n + 1);
+        QCOMPARE(doc.jsonAt(obj).simplified(), QStringLiteral("{ \"type\": 4, \"subType\": 0 }"));
+        QVERIFY(doc.fixFor(obj).isEmpty());
+        QVERIFY(doc.setJsonAt(obj, QStringLiteral("{}")).isEmpty());
+        QCOMPARE(doc.fixFor(obj), QStringLiteral("Remove the empty keyboardType"));
+        QVERIFY(doc.applyFix(obj));
+        QVERIFY(!doc.exists(obj));
+        // A required object is never removed; a member without a valid value to create is not offered.
+        QVERIFY(doc.setJsonAt(QStringLiteral("/metadata"), QStringLiteral("{}")).isEmpty());
+        QVERIFY(doc.fixFor(QStringLiteral("/metadata")).isEmpty());
+        QVERIFY(!doc.applyFix(QStringLiteral("/metadata")));
+    }
 };
 
 QTEST_MAIN(TestDocument)

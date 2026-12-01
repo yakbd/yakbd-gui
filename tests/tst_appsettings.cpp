@@ -2,9 +2,13 @@
 // style gets the app's own palette. The style name comes from QStyle::name(), which is lower case ("fusion").
 #include "appsettings.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QStandardPaths>
 #include <QStyleHints>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace kbl;
@@ -103,6 +107,40 @@ private slots:
         t.setAppearance(QStringLiteral("dark"));
         QVERIFY(plain.dynamicPropertyNames().isEmpty());
         t.setAppearance(QStringLiteral("system"));
+    }
+
+    // Where a file dialog starts: its own remembered folder while it exists and is not the application's folder or
+    // inside it; otherwise Downloads (home when there is none). Each output dialog remembers its own folder.
+    void startFolders()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString app = tmp.filePath(QStringLiteral("app"));
+        const QString downloads = tmp.filePath(QStringLiteral("Downloads"));
+        const QString work = tmp.filePath(QStringLiteral("work"));
+        for (const QString &d : {app + QStringLiteral("/bin"), downloads, work})
+            QVERIFY(QDir().mkpath(d));
+        QCOMPARE(AppSettings::chooseFolder({}, app, downloads), downloads);
+        QCOMPARE(AppSettings::chooseFolder(work, app, downloads), work);
+        QCOMPARE(AppSettings::chooseFolder(app, app, downloads), downloads);
+        QCOMPARE(AppSettings::chooseFolder(app + QStringLiteral("/bin"), app, downloads), downloads);
+        QCOMPARE(AppSettings::chooseFolder(app + QStringLiteral("x"), app, downloads), downloads); // gone
+        QCOMPARE(AppSettings::chooseFolder(tmp.filePath(QStringLiteral("gone")), app, downloads), downloads);
+        QCOMPARE(AppSettings::chooseFolder({}, app, tmp.filePath(QStringLiteral("none"))), QDir::homePath());
+
+        AppSettings s;
+        const QString fallback = AppSettings::chooseFolder({}, QCoreApplication::applicationDirPath(),
+                                                           QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        QCOMPARE(s.startFolder(QStringLiteral("installer")), fallback);
+        QCOMPARE(s.startFolder(QStringLiteral("open")), fallback);
+        s.setOutputFolder(QStringLiteral("installer"), work);
+        s.setLastFolder(downloads);
+        QCOMPARE(s.startFolder(QStringLiteral("installer")), work);
+        QCOMPARE(s.startFolder(QStringLiteral("build")), fallback);
+        QCOMPARE(s.startFolder(QStringLiteral("open")), downloads);
+        QCOMPARE(s.startFolder(QStringLiteral("saveAs"), work), work);
+        s.setLastFolder(QCoreApplication::applicationDirPath());
+        QCOMPARE(s.startFolder(QStringLiteral("open")), fallback);
     }
 };
 

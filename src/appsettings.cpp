@@ -1,12 +1,14 @@
 #include "appsettings.h"
 
 #include <QAccessibilityHints>
+#include <QCoreApplication>
 
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMetaProperty>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QUrl>
 
@@ -28,6 +30,7 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_appearance = s.value(QStringLiteral("appearance"), QStringLiteral("system")).toString();
         m_cliPath = s.value(QStringLiteral("cliPath")).toString();
         m_lastFolder = s.value(QStringLiteral("lastFolder")).toString();
+        m_outputFolders = s.value(QStringLiteral("outputFolders")).toMap();
         m_target = s.value(QStringLiteral("target"), m_target).toString();
         m_checkUpdates = s.value(QStringLiteral("checkForUpdates"), true).toBool();
         m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
@@ -45,6 +48,7 @@ void AppSettings::store()
     s.setValue(QStringLiteral("appearance"), m_appearance);
     s.setValue(QStringLiteral("cliPath"), m_cliPath);
     s.setValue(QStringLiteral("lastFolder"), m_lastFolder);
+    s.setValue(QStringLiteral("outputFolders"), m_outputFolders);
     s.setValue(QStringLiteral("target"), m_target);
 }
 
@@ -195,6 +199,43 @@ void AppSettings::setLastFolder(const QString &f)
     m_lastFolder = f;
     store();
     emit lastFolderChanged();
+}
+
+QString AppSettings::chooseFolder(const QString &remembered, const QString &appDir, const QString &downloads)
+{
+    auto inside = [](const QString &folder, const QString &root) {
+        if (root.isEmpty())
+            return false;
+        const QString f = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
+        const QString r = QDir::cleanPath(QFileInfo(root).absoluteFilePath());
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+        const Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+        return f.compare(r, cs) == 0 || f.startsWith(r.endsWith(u'/') ? r : r + u'/', cs);
+    };
+    if (!remembered.isEmpty() && QFileInfo(remembered).isDir() && !inside(remembered, appDir))
+        return QDir::cleanPath(QFileInfo(remembered).absoluteFilePath());
+    if (!downloads.isEmpty() && QFileInfo(downloads).isDir())
+        return downloads;
+    return QDir::homePath();
+}
+
+QString AppSettings::startFolder(const QString &dialog, const QString &preferred) const
+{
+    const QString remembered = !preferred.isEmpty() ? preferred
+        : dialog == QLatin1String("open") ? m_lastFolder : m_outputFolders.value(dialog).toString();
+    return chooseFolder(remembered, QCoreApplication::applicationDirPath(),
+                        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+}
+
+void AppSettings::setOutputFolder(const QString &dialog, const QString &folder)
+{
+    if (m_outputFolders.value(dialog).toString() == folder)
+        return;
+    m_outputFolders.insert(dialog, folder);
+    store();
 }
 
 QString AppSettings::platform() const

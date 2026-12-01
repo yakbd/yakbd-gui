@@ -47,6 +47,15 @@ public:
     void setCliPath(const QString &p);
     QString lastFolder() const { return m_lastFolder; }
     void setLastFolder(const QString &f);
+    // Where a file dialog starts. dialog: "open" (Open, the folder of the last file opened or saved), or an output
+    // dialog ("saveAs", "build", "installer"), each with its own last folder. Without one, or when it is gone or
+    // inside the application's folder (the working directory of a shortcut), the Downloads folder.
+    // preferred (the open document's folder for Save As) goes before the remembered one.
+    QString startFolder(const QString &dialog, const QString &preferred = {}) const;
+    // Remembers the folder an output dialog wrote into.
+    void setOutputFolder(const QString &dialog, const QString &folder);
+    // startFolder's rule, testable: remembered if it exists and is not appDir or below it, else downloads, else home.
+    static QString chooseFolder(const QString &remembered, const QString &appDir, const QString &downloads);
     QString target() const { return m_target; }
     void setTarget(const QString &t);
 
@@ -93,6 +102,7 @@ private:
     QString m_appearance = QStringLiteral("system");
     QString m_cliPath;
     QString m_lastFolder;
+    QVariantMap m_outputFolders; // dialog -> folder
     QString m_target = QStringLiteral("windows");
     bool m_checkUpdates = true;
     QDateTime m_updateCheckedAt;

@@ -1,6 +1,7 @@
 #include "asker.h"
 
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QPushButton>
@@ -52,13 +53,16 @@ void DialogAsker::openFile(QWidget *parent, const QString &title, const QString 
 void DialogAsker::saveFile(QWidget *parent, const QString &title, const QString &suggested, const QStringList &filters,
                            const QString &defaultSuffix, PathDone done)
 {
-    auto *d = new QFileDialog(parent, title);
+    // The folder goes to the dialog itself: the native Windows dialog keeps only the file name of a selected path and
+    // otherwise starts in the working directory (the application's folder when started from its shortcut).
+    const QFileInfo info(suggested);
+    auto *d = new QFileDialog(parent, title, info.isAbsolute() ? info.absolutePath() : QString());
     d->setFileMode(QFileDialog::AnyFile);
     d->setAcceptMode(QFileDialog::AcceptSave);
     d->setNameFilters(filters);
     d->setDefaultSuffix(defaultSuffix);
     if (!suggested.isEmpty())
-        d->selectFile(suggested);
+        d->selectFile(info.isAbsolute() ? info.fileName() : suggested);
     runFileDialog(d, std::move(done));
 }
 

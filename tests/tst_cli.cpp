@@ -3,10 +3,14 @@
 #include "cli.h"
 #include "kbldocument.h"
 #include "reportmodel.h"
+#include "schemamodel.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QGuiApplication>
 #include <QProcess>
 #include <QSignalSpy>
@@ -437,6 +441,117 @@ private slots:
         QVERIFY(hw.touchLayout(0, 0).value(QStringLiteral("rows")).toList().size() >= 3);
         hw.undo();
         QCOMPARE(hw.bytes(), before);
+    }
+
+    // Every object with required members that a form can create (the form pages' objects and their nested objects):
+    // setting any one of its fields alone on a file without the object gives an object the CLI accepts (its other
+    // required members come with it), and clearing that field again leaves no partial object. A required member the
+    // schema gives no valid value to create with (a non-empty string) cannot be filled: those are listed, not failed.
+    void requiredMembersFromForms()
+    {
+        SchemaModel schema;
+        QTemporaryDir tmp;
+        const QString file = tmp.filePath(QStringLiteral("walk.kbl.json"));
+        const QString reportFile = tmp.filePath(QStringLiteral("walk.json"));
+        // The schema's "required" errors at or under an object, from yakbd validate -report.
+        auto requiredErrors = [&](KblDocument &doc, const QString &obj) {
+            QFile f(file);
+            if (!f.open(QIODevice::WriteOnly))
+                return QStringList{QStringLiteral("cannot write")};
+            f.write(doc.bytes());
+            f.close();
+            QProcess p;
+            p.start(program, {QStringLiteral("validate"), QStringLiteral("-target"), QStringLiteral("windows"),
+                              QStringLiteral("-report"), reportFile, file});
+            p.waitForFinished(60000);
+            QFile r(reportFile);
+            QStringList out;
+            if (!r.open(QIODevice::ReadOnly))
+                return QStringList{QStringLiteral("no report")};
+            for (const QJsonValue &v : QJsonDocument::fromJson(r.readAll()).object().value(QStringLiteral("entries")).toArray()) {
+                const QJsonObject e = v.toObject();
+                const QString ptr = e.value(QStringLiteral("where")).toObject().value(QStringLiteral("pointer")).toString();
+                const QString message = e.value(QStringLiteral("message")).toString();
+                if (e.value(QStringLiteral("kind")).toString() == QLatin1String("kbl.schema")
+                    && (ptr == obj || ptr.startsWith(obj + QLatin1Char('/'))) && message.contains(QLatin1String("required")))
+                    out << ptr + QStringLiteral(": ") + message;
+            }
+            return out;
+        };
+        // The form pages' objects (FormPage::create) and the objects nested in their forms (two levels).
+        QStringList objects;
+        std::function<void(const QString &, int)> walk = [&](const QString &ptr, int depth) {
+            objects << ptr;
+            if (depth < 2)
+                for (const QVariant &f : schema.fields(schema.schemaFor(ptr)))
+                    if (f.toMap().value(QStringLiteral("kind")) == QLatin1String("object"))
+                        walk(ptr + QLatin1Char('/') + f.toMap().value(QStringLiteral("name")).toString(), depth + 1);
+        };
+        walk(QStringLiteral("/metadata"), 0);
+        walk(QStringLiteral("/settings"), 0);
+        for (const char *t : {"windows", "macos", "xkb", "android", "androidime", "ios", "chromeos", "keyman", "klc", "cldr"})
+            walk(QStringLiteral("/targets/") + QLatin1String(t), 0);
+
+        int checked = 0;
+        QStringList checkedObjects, unfillable;
+        for (const QString &obj : objects) {
+            const QStringList required = schema.requiredMembers(obj);
+            if (required.isEmpty() || schema.isRequired(obj))
+                continue; // nothing to complete, or never missing (metadata)
+            for (const QVariant &fv : schema.fields(schema.schemaFor(obj))) {
+                const QVariantMap f = fv.toMap();
+                const QString kind = f.value(QStringLiteral("kind")).toString();
+                const QString member = obj + QLatin1Char('/') + f.value(QStringLiteral("name")).toString();
+                const QVariantList known = f.value(QStringLiteral("knownValues")).toList();
+                QVariant v;
+                if (!known.isEmpty())
+                    v = kind == QLatin1String("string") ? QVariant(known.first().toMap().value(QStringLiteral("value")).toString())
+                                                        : QVariant(known.first().toMap().value(QStringLiteral("value")).toDouble());
+                else if (kind == QLatin1String("integer") || kind == QLatin1String("number"))
+                    v = f.value(QStringLiteral("minimum"), 0).toDouble();
+                else if (kind == QLatin1String("boolean"))
+                    v = true;
+                else if (kind == QLatin1String("enum") || kind == QLatin1String("enumSet"))
+                    v = kind == QLatin1String("enum") ? QVariant(f.value(QStringLiteral("options")).toStringList().first())
+                                                      : QVariant(f.value(QStringLiteral("options")).toStringList().mid(0, 1));
+                else if (kind == QLatin1String("string") && f.value(QStringLiteral("pattern")).toString().isEmpty())
+                    v = QStringLiteral("x");
+                else if (kind == QLatin1String("stringList"))
+                    v = QStringList{QStringLiteral("x")};
+                else
+                    continue; // edited as JSON or by pattern: not a one-value form field here
+                KblDocument doc;
+                doc.setSchema(&schema);
+                QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
+                doc.removeAt(obj);
+                QVERIFY(!doc.exists(obj));
+                const int n = doc.undoStack()->index();
+                doc.setValueAt(member, v);
+                QCOMPARE(doc.undoStack()->index(), n + 1);
+                bool complete = true;
+                for (const QString &r : required)
+                    if (!doc.exists(obj + QLatin1Char('/') + r)) {
+                        complete = false;
+                        unfillable << obj + QLatin1Char('/') + r;
+                    }
+                if (complete) {
+                    const QStringList errors = requiredErrors(doc, obj);
+                    QVERIFY2(errors.isEmpty(), qPrintable(member + QStringLiteral(" set alone: ") + errors.join(QStringLiteral("; "))));
+                    ++checked;
+                    if (!checkedObjects.contains(obj))
+                        checkedObjects << obj;
+                }
+                doc.removeAt(member);
+                QVERIFY2(!doc.exists(obj) || (!required.contains(f.value(QStringLiteral("name")).toString())
+                                              && doc.countAt(obj) > 0),
+                         qPrintable(member + QStringLiteral(" cleared: ") + doc.jsonAt(obj)));
+                QVERIFY2(requiredErrors(doc, obj).isEmpty(), qPrintable(member + QStringLiteral(" cleared")));
+            }
+        }
+        unfillable.removeDuplicates();
+        qInfo("objects completed: %s (%d fields); no value to create: %s", qPrintable(checkedObjects.join(u' ')), checked,
+              qPrintable(unfillable.join(u' ')));
+        QVERIFY(checkedObjects.contains(QStringLiteral("/targets/windows/keyboardType")));
     }
 };
 

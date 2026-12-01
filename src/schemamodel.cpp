@@ -240,4 +240,110 @@ QString SchemaModel::describe(const QString &documentPointer) const
     return str(deref(at(sp)), "description");
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Required members and the values the editor creates them with
+
+JPtr SchemaModel::schemaAt(const QString &documentPointer) const
+{
+    if (!m_root)
+        return {};
+    const QString sp = schemaFor(documentPointer);
+    if (sp.isEmpty() && !documentPointer.isEmpty())
+        return {};
+    return deref(at(sp));
+}
+
+QStringList SchemaModel::requiredMembers(const QString &documentPointer) const
+{
+    QStringList out;
+    JPtr s = schemaAt(documentPointer);
+    if (!s || str(s, "type") != QLatin1String("object"))
+        return out;
+    JPtr r = s->member(QStringLiteral("required"));
+    if (!r || r->type != JNode::Array)
+        return out;
+    for (const auto &x : r->items)
+        out << x->str;
+    // In the order of the properties.
+    if (JPtr props = s->member(QStringLiteral("properties")); props && props->type == JNode::Object) {
+        QStringList ordered;
+        for (const auto &m : props->members)
+            if (out.contains(m.key))
+                ordered << m.key;
+        for (const QString &k : out)
+            if (!ordered.contains(k))
+                ordered << k;
+        out = ordered;
+    }
+    return out;
+}
+
+static QString parentOf(const QString &pointer, QString *last)
+{
+    QStringList t = splitPointer(pointer);
+    if (t.isEmpty())
+        return {};
+    *last = t.takeLast();
+    return joinPointer(t);
+}
+
+bool SchemaModel::isRequired(const QString &documentPointer) const
+{
+    QString last;
+    const QString parent = parentOf(documentPointer, &last);
+    return !documentPointer.isEmpty() && requiredMembers(parent).contains(last);
+}
+
+bool SchemaModel::isProperty(const QString &documentPointer) const
+{
+    QString last;
+    const QString parent = parentOf(documentPointer, &last);
+    if (documentPointer.isEmpty())
+        return false;
+    JPtr s = schemaAt(parent);
+    JPtr props = s ? s->member(QStringLiteral("properties")) : JPtr();
+    return props && props->type == JNode::Object && props->member(last);
+}
+
+JPtr SchemaModel::defaultFor(const QString &documentPointer) const
+{
+    JPtr s = schemaAt(documentPointer);
+    if (!s)
+        return {};
+    if (JPtr d = s->member(QStringLiteral("default")))
+        return d->deepCopy();
+    if (JPtr c = s->member(QStringLiteral("const")))
+        return c->deepCopy();
+    if (JPtr e = s->member(QStringLiteral("enum")); e && e->type == JNode::Array && !e->items.empty())
+        return e->items.front()->deepCopy();
+    const QString type = str(s, "type");
+    if (type == QLatin1String("integer") || type == QLatin1String("number")) {
+        JPtr mn = s->member(QStringLiteral("minimum"));
+        return JNode::makeNumber(mn && mn->number > 0 ? mn->number : 0);
+    }
+    if (type == QLatin1String("boolean"))
+        return JNode::makeBool(false);
+    if (type == QLatin1String("string")) {
+        JPtr minLength = s->member(QStringLiteral("minLength"));
+        if ((minLength && minLength->number > 0) || s->member(QStringLiteral("pattern")))
+            return {};
+        return JNode::makeString(QString());
+    }
+    if (type == QLatin1String("array")) {
+        JPtr minItems = s->member(QStringLiteral("minItems"));
+        return minItems && minItems->number > 0 ? JPtr() : JNode::makeArray();
+    }
+    if (type == QLatin1String("object")) {
+        JPtr o = JNode::makeObject();
+        for (const QString &k : requiredMembers(documentPointer)) {
+            JPtr v = defaultFor(documentPointer + QLatin1Char('/') + escapePointerToken(k));
+            if (!v)
+                return {};
+            o->members.push_back(JMember{k, quoteString(k), -1, v});
+        }
+        return o;
+    }
+    return {};
+}
+
 } // namespace kbl

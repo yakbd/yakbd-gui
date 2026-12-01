@@ -12,6 +12,8 @@
 
 namespace kbl {
 
+class SchemaModel;
+
 struct Edit {
     QString parent;      // pointer of the container
     QString key;         // object member name (object parents)
@@ -81,6 +83,15 @@ public:
     Q_INVOKABLE void setValueAt(const QString &pointer, const QVariant &value, const QString &label = {});
     Q_INVOKABLE void removeAt(const QString &pointer, const QString &label = {});
     Q_INVOKABLE void navigate(const QString &pointer) { emit navigateRequested(pointer); }
+
+    // The schema the generic edits follow (null: none). With one, a set that creates an object also creates the
+    // object's other required members (SchemaModel::defaultFor), and clearing the last member of an optional object,
+    // or a required member of one, removes the whole object: an edit never leaves a partial object behind.
+    void setSchema(const SchemaModel *schema) { m_schema = schema; }
+    // A one-step repair for the object at pointer that lacks required members: "Remove the empty keyboardType" for an
+    // empty optional object, "Add subType 0" when every missing member has a value to create it with; empty: none.
+    Q_INVOKABLE QString fixFor(const QString &pointer) const;
+    Q_INVOKABLE bool applyFix(const QString &pointer);
 
     // Edits. Each call is one undo step.
     bool setNode(const QString &pointer, const JPtr &value, const QString &label);
@@ -174,6 +185,9 @@ private:
     QUndoStack m_undo;
     int m_revision = 0;
     QString m_error;
+    const SchemaModel *m_schema = nullptr;
+    // The members to add to the object at pointer (missing required ones and their values); false when one has none.
+    bool missingRequired(const QString &pointer, const JPtr &object, std::vector<JMember> *out) const;
 };
 
 } // namespace kbl

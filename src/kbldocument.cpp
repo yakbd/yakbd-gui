@@ -1,5 +1,7 @@
 #include "kbldocument.h"
 
+#include "schemamodel.h"
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -215,11 +217,14 @@ bool KblDocument::planSet(const QString &pointer, const JPtr &value, Edit *out) 
             break;
         cur = next;
     }
-    // Wrap the value in fresh objects for the missing part of the path.
+    // Wrap the value in fresh objects for the missing part of the path, each with its other required members.
     JPtr v = value;
     for (int i = tokens.size() - 1; i > depth; --i) {
         JPtr o = JNode::makeObject();
         o->members.push_back(JMember{tokens[i], quoteString(tokens[i]), -1, v});
+        std::vector<JMember> missing;
+        if (missingRequired(joinPointer(tokens.mid(0, i)), o, &missing))
+            o->members.insert(o->members.end(), missing.begin(), missing.end());
         v = o;
     }
     Edit e;
@@ -434,9 +439,79 @@ void KblDocument::setValueAt(const QString &pointer, const QVariant &value, cons
 
 void KblDocument::removeAt(const QString &pointer, const QString &label)
 {
+    // Clearing a required member of an optional object, or its last member, removes the object: no partial object.
+    QString target = pointer;
+    if (m_schema && m_schema->isProperty(pointer)) {
+        QStringList t = kbl::splitPointer(pointer);
+        t.removeLast();
+        const QString parent = joinPointer(t);
+        JPtr p = node(parent);
+        if (!t.isEmpty() && p && p->type == JNode::Object && !m_schema->isRequired(parent)
+            && (m_schema->isRequired(pointer) || (p->members.size() == 1 && node(pointer))))
+            target = parent;
+    }
     Edit e;
-    if (planRemove(pointer, &e))
+    if (planRemove(target, &e))
         applyEdits({e}, label.isEmpty() ? tr("Remove %1").arg(pointer) : label);
+}
+
+bool KblDocument::missingRequired(const QString &pointer, const JPtr &object, std::vector<JMember> *out) const
+{
+    if (!m_schema || !object || object->type != JNode::Object)
+        return false;
+    for (const QString &k : m_schema->requiredMembers(pointer)) {
+        if (object->member(k))
+            continue;
+        JPtr v = m_schema->defaultFor(pointer + QLatin1Char('/') + escapePointerToken(k));
+        if (!v)
+            return false;
+        out->push_back(JMember{k, quoteString(k), -1, v});
+    }
+    return true;
+}
+
+QString KblDocument::fixFor(const QString &pointer) const
+{
+    JPtr o = node(pointer);
+    if (!m_schema || pointer.isEmpty() || !o || o->type != JNode::Object)
+        return {};
+    std::vector<JMember> missing;
+    const bool canAdd = missingRequired(pointer, o, &missing);
+    if (missing.empty() && canAdd)
+        return {}; // nothing is missing
+    const QString name = kbl::splitPointer(pointer).last();
+    if (o->members.empty() && !m_schema->isRequired(pointer))
+        return tr("Remove the empty %1").arg(name);
+    if (!canAdd)
+        return {};
+    QStringList parts;
+    for (const JMember &m : missing)
+        parts << QStringLiteral("%1 %2").arg(m.key, QString::fromUtf8(serializeValue(*m.value, {}, true)));
+    return tr("Add %1").arg(parts.join(QStringLiteral(", ")));
+}
+
+bool KblDocument::applyFix(const QString &pointer)
+{
+    const QString label = fixFor(pointer);
+    if (label.isEmpty())
+        return false;
+    JPtr o = node(pointer);
+    std::vector<JMember> missing;
+    if (o->members.empty() && !m_schema->isRequired(pointer)) {
+        Edit e;
+        return planRemove(pointer, &e) && applyEdits({e}, label);
+    }
+    missingRequired(pointer, o, &missing);
+    // Only the new members are new: the object's own members keep their bytes.
+    std::vector<Edit> edits;
+    for (const JMember &m : missing) {
+        Edit e;
+        e.parent = pointer;
+        e.key = m.key;
+        e.after = m.value;
+        edits.push_back(e);
+    }
+    return applyEdits(edits, label);
 }
 
 // Adds what `other` has and this document lacks, deepest missing node first: values present in both stay.

@@ -22,9 +22,11 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QStyle>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace kbl;
@@ -409,6 +411,46 @@ private slots:
         QCOMPARE(doc->valueAt(QStringLiteral("/settings/normalization")).toString(), QStringLiteral("enabled"));
         QCOMPARE(steps(), before + 1);
         doc->undo();
+    }
+
+    // Picking keyboardType.type in a file without keyboardType creates the whole object: the other required member
+    // (subType) comes with it, in the same undo step, and the saved file passes the CLI's validate.
+    void firstMemberCreatesRequiredSiblings()
+    {
+        QVERIFY(open("minimal-qwerty.kbl.json"));
+        const QString obj = QStringLiteral("/targets/windows/keyboardType");
+        const QString type = obj + QStringLiteral("/type");
+        QVERIFY(!doc->exists(obj));
+        doc->navigate(type);
+        QTRY_VERIFY(focused() && focused()->objectName() == type);
+        auto *types = qobject_cast<QComboBox *>(focused());
+        QVERIFY(types && types->count() > 1);
+        const int n = steps();
+        types->setCurrentIndex(0);
+        emit types->activated(0);
+        const int picked = types->model()->index(0, 0).data(Qt::EditRole).toInt();
+        QCOMPARE(doc->valueAt(type).toInt(), picked);
+        QCOMPARE(doc->typeAt(obj + QStringLiteral("/subType")), QStringLiteral("number"));
+        QCOMPARE(doc->valueAt(obj + QStringLiteral("/subType")).toInt(), 0);
+        QCOMPARE(doc->keysAt(obj), (QStringList{QStringLiteral("type"), QStringLiteral("subType")}));
+        QCOMPARE(steps(), n + 1);
+
+        const QString program = qEnvironmentVariable("YAKBD_CLI");
+        if (!program.isEmpty()) {
+            QTemporaryDir tmp;
+            const QString out = tmp.filePath(QStringLiteral("typed.kbl.json"));
+            QFile f(out);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(doc->bytes());
+            f.close();
+            QProcess p;
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.start(program, {QStringLiteral("validate"), QStringLiteral("-target"), QStringLiteral("windows"), out});
+            QVERIFY(p.waitForFinished(60000));
+            QVERIFY2(p.exitCode() == 0, p.readAll().constData());
+        }
+        doc->undo();
+        QVERIFY(!doc->exists(obj));
     }
 
     void pagesFollowTheDocument()

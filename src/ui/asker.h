@@ -22,7 +22,7 @@ public:
     virtual void unsaved(QWidget *parent, const QString &name, std::function<void(Unsaved)> done) = 0;
     virtual void openFile(QWidget *parent, const QString &title, const QString &folder, const QStringList &filters,
                           PathDone done) = 0;
-    // suggested: the full path the dialog starts with; defaultSuffix without the dot.
+    // suggested: the full path the dialog starts with (its folder and file name); defaultSuffix without the dot.
     virtual void saveFile(QWidget *parent, const QString &title, const QString &suggested, const QStringList &filters,
                           const QString &defaultSuffix, PathDone done) = 0;
     virtual void folder(QWidget *parent, const QString &title, const QString &start, PathDone done) = 0;

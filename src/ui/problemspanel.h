@@ -1,6 +1,7 @@
 // The Problems panel under the pages: the CLI's report (problems, losses, defaulted choices, all) with counts, the
 // target picker and Validate, and the Output of the commands the editor ran. Enter or a double-click on an entry
-// that points into the file shows that part of the document.
+// that points into the file shows that part of the document; Fix applies the repair the editor knows for the selected
+// entry's object (KblDocument::fixFor: a missing required member, an empty optional object) as one undo step.
 #pragma once
 
 #include <QWidget>
@@ -43,6 +44,7 @@ private:
     void syncTargets();
     void syncEmpty();
     void go(int row);
+    void syncFix();
 
     ReportModel *m_report;
     Cli *m_cli;
@@ -51,6 +53,7 @@ private:
     QLabel *m_state;
     QComboBox *m_picker;
     QToolButton *m_validate;
+    QToolButton *m_fix; // the selected entry's one-step repair (KblDocument::fixFor), hidden when it has none
     QStackedWidget *m_pages;
     QStackedWidget *m_listOrEmpty;
     QTreeView *m_list;

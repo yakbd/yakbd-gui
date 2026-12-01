@@ -25,6 +25,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -340,6 +341,85 @@ private slots:
         QVERIFY2(finished.first().value(1).toBool(), qPrintable(finished.first().value(2).toString()));
         QVERIFY(!QDir(out).isEmpty());
         QVERIFY(settled());
+    }
+
+    // Build Installer starts in Downloads although a file was opened (Open's folder is not an output folder), and
+    // after an installer is built, in the folder it was written to.
+    void installerFolder()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        action("target_windows")->trigger();
+        QVERIFY(settled());
+        QCOMPARE(settings->lastFolder(), settings->folderOf(data("minimal-qwerty.kbl.json")));
+        const QString downloads = AppSettings::chooseFolder({}, QCoreApplication::applicationDirPath(),
+                                                            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        asker->saveAsked = 0;
+        action("installerAction")->trigger();
+        QCOMPARE(asker->saveAsked, 1);
+        QCOMPARE(settings->folderOf(asker->lastSuggested), downloads);
+        const QString out = tmp.filePath(QStringLiteral("installers"));
+        QVERIFY(QDir().mkpath(out));
+        const QString suffix = cli->targetInfo().value(QStringLiteral("installerSuffix")).toString();
+        asker->saveAnswer = out + QStringLiteral("/minimal-qwerty") + suffix;
+        QSignalSpy finished(cli, &Cli::finished);
+        action("installerAction")->trigger();
+        asker->saveAnswer.clear();
+        QVERIFY(finished.wait(120000));
+        QVERIFY2(finished.first().value(1).toBool(), qPrintable(finished.first().value(2).toString()));
+        QVERIFY(settled());
+        action("installerAction")->trigger();
+        QCOMPARE(settings->folderOf(asker->lastSuggested), out);
+        QVERIFY(settings->startFolder(QStringLiteral("build")) != out); // each output dialog its own
+    }
+
+    // A file with a partial keyboardType ({"type": 4}) or an empty one ({}) gets the CLI's "required" errors; the
+    // selected entry offers Fix, which repairs the object in one undo step, and the file then validates.
+    void fixRequiredMembers()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        const QString obj = QStringLiteral("/targets/windows/keyboardType");
+        const struct {
+            const char *json;
+            const char *fix;
+        } cases[] = {{"{\"type\": 4}", "Fix: Add subType 0"}, {"{}", "Fix: Remove the empty keyboardType"}};
+        for (const auto &c : cases) {
+            {
+                KblDocument file;
+                QVERIFY(file.open(data("minimal-qwerty.kbl.json")));
+                QVERIFY(file.setJsonAt(obj, QLatin1String(c.json)).isEmpty());
+                QVERIFY(file.saveAs(tmp.filePath(QStringLiteral("partial.kbl.json"))));
+            }
+            QVERIFY(win->openPath(tmp.filePath(QStringLiteral("partial.kbl.json"))));
+            QSignalSpy spy(cli, &Cli::finished);
+            QVERIFY(spy.wait(30000) && settled());
+            QVERIFY(report->errorCount() > 0);
+            child<QTabBar>("problemsTabs")->setCurrentIndex(0);
+            auto *list = child<QTreeView>("problemsList");
+            auto *fix = child<QToolButton>("fixButton");
+            QVERIFY(list && fix);
+            int row = -1;
+            for (int i = 0; i < report->rowCount() && row < 0; ++i)
+                if (report->index(i).data(ReportModel::PointerRole).toString() == obj)
+                    row = i;
+            QVERIFY2(row >= 0, c.json);
+            list->setCurrentIndex(list->model()->index(row, 1));
+            QTRY_VERIFY(fix->isVisible());
+            QCOMPARE(fix->text(), QLatin1String(c.fix));
+            const int n = doc->undoStack()->index();
+            fix->click();
+            QCOMPARE(doc->undoStack()->index(), n + 1);
+            QVERIFY(doc->fixFor(obj).isEmpty());
+            if (doc->exists(obj)) {
+                QCOMPARE(doc->valueAt(obj + QStringLiteral("/type")).toInt(), 4);
+                QCOMPARE(doc->valueAt(obj + QStringLiteral("/subType")).toInt(), 0);
+            }
+            QVERIFY(spy.wait(30000) && settled()); // the change is checked again
+            QCOMPARE(report->errorCount(), 0);
+            QVERIFY(!fix->isVisible());
+        }
     }
 
     // Derive is offered only where a target derives touch layouts and the file has hardware layers but no touch.

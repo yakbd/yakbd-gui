@@ -53,6 +53,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
       m_asker(std::make_unique<DialogAsker>())
 {
     setObjectName(QStringLiteral("mainWindow"));
+    doc->setSchema(schema); // edits follow the schema: no partial objects
     setMinimumSize(760, 520); // fits a 1024 x 768 screen with the taskbar, as does the default size below
     const QRect avail = screen() ? screen()->availableGeometry() : QRect();
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
@@ -759,7 +760,7 @@ void MainWindow::showOpenDialog()
                                      tr("CLDR keyboards (*.xml)"),
                                      tr("Windows layout DLLs (*.dll)"),
                                      tr("All files (*)")};
-    m_asker->openFile(this, tr("Open Layout"), m_settings->lastFolder(), filters, [this](const QString &path) {
+    m_asker->openFile(this, tr("Open Layout"), m_settings->startFolder(QStringLiteral("open")), filters, [this](const QString &path) {
         if (!path.isEmpty())
             openPath(path);
     });
@@ -815,8 +816,9 @@ void MainWindow::saveThen(std::function<void()> action)
 
 void MainWindow::saveAs(std::function<void()> then)
 {
-    const QString folder = m_settings->lastFolder();
-    const QString suggested = (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + m_doc->fileNameForCli();
+    const QString folder = m_settings->startFolder(
+        QStringLiteral("saveAs"), m_doc->filePath().isEmpty() ? QString() : m_settings->folderOf(m_doc->filePath()));
+    const QString suggested = folder + QLatin1Char('/') + m_doc->fileNameForCli();
     m_asker->saveFile(this, tr("Save Layout As"), suggested, {tr("YAKBD layouts (*.kbl.json)")}, QStringLiteral("kbl.json"),
                       [this, then](QString path) {
                           if (path.isEmpty())
@@ -832,6 +834,7 @@ void MainWindow::saveAs(std::function<void()> then)
                           }
                           m_settings->addRecent(path);
                           m_settings->setLastFolder(m_settings->folderOf(path));
+                          m_settings->setOutputFolder(QStringLiteral("saveAs"), m_settings->folderOf(path));
                           m_importedFrom.clear();
                           syncDocument();
                           status(tr("Saved %1").arg(m_doc->displayName()));
@@ -983,22 +986,25 @@ void MainWindow::build()
     const QVariantMap info = m_cli->targetInfo();
     const QString label = info.value(QStringLiteral("label")).toString();
     const bool windows = m_cli->target() == QLatin1String("windows");
-    auto done = [this](const QString &path) {
-        if (!path.isEmpty())
-            buildLayout(path);
+    const bool toFolder = info.value(QStringLiteral("compileOutput")).toString() != QLatin1String("file");
+    auto done = [this, toFolder](const QString &path) {
+        if (path.isEmpty())
+            return;
+        m_settings->setOutputFolder(QStringLiteral("build"), toFolder ? path : m_settings->folderOf(path));
+        buildLayout(path);
     };
-    if (info.value(QStringLiteral("compileOutput")).toString() != QLatin1String("file")) {
+    if (toFolder) {
         m_asker->folder(this, windows ? tr("Folder for the Layout DLLs") : tr("Folder for the %1 Layout").arg(label),
-                        m_settings->lastFolder(), done);
+                        m_settings->startFolder(QStringLiteral("build")), done);
         return;
     }
     const QString suffix = info.value(QStringLiteral("compileSuffix")).toString();
     QString base = m_doc->fileNameForCli();
     base.chop(int(qstrlen(".kbl.json")));
-    const QString folder = m_settings->lastFolder();
+    const QString folder = m_settings->startFolder(QStringLiteral("build"));
     const QString filter = info.value(QStringLiteral("compileFilter")).toString();
     m_asker->saveFile(this, tr("Save the %1 Layout As").arg(label),
-                      (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + base + suffix,
+                      folder + QLatin1Char('/') + base + suffix,
                       {suffix.isEmpty() ? tr("All files (*)")
                                         : QStringLiteral("%1 (*%2)").arg(filter.isEmpty() ? tr("Files") : filter, suffix)},
                       suffix.mid(1), done);
@@ -1012,16 +1018,18 @@ void MainWindow::buildInstaller()
     const QString filter = info.value(QStringLiteral("installerFilter")).toString();
     QString base = m_doc->fileNameForCli();
     base.chop(int(qstrlen(".kbl.json")));
-    const QString folder = m_settings->lastFolder();
+    const QString folder = m_settings->startFolder(QStringLiteral("installer"));
     m_asker->saveFile(this,
                       windows ? tr("Save Installer As")
                               : tr("Save %1 Archive As").arg(info.value(QStringLiteral("label")).toString()),
-                      (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + base + suffix,
+                      folder + QLatin1Char('/') + base + suffix,
                       {suffix.isEmpty() ? tr("All files (*)")
                                         : QStringLiteral("%1 (*%2)").arg(filter.isEmpty() ? tr("Files") : filter, suffix)},
                       suffix.mid(1), [this](const QString &path) {
-                          if (!path.isEmpty())
+                          if (!path.isEmpty()) {
+                              m_settings->setOutputFolder(QStringLiteral("installer"), m_settings->folderOf(path));
                               buildArchive(path);
+                          }
                       });
 }
 

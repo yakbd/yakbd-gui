@@ -29,6 +29,18 @@ public:
     // The schema pointer for a document pointer (follows properties, items and additionalProperties).
     Q_INVOKABLE QString schemaFor(const QString &documentPointer) const;
     Q_INVOKABLE QString describe(const QString &documentPointer) const;
+
+    // The required members of the object at a document pointer, in the schema's order (empty when it has none or
+    // the pointer has no object schema).
+    QStringList requiredMembers(const QString &documentPointer) const;
+    // Whether the member a document pointer names is required in its parent object.
+    bool isRequired(const QString &documentPointer) const;
+    // Whether the parent object's schema names the member as one of its properties (not a map entry or array item).
+    bool isProperty(const QString &documentPointer) const;
+    // The value the editor writes for a required member it creates: the schema's default, else its const, its first
+    // enum value, its minimum (numbers), false, an empty array, or an object holding its own required members; null
+    // when no such value can be valid (a string that must not be empty, a pattern), so the member stays absent.
+    JPtr defaultFor(const QString &documentPointer) const;
     // Where the node at a schema pointer is written, after its $refs ("#/$defs/WindowsRegistration"): the keys of
     // the known-values file.
     QString canonical(const QString &schemaPointer) const;
@@ -44,6 +56,7 @@ signals:
 private:
     JPtr deref(const JPtr &n) const;
     JPtr at(const QString &schemaPointer) const; // the node at a schema pointer, through $refs
+    JPtr schemaAt(const QString &documentPointer) const; // the schema of a document pointer, $refs merged; null: none
     QString m_id;
     JPtr m_root;
     QHash<QString, QVariantList> m_known; // canonical field pointer → [{value, label}]
