@@ -35,8 +35,11 @@ public:
     static void attach(QLineEdit *field, Mode mode);
     // attach() and a button beside the field ("<field objectName>Picker") that opens the picker for it.
     static QToolButton *button(QLineEdit *field, Mode mode, QWidget *parent);
-    // field with its button in a row, for a layout.
-    static QHBoxLayout *row(QLineEdit *field, Mode mode, QWidget *parent);
+    // The field's label with the button right after it (a row for a layout): narrow panels clip a field's right
+    // end, never the label's line.
+    static QHBoxLayout *row(QLabel *label, QLineEdit *field, Mode mode, QWidget *parent);
+    // The same in a widget, for a form layout's label column.
+    static QWidget *labelCell(QLabel *label, QLineEdit *field, Mode mode, QWidget *parent);
 
     // Shows the window (beside the main window the first time, then where it was left), raises it, focuses the
     // search; field (when given) becomes the target.

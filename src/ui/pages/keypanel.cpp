@@ -109,7 +109,6 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     v->addWidget(m_showJson, 0, Qt::AlignLeft);
 
     m_textLabel = new QLabel(tr("Text"), content);
-    v->addWidget(m_textLabel);
     m_text = new QLineEdit(content);
     m_text->setObjectName(QStringLiteral("bindingText"));
     m_text->setAccessibleName(tr("Text the key types"));
@@ -117,7 +116,8 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     big.setPointSizeF(big.pointSizeF() * 1.3);
     m_text->setFont(big);
     m_textLabel->setBuddy(m_text);
-    v->addLayout(CharPicker::row(m_text, CharPicker::Text, content));
+    v->addLayout(CharPicker::row(m_textLabel, m_text, CharPicker::Text, content));
+    v->addWidget(m_text);
     connect(m_text, &QLineEdit::editingFinished, this, &KeyPanel::commitText);
     connect(m_text, &QLineEdit::textEdited, this, [this](const QString &t) {
         m_cp->setText(codePoints(t));
@@ -125,7 +125,6 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     });
 
     m_cpLabel = new QLabel(tr("Code points"), content);
-    v->addWidget(m_cpLabel);
     m_cp = new QLineEdit(content);
     m_cp->setObjectName(QStringLiteral("bindingCodePoints"));
     m_cp->setAccessibleName(tr("Code points of the text"));
@@ -134,7 +133,8 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     m_cpLabel->setBuddy(m_cp);
     m_cpWarning = new QAction(style()->standardIcon(QStyle::SP_MessageBoxWarning),
                               tr("Write code points as U+XXXX, separated by spaces"), m_cp);
-    v->addLayout(CharPicker::row(m_cp, CharPicker::CodePoints, content));
+    v->addLayout(CharPicker::row(m_cpLabel, m_cp, CharPicker::CodePoints, content));
+    v->addWidget(m_cp);
     connect(m_cp, &QLineEdit::textEdited, this, [this](const QString &t) {
         QString ignored;
         setCodePointsBad(!fromCodePoints(t, &ignored));

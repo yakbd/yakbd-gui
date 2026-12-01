@@ -181,6 +181,7 @@ private slots:
         // The button beside Code points opens the picker for that field.
         auto *button = win->findChild<QToolButton *>(QStringLiteral("bindingCodePointsPicker"));
         QVERIFY(button && button->isVisible());
+        QVERIFY(!button->visibleRegion().isEmpty()); // not clipped by the narrow panel
         QVERIFY(!button->accessibleName().isEmpty());
         button->click();
         QVERIFY(picker()->isVisible());
@@ -261,8 +262,8 @@ private slots:
         QVERIFY(picker()->isVisible());
         // A place well inside the screen (a place partly off it comes back moved inside, frame included).
         const QRect avail = picker()->screen()->availableGeometry();
-        const QRect moved(avail.center() - QPoint(150, 140), QSize(320, 300));
-        picker()->setGeometry(moved);
+        picker()->setGeometry(QRect(avail.center() - QPoint(150, 140), QSize(320, 300)));
+        const QRect moved = picker()->geometry(); // as the window manager and the minimum size made it
         QTest::keyClick(picker()->findChild<QLineEdit *>(QStringLiteral("pickerSearch")), Qt::Key_Escape);
         QVERIFY(!picker()->isVisible());
         QCOMPARE(settings->pickerGeometry(), moved);

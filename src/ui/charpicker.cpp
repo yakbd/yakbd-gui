@@ -221,14 +221,23 @@ QToolButton *CharPicker::button(QLineEdit *field, Mode mode, QWidget *parent)
     return b;
 }
 
-QHBoxLayout *CharPicker::row(QLineEdit *field, Mode mode, QWidget *parent)
+QHBoxLayout *CharPicker::row(QLabel *label, QLineEdit *field, Mode mode, QWidget *parent)
 {
     auto *h = new QHBoxLayout;
     h->setContentsMargins(0, 0, 0, 0);
     h->setSpacing(4);
-    h->addWidget(field, 1);
+    h->addWidget(label);
     h->addWidget(button(field, mode, parent));
+    h->addStretch(1);
     return h;
+}
+
+QWidget *CharPicker::labelCell(QLabel *label, QLineEdit *field, Mode mode, QWidget *parent)
+{
+    auto *cell = new QWidget(parent);
+    cell->setLayout(row(label, field, mode, cell));
+    label->setParent(cell);
+    return cell;
 }
 
 void CharPicker::openFor(QLineEdit *field)

@@ -96,6 +96,7 @@ DeadKeysPage::DeadKeysPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     auto *form = new QFormLayout;
     m_spacing = new QLineEdit(m_detail);
     m_spacing->setObjectName(QStringLiteral("deadKeySpacing"));
+    m_spacing->setAccessibleName(tr("Stands for")); // its label sits in a cell with the picker button
     m_name = new QLineEdit(m_detail);
     m_name->setObjectName(QStringLiteral("deadKeyName"));
     m_name->setPlaceholderText(tr("e.g. ACUTE ACCENT"));
@@ -107,7 +108,7 @@ DeadKeysPage::DeadKeysPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     m_noMatch->addItem(tr("Type nothing"), QStringLiteral("emitNothing"));
     auto *spacingLabel = new QLabel(tr("&Stands for"), m_detail);
     spacingLabel->setBuddy(m_spacing);
-    form->addRow(spacingLabel, CharPicker::row(m_spacing, CharPicker::Text, m_detail));
+    form->addRow(CharPicker::labelCell(spacingLabel, m_spacing, CharPicker::Text, m_detail), m_spacing);
     form->addRow(tr("&Name"), m_name);
     form->addRow(tr("No &match"), m_noMatch);
     rv->addLayout(form);

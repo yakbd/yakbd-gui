@@ -256,7 +256,7 @@ TouchKeyPanel::TouchKeyPanel(KblDocument *doc, TouchPage *page, QWidget *parent)
         connect(m_output, &QLineEdit::editingFinished, this, [this] { commitText(m_output, "output"); });
         auto *outputLabel = new QLabel(tr("Output"), m_content);
         outputLabel->setBuddy(m_output);
-        form->addRow(outputLabel, CharPicker::row(m_output, CharPicker::Text, m_content));
+        form->addRow(CharPicker::labelCell(outputLabel, m_output, CharPicker::Text, m_content), m_output);
 
         m_deadKey = choice("touchDeadKey", tr("Dead key"), m_content);
         form->addRow(tr("Dead key"), m_deadKey);

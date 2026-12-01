@@ -8,7 +8,7 @@ in `MainWindow`); `updatebar.*` is the bar above the content that shows what the
 install with its progress and Cancel, Install now or Start the new version, Show in folder, Open release page,
 Dismiss, Close); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
 `charpicker.*` is the character picker, a non-modal tool window owned by `MainWindow`: `CharPicker::row`/`button`
-put its button beside a field (`<field>Picker`, shown and hidden with the field) and mark the field (`attach`); a pick goes into the marked
+put its button after a field's label (`<field>Picker`, shown and hidden with the field) and mark the field (`attach`); a pick goes into the marked
 field that had the focus last, through the field's own commit (`editingFinished`), so it is one undo step.
 `pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`); `forms/schemaform.*` builds forms
