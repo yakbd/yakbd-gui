@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-11-30: Qt 6.12.1, bundled yakbd CLI 0.5.1 (earlier sections: 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-01: Qt 6.12.1, bundled yakbd CLI 0.5.2 (earlier sections: 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -144,6 +144,18 @@ case-insensitive file system; the app is "YAKBD Editor.app" since.
 | the system-wide default: `checkForUpdates` = `false` in `HKEY_LOCAL_MACHINE\Software\YAKBD\YAKBD Editor` stops the automatic check (no request), without it the check runs (one request); the same with `/etc/xdg/YAKBD/YAKBD Editor.conf`, and a user setting `true` wins over it | Windows 11 guest; Linux container | pass |
 
 Not checked yet: the macOS system-wide default (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
+
+## Release 0.5.2 (2026-12-01)
+
+| check | where | result |
+|---|---|---|
+| Linux build and all 16 tests with the released yakbd 0.5.2 | Ubuntu container, Qt 6.12.1 | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal (`0.5.2-rehearsal.1`) first | Packages runs [46553577683](https://github.com/yakbd/yakbd-gui/actions/runs/46553577683) (rehearsal) and [46593282824](https://github.com/yakbd/yakbd-gui/actions/runs/46593282824) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.5.2), a build provenance attestation for every file; the x86-64 AppImage bundles yakbd 0.5.2 | the draft release, checked after download | pass |
+| `yakbd version -check -json -product editor -current 0.5.2` against the real `releases/latest/download/release.json` once published: not newer (0.5.1: newer) | Linux | pass |
+| the system-wide default key `HKEY_LOCAL_MACHINE\Software\YAKBD\YAKBD Editor` can be created right after a layout uninstall on a machine without `HKLM\Software\YAKBD` (layout installers of yakbd 0.5.2; with 0.5.1 it failed until a restart) | Windows 11 guest | pass |
+
+Not checked: the editor setup on a Windows guest (this release changes only the bundled CLI).
 
 ## Release 0.5.1 (2026-11-30)
 
