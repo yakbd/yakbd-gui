@@ -30,7 +30,10 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_appearance = s.value(QStringLiteral("appearance"), QStringLiteral("system")).toString();
         m_cliPath = s.value(QStringLiteral("cliPath")).toString();
         m_lastFolder = s.value(QStringLiteral("lastFolder")).toString();
-        m_outputFolders = s.value(QStringLiteral("outputFolders")).toMap();
+        s.beginGroup(QStringLiteral("outputFolders"));
+        for (const QString &k : s.childKeys())
+            m_outputFolders.insert(k, s.value(k).toString());
+        s.endGroup();
         m_target = s.value(QStringLiteral("target"), m_target).toString();
         m_checkUpdates = s.value(QStringLiteral("checkForUpdates"), true).toBool();
         m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
@@ -48,7 +51,8 @@ void AppSettings::store()
     s.setValue(QStringLiteral("appearance"), m_appearance);
     s.setValue(QStringLiteral("cliPath"), m_cliPath);
     s.setValue(QStringLiteral("lastFolder"), m_lastFolder);
-    s.setValue(QStringLiteral("outputFolders"), m_outputFolders);
+    for (auto it = m_outputFolders.cbegin(); it != m_outputFolders.cend(); ++it)
+        s.setValue(QStringLiteral("outputFolders/") + it.key(), it.value());
     s.setValue(QStringLiteral("target"), m_target);
 }
 
