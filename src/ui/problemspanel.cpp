@@ -220,8 +220,10 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     connect(doc, &KblDocument::changed, this, &ProblemsPanel::syncFix);
     connect(m_fix, &QToolButton::clicked, this, [this] {
         const QModelIndex i = m_list->currentIndex();
-        if (i.isValid())
-            m_doc->applyFix(m_report->index(i.row(), 0).data(ReportModel::PointerRole).toString());
+        if (i.isValid()) {
+            const QModelIndex e = m_report->index(i.row(), 0);
+            m_doc->applyFix(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString());
+        }
     });
     m_listOrEmpty->addWidget(m_list);
     m_empty = new QLabel(m_listOrEmpty);
@@ -344,7 +346,8 @@ void ProblemsPanel::go(int row)
 void ProblemsPanel::syncFix()
 {
     const QModelIndex i = m_list->currentIndex();
-    const QString fix = i.isValid() ? m_doc->fixFor(m_report->index(i.row(), 0).data(ReportModel::PointerRole).toString())
+    const QModelIndex e = i.isValid() ? m_report->index(i.row(), 0) : QModelIndex();
+    const QString fix = e.isValid() ? m_doc->fixFor(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString())
                                     : QString();
     m_fix->setText(fix.isEmpty() ? QString() : tr("Fix: %1").arg(fix));
     m_fix->setAccessibleName(m_fix->text());

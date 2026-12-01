@@ -884,6 +884,47 @@ private slots:
         QVERIFY(doc.fixFor(QStringLiteral("/metadata")).isEmpty());
         QVERIFY(!doc.applyFix(QStringLiteral("/metadata")));
     }
+
+    // A report entry's detail.fix (JSON Patch operations from the CLI): offered while every operation applies,
+    // labelled from the operations, applied as one undo step that leaves the other bytes alone; undo restores the file.
+    void fixFromReportDetail()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("minimal-qwerty.kbl.json")));
+        const QByteArray before = doc.bytes();
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/NumLock"), QStringLiteral("{\"scanCode\": \"45\", \"name\": \"PAUSE\"}")).isEmpty());
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/scE045"), QStringLiteral("{\"scanCode\": \"E045\", \"name\": \"NUM LOCK\"}")).isEmpty());
+        const QString at = QStringLiteral("/positions/scE045/name");
+        const QString detail = QStringLiteral(
+            R"({"fix":[{"op":"add","path":"/positions/Pause","value":{"scanCode":"E11D"}},)"
+            R"({"from":"/positions/NumLock/name","op":"move","path":"/positions/Pause/name"},)"
+            R"({"from":"/positions/scE045/name","op":"move","path":"/positions/NumLock/name"},)"
+            R"({"op":"remove","path":"/positions/scE045"}],"positions":["NumLock","scE045"]})");
+        const QByteArray old = doc.bytes();
+        QCOMPARE(doc.fixFor(at, detail),
+                 QStringLiteral("Add Pause, move NumLock/name to Pause/name, move scE045/name to NumLock/name, remove scE045"));
+        QCOMPARE(doc.bytes(), old); // asking changes nothing
+        QVERIFY(doc.fixFor(at).isEmpty()); // a string member has no object repair
+        const int n = doc.undoStack()->index();
+        QVERIFY(doc.applyFix(at, detail));
+        QCOMPARE(doc.undoStack()->index(), n + 1);
+        QCOMPARE(doc.valueAt(QStringLiteral("/positions/NumLock/name")).toString(), QStringLiteral("NUM LOCK"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/positions/Pause/name")).toString(), QStringLiteral("PAUSE"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/positions/Pause/scanCode")).toString(), QStringLiteral("E11D"));
+        QVERIFY(!doc.exists(QStringLiteral("/positions/scE045")));
+        QVERIFY(doc.fixFor(at, detail).isEmpty()); // applied: scE045 is gone, the button hides
+        QVERIFY(!doc.applyFix(at, detail));
+        doc.undo();
+        QCOMPARE(doc.bytes(), old);
+        QVERIFY(!doc.fixFor(at, detail).isEmpty());
+        doc.undo();
+        doc.undo();
+        QCOMPARE(doc.bytes(), before);
+        // An operation that does not apply (here: no scE045) offers nothing; unknown operations neither.
+        QVERIFY(doc.fixFor(at, detail).isEmpty());
+        QVERIFY(doc.fixFor(at, QStringLiteral(R"({"fix":[{"op":"copy","from":"/kbl","path":"/x"}]})")).isEmpty());
+        QVERIFY(doc.fixFor(at, QStringLiteral("not json")).isEmpty());
+    }
 };
 
 QTEST_MAIN(TestDocument)

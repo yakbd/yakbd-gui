@@ -422,6 +422,47 @@ private slots:
         }
     }
 
+    // A file in the shape yakbd 0.6.0 and earlier imported (Pause's name on NumLock, Num Lock's on scE045) gets the
+    // CLI's kbl.keyNameShared error with its repair in the detail: Fix moves the names and removes scE045 in one undo
+    // step, and the file then validates.
+    void fixSharedKeyName()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        {
+            KblDocument file;
+            QVERIFY(file.open(data("minimal-qwerty.kbl.json")));
+            QVERIFY(file.setJsonAt(QStringLiteral("/positions/NumLock"), QStringLiteral("{\"scanCode\": \"45\", \"name\": \"PAUSE\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/positions/Pause"), QStringLiteral("{\"scanCode\": \"E11D\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/positions/scE045"), QStringLiteral("{\"scanCode\": \"E045\", \"name\": \"NUM LOCK\"}")).isEmpty());
+            QVERIFY(file.saveAs(tmp.filePath(QStringLiteral("old-names.kbl.json"))));
+        }
+        QVERIFY(win->openPath(tmp.filePath(QStringLiteral("old-names.kbl.json"))));
+        QSignalSpy spy(cli, &Cli::finished);
+        QVERIFY(spy.wait(30000) && settled());
+        child<QTabBar>("problemsTabs")->setCurrentIndex(0);
+        auto *list = child<QTreeView>("problemsList");
+        auto *fix = child<QToolButton>("fixButton");
+        QVERIFY(list && fix);
+        int row = -1;
+        for (int i = 0; i < report->rowCount() && row < 0; ++i)
+            if (report->index(i).data(ReportModel::KindRole).toString() == QLatin1String("kbl.keyNameShared"))
+                row = i;
+        QVERIFY2(row >= 0, "no kbl.keyNameShared");
+        list->setCurrentIndex(list->model()->index(row, 1));
+        QTRY_VERIFY(fix->isVisible());
+        QCOMPARE(fix->text(), QStringLiteral("Fix: Move NumLock/name to Pause/name, move scE045/name to NumLock/name, remove scE045"));
+        const int n = doc->undoStack()->index();
+        fix->click();
+        QCOMPARE(doc->undoStack()->index(), n + 1);
+        QCOMPARE(doc->valueAt(QStringLiteral("/positions/NumLock/name")).toString(), QStringLiteral("NUM LOCK"));
+        QCOMPARE(doc->valueAt(QStringLiteral("/positions/Pause/name")).toString(), QStringLiteral("PAUSE"));
+        QVERIFY(!doc->exists(QStringLiteral("/positions/scE045")));
+        QVERIFY(spy.wait(30000) && settled()); // the change is checked again
+        QCOMPARE(report->errorCount(), 0);
+        QVERIFY(!fix->isVisible());
+    }
+
     // Derive is offered only where a target derives touch layouts and the file has hardware layers but no touch.
     void deriveOnlyWithoutTouch()
     {

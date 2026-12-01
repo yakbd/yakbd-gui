@@ -5,6 +5,9 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 
 #include <algorithm>
@@ -513,6 +516,113 @@ bool KblDocument::applyFix(const QString &pointer)
         edits.push_back(e);
     }
     return applyEdits(edits, label);
+}
+
+// A report entry's detail.fix (yakbd-cli docs/report-file.md §8): JSON Patch operations (add, remove, replace, move)
+// on the document, each planned against the tree with the earlier ones applied. The edits are left applied (marked
+// applied, for rollBackPlanned); false, with everything rolled back, when one does not apply to this document.
+bool KblDocument::planPatch(const QString &detail, std::vector<Edit> &edits, QString *label)
+{
+    const QJsonArray ops = QJsonDocument::fromJson(detail.toUtf8()).object().value(QStringLiteral("fix")).toArray();
+    if (!loaded() || ops.isEmpty())
+        return false;
+    QStringList pointers, parts;
+    const auto step = [&](bool ok, const Edit &e) {
+        if (ok) {
+            edits.push_back(e);
+            apply(edits.back(), true);
+            edits.back().applied = true;
+        }
+        return ok;
+    };
+    // add and replace and a move's target: the parent must exist (planSet would create it).
+    const auto set = [&](const QString &ptr, const JPtr &v, bool mustExist) {
+        QStringList t = kbl::splitPointer(ptr);
+        if (t.isEmpty() || !v || (mustExist && !node(ptr)))
+            return false;
+        t.removeLast();
+        JPtr parent = node(joinPointer(t));
+        Edit e;
+        return parent && parent->isContainer() && planSet(ptr, v, &e) && step(true, e);
+    };
+    bool ok = true;
+    for (const QJsonValue &opv : ops) {
+        const QJsonObject op = opv.toObject();
+        const QString kind = op.value(QStringLiteral("op")).toString();
+        const QString path = op.value(QStringLiteral("path")).toString();
+        const QString from = op.value(QStringLiteral("from")).toString();
+        if (kind == QLatin1String("remove")) {
+            Edit e;
+            ok = step(planRemove(path, &e), e);
+            parts << tr("remove %1");
+        } else if (kind == QLatin1String("add") || kind == QLatin1String("replace")) {
+            const QJsonValue v = op.value(QStringLiteral("value"));
+            const QByteArray bytes = v.isObject()  ? QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact)
+                                     : v.isArray() ? QJsonDocument(v.toArray()).toJson(QJsonDocument::Compact)
+                                                   : QJsonDocument(QJsonArray{v}).toJson(QJsonDocument::Compact).mid(1).chopped(1);
+            ok = !v.isUndefined() && set(path, parseValue(bytes, nullptr), kind == QLatin1String("replace"));
+            parts << (kind == QLatin1String("add") ? tr("add %1") : tr("set %1"));
+        } else if (kind == QLatin1String("move")) {
+            JPtr v = node(from);
+            Edit e;
+            ok = v && !path.startsWith(from + QLatin1Char('/')) && step(planRemove(from, &e), e) && set(path, v, false);
+            parts << tr("move %1 to %2");
+            pointers << from;
+        } else {
+            ok = false;
+        }
+        pointers << path;
+        if (!ok)
+            break;
+    }
+    if (!ok) {
+        rollBackPlanned(edits);
+        edits.clear();
+        return false;
+    }
+    if (label) {
+        // The pointers without the part every one shares ("/positions/"): "move NumLock/name to Pause/name, ...".
+        QString common = pointers.first().left(pointers.first().lastIndexOf(QLatin1Char('/')) + 1);
+        for (const QString &p : pointers)
+            while (!common.isEmpty() && !p.startsWith(common))
+                common = common.left(common.lastIndexOf(QLatin1Char('/'), -2) + 1);
+        int next = 0;
+        for (QString &part : parts) {
+            part = part.arg(pointers[next++].mid(common.size()));
+            if (part.contains(QLatin1String("%2")))
+                part = part.arg(pointers[next++].mid(common.size()));
+        }
+        QString text = parts.join(QStringLiteral(", "));
+        text[0] = text[0].toUpper();
+        *label = text;
+    }
+    return true;
+}
+
+QString KblDocument::fixFor(const QString &pointer, const QString &detail) const
+{
+    if (!detail.isEmpty()) {
+        // Planned on the tree and rolled back at once: the document is unchanged when this returns.
+        auto *self = const_cast<KblDocument *>(this);
+        std::vector<Edit> edits;
+        QString label;
+        if (self->planPatch(detail, edits, &label)) {
+            self->rollBackPlanned(edits);
+            return label;
+        }
+    }
+    return fixFor(pointer);
+}
+
+bool KblDocument::applyFix(const QString &pointer, const QString &detail)
+{
+    std::vector<Edit> edits;
+    QString label;
+    if (!detail.isEmpty() && planPatch(detail, edits, &label)) {
+        rollBackPlanned(edits);
+        return applyEdits(edits, label);
+    }
+    return applyFix(pointer);
 }
 
 // Adds what `other` has and this document lacks, deepest missing node first: values present in both stay.

@@ -1,7 +1,8 @@
 // The Problems panel under the pages: the CLI's report (problems, losses, defaulted choices, all) with counts, the
 // target picker and Validate, and the Output of the commands the editor ran. Enter or a double-click on an entry
 // that points into the file shows that part of the document; Fix applies the repair the editor knows for the selected
-// entry's object (KblDocument::fixFor: a missing required member, an empty optional object) as one undo step.
+// entry (KblDocument::fixFor: the CLI's repair in the entry's detail, a missing required member, an empty optional
+// object) as one undo step.
 #pragma once
 
 #include <QWidget>

@@ -92,6 +92,11 @@ public:
     // empty optional object, "Add subType 0" when every missing member has a value to create it with; empty: none.
     Q_INVOKABLE QString fixFor(const QString &pointer) const;
     Q_INVOKABLE bool applyFix(const QString &pointer);
+    // A report entry's repair: its detail.fix (JSON Patch operations the CLI computed, yakbd-cli docs/report-file.md
+    // §8) when every operation still applies, labelled from the operations ("Move NumLock/name to Pause/name, ...");
+    // else the object repair at pointer above. Empty: none. Applying is one undo step.
+    Q_INVOKABLE QString fixFor(const QString &pointer, const QString &detail) const;
+    Q_INVOKABLE bool applyFix(const QString &pointer, const QString &detail);
 
     // Edits. Each call is one undo step.
     bool setNode(const QString &pointer, const JPtr &value, const QString &label);
@@ -177,6 +182,7 @@ private:
     bool changeKey(const QString &id, const std::function<void(const JPtr &)> &change, const QString &label);
     void applyPlanned(std::vector<Edit> &edits);
     void rollBackPlanned(std::vector<Edit> &edits);
+    bool planPatch(const QString &detail, std::vector<Edit> &edits, QString *label);
     void defineCharacterKey(const QString &id, std::vector<Edit> &edits);
 
     JDocument m_doc;
