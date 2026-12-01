@@ -440,13 +440,14 @@ void KblDocument::setValueAt(const QString &pointer, const QVariant &value, cons
 void KblDocument::removeAt(const QString &pointer, const QString &label)
 {
     // Clearing a required member of an optional object, or its last member, removes the object: no partial object.
+    // Only an object that is a schema property: an array item or a map entry stays (its own editor removes it).
     QString target = pointer;
     if (m_schema && m_schema->isProperty(pointer)) {
         QStringList t = kbl::splitPointer(pointer);
         t.removeLast();
         const QString parent = joinPointer(t);
         JPtr p = node(parent);
-        if (!t.isEmpty() && p && p->type == JNode::Object && !m_schema->isRequired(parent)
+        if (!t.isEmpty() && p && p->type == JNode::Object && m_schema->isProperty(parent) && !m_schema->isRequired(parent)
             && (m_schema->isRequired(pointer) || (p->members.size() == 1 && node(pointer))))
             target = parent;
     }

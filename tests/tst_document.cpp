@@ -774,6 +774,16 @@ private slots:
         doc.removeAt(QStringLiteral("/metadata/name"));
         QVERIFY(doc.exists(QStringLiteral("/metadata/id")));
 
+        // An array item or a map entry is not an optional object: clearing its members leaves the item in place.
+        const QString tables = QStringLiteral("/targets/windows/dispatcher/tables");
+        QVERIFY(doc.setJsonAt(tables, QStringLiteral("[{\"dllName\": \"a.dll\", \"type\": 4, \"subType\": 0}]")).isEmpty());
+        doc.removeAt(tables + QStringLiteral("/0/dllName"));
+        QCOMPARE(doc.countAt(tables), 1);
+        QCOMPARE(doc.keysAt(tables + QStringLiteral("/0")), (QStringList{QStringLiteral("type"), QStringLiteral("subType")}));
+        QVERIFY(doc.setJsonAt(QStringLiteral("/keys/testKey"), QStringLiteral("{\"output\": \"x\"}")).isEmpty());
+        doc.removeAt(QStringLiteral("/keys/testKey/output"));
+        QVERIFY(doc.exists(QStringLiteral("/keys/testKey")));
+
         // Without the schema an edit changes only what it names.
         KblDocument plain;
         QVERIFY(plain.open(data("minimal-qwerty.kbl.json")));
