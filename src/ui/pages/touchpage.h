@@ -54,8 +54,10 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
+    void fitPanel();
     QWidget *createPanel();
     void reload();
     void syncDerive();

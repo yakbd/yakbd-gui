@@ -17,6 +17,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QTimer>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QToolButton>
@@ -404,6 +405,7 @@ QWidget *TouchPage::createPanel()
     v->setContentsMargins(0, 0, 0, 0);
     m_panel = new TouchKeyPanel(m_doc, this, box);
     v->addWidget(m_panel, 1);
+    connect(this, &TouchPage::placeChanged, this, &TouchPage::fitPanel); // after the panel shows the key
     return box;
 }
 
@@ -625,11 +627,25 @@ void TouchPage::select(const QString &pointer)
 void TouchPage::resizeEvent(QResizeEvent *event)
 {
     Page::resizeEvent(event);
+    fitPanel();
+}
+
+void TouchPage::changeEvent(QEvent *event)
+{
+    Page::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        QTimer::singleShot(0, this, &TouchPage::fitPanel); // once the children have the new font too
+}
+
+void TouchPage::fitPanel()
+{
+    m_panel->updateGeometry(); // its content sits in a scroll area: a change there does not reach the box by itself
     const bool wide = width() >= kNarrow;
     m_split->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     if (wide) {
         m_panelBox->setMinimumHeight(0);
-        m_panelBox->setFixedWidth(qBound(240, int(width() * 0.32), 360));
+        // Never narrower than the panel's fields need (larger fonts, a wider style): the keys beside it scroll.
+        m_panelBox->setFixedWidth(qMax(m_panelBox->minimumSizeHint().width(), qBound(240, int(width() * 0.32), 360)));
     } else {
         m_panelBox->setMinimumWidth(0);
         m_panelBox->setMaximumWidth(QWIDGETSIZE_MAX);

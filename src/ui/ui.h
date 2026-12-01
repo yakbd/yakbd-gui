@@ -5,6 +5,8 @@
 #include <QFont>
 #include <QLabel>
 #include <QPainter>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleOption>
@@ -112,5 +114,15 @@ protected:
     }
     QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
 };
+
+// The width a side panel's scroll area (vertical only, Qt::ScrollBarAlwaysOff across) needs so that nothing in it is
+// cut off at the right: its widget's minimum width, the vertical scroll bar and the frame. A panel returns it from
+// minimumSizeHint(), and whatever sizes the panel (a splitter, KeyboardPage) keeps it at least that wide.
+inline int scrollAreaMinimumWidth(const QScrollArea *area)
+{
+    const QWidget *w = area->widget();
+    return (w ? w->minimumSizeHint().width() : 0) + area->verticalScrollBar()->sizeHint().width()
+         + 2 * area->frameWidth();
+}
 
 } // namespace kbl::ui

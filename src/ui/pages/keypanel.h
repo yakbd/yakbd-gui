@@ -10,6 +10,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QStackedLayout;
 class QTreeWidget;
 
@@ -34,6 +35,8 @@ public:
     void focusBinding();
     // "U+00E6 U+0301" (or 0x.., spaces or commas) to text; false for anything else.
     static bool fromCodePoints(const QString &codes, QString *text);
+    // Wide enough for the fields: the content's minimum width (ui::scrollAreaMinimumWidth).
+    QSize minimumSizeHint() const override;
 
 signals:
     void selectLayer(int index);
@@ -58,6 +61,7 @@ private:
     QVariantMap m_pos;
 
     QStackedLayout *m_stack;
+    QScrollArea *m_scroll;
     bool m_modifierOnly = false; // a modifier position without bindings: no binding editor (SPEC §19)
     QLabel *m_kindLabel, *m_modifierNote;
     QLabel *m_title, *m_notDeclared, *m_layerHeading, *m_jsonNote, *m_textLabel, *m_cpLabel, *m_refLabel, *m_refNote;

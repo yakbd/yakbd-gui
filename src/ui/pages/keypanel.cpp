@@ -61,7 +61,7 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     empty->setMargin(12);
     m_stack->addWidget(empty);
 
-    auto *scroll = new QScrollArea(this);
+    auto *scroll = m_scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setFocusPolicy(Qt::NoFocus); // Tab goes to the fields; the area scrolls to the focused one
@@ -210,6 +210,13 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     scroll->setWidget(content);
     m_stack->addWidget(scroll);
     refresh();
+}
+
+QSize KeyPanel::minimumSizeHint() const
+{
+    QSize s = QWidget::minimumSizeHint();
+    s.setWidth(qMax(s.width(), ui::scrollAreaMinimumWidth(m_scroll)));
+    return s;
 }
 
 bool KeyPanel::fromCodePoints(const QString &codes, QString *text)

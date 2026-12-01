@@ -37,8 +37,10 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
+    void fitPanel();
     void syncLayers();
     void reload();
     void revealSelected();

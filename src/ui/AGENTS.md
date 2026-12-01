@@ -39,6 +39,10 @@ font roles and small shared widgets.
   empty state or navigation, page, Problems panel); call it again when widgets are added later. A page that can be
   taller than a small window scrolls (Keyboard, Touch Layout, forms) and keeps the selected key in view; so does
   Preferences, which `placeOver` sizes and places within the main window's screen (frame included) before it shows.
+- The key panel and the touch key panel scroll vertically only, so they must be as wide as their content's minimum:
+  each returns it from `minimumSizeHint()` (`ui::scrollAreaMinimumWidth`) and its page's `fitPanel()` keeps the panel
+  box at least that wide (on resize, font or style change, another key); the keys beside it scroll instead.
+  `tst_charpicker::nothingClippedAtTheRight` checks that no field or button is cut off, also with larger fonts.
 - Deck geometry is physical and never mirrored right to left. Touch deck keys are places ("Row R key I"), not key ids
   (one key may sit in several places).
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename

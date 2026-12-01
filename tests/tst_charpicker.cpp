@@ -9,15 +9,19 @@
 #include "ucdnames.h"
 #include "ui/charpicker.h"
 #include "ui/mainwindow.h"
+#include "ui/pages/touchpage.h"
 #include "ui/views/keydeckview.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QTest>
 #include <QToolButton>
@@ -270,6 +274,58 @@ private slots:
         picker()->openFor(nullptr);
         QCOMPARE(picker()->geometry(), moved);
         picker()->close();
+    }
+
+    // Fields and buttons fit the width of the key panel, the touch key panel and the Dead Keys page: nothing is cut
+    // off at the right, also in the smallest window with fonts half as large again (WinUI3Style at 150 % draws
+    // larger than Fusion at 100 %).
+    void nothingClippedAtTheRight_data()
+    {
+        QTest::addColumn<qreal>("fontScale");
+        QTest::newRow("100%") << 1.0;
+        QTest::newRow("150% fonts") << 1.5;
+    }
+
+    void nothingClippedAtTheRight()
+    {
+        QFETCH(qreal, fontScale);
+        const QFont before = QApplication::font();
+        QFont f = before;
+        f.setPointSizeF(f.pointSizeF() * fontScale);
+        QApplication::setFont(f);
+        const QSize size = win->size();
+        const auto restore = qScopeGuard([&] {
+            QApplication::setFont(before);
+            win->resize(size);
+        });
+        win->resize(win->minimumSize());
+        const auto check = [](const char *where, QWidget *in) {
+            QApplication::processEvents();
+            QStringList cut;
+            QVERIFY2(in, where);
+            for (QWidget *w : in->findChildren<QWidget *>()) {
+                if (!w->isVisible() || !(qobject_cast<QLineEdit *>(w) || qobject_cast<QAbstractButton *>(w)
+                                          || qobject_cast<QComboBox *>(w) || qobject_cast<QLabel *>(w)))
+                    continue;
+                if (qobject_cast<QAbstractItemView *>(w->parentWidget() ? w->parentWidget()->parentWidget() : nullptr))
+                    continue; // item editors and the like
+                const QRect seen = w->visibleRegion().boundingRect();
+                if (!seen.isEmpty() && seen.width() < w->width())
+                    cut << QStringLiteral("%1 %2 (%3 of %4)").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                                  w->objectName()).arg(seen.width()).arg(w->width());
+            }
+            QVERIFY2(cut.isEmpty(), qPrintable(QLatin1String(where) + QLatin1String(": ") + cut.join(QLatin1String(", "))));
+        };
+        QVERIFY(win->openPath(QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QStringLiteral("latin-altgr-deadkeys.kbl.json"))));
+        QVERIFY(win->showPage(QStringLiteral("keyboard")));
+        win->findChild<KeyDeckView *>(QStringLiteral("keyboardView"))->setSelected(QStringLiteral("KeyQ"));
+        check("key panel", win->findChild<QWidget *>(QStringLiteral("keyPanel")));
+        QVERIFY(win->showPage(QStringLiteral("deadkeys")));
+        check("dead keys", win->pageIfCreated(QStringLiteral("deadkeys")));
+        QVERIFY(win->openPath(QDir(qEnvironmentVariable("YAKBD_TESTDATA")).filePath(QStringLiteral("touch-onscreen-targets.kbl.json"))));
+        QVERIFY(win->showPage(QStringLiteral("touch")));
+        qobject_cast<TouchPage *>(win->pageIfCreated(QStringLiteral("touch")))->selectPlace(0, 0);
+        check("touch key panel", win->findChild<QWidget *>(QStringLiteral("touchKeyPanel")));
     }
 
     void accessibleNames()

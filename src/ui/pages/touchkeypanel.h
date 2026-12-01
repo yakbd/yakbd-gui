@@ -15,6 +15,7 @@ class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QStackedLayout;
 class QVBoxLayout;
 
@@ -36,6 +37,8 @@ public:
     void focusFirst();
     // Reads the page and the document again; a pending text edit of the key shown before is committed first.
     void refresh();
+    // Wide enough for the fields (ui::scrollAreaMinimumWidth): the page's splitter keeps it so.
+    QSize minimumSizeHint() const override;
 
 private:
     // A long-press or multi-tap list: entries (each with its move, edit and remove buttons) and an add row.
@@ -77,6 +80,7 @@ private:
 
     QStackedLayout *m_stack;
     QWidget *m_content;
+    QScrollArea *m_scroll;
     QLabel *m_title, *m_note;
     QPushButton *m_back;
     QWidget *m_placeBox;

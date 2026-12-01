@@ -13,6 +13,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QScrollArea>
+#include <QTimer>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QToolButton>
@@ -153,6 +154,7 @@ KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *par
 
     connect(m_deck, &KeyDeck::selectedChanged, this, [this](const QString &id) {
         m_panel->setTarget(m_layer, id);
+        fitPanel();
         revealSelected();
     });
     connect(m_deck, &KeyDeck::editRequested, m_panel, &KeyPanel::focusBinding);
@@ -269,7 +271,22 @@ void KeyboardPage::revealSelected()
 void KeyboardPage::resizeEvent(QResizeEvent *event)
 {
     Page::resizeEvent(event);
-    m_panelBox->setFixedWidth(qBound(220, int(width() * 0.3), 330));
+    fitPanel();
+}
+
+void KeyboardPage::changeEvent(QEvent *event)
+{
+    Page::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        QTimer::singleShot(0, this, &KeyboardPage::fitPanel); // once the children have the new font too
+}
+
+void KeyboardPage::fitPanel()
+{
+    m_panel->updateGeometry(); // its content sits in a scroll area: a change there does not reach the box by itself
+    // 30 % of the page within 220..330, and never narrower than the panel's fields need (larger fonts, a wider
+    // style, a long key name): the keyboard beside it scrolls instead.
+    m_panelBox->setFixedWidth(qMax(m_panelBox->minimumSizeHint().width(), qBound(220, int(width() * 0.3), 330)));
 }
 
 } // namespace kbl

@@ -139,7 +139,7 @@ TouchKeyPanel::TouchKeyPanel(KblDocument *doc, TouchPage *page, QWidget *parent)
     empty->setMargin(12);
     m_stack->addWidget(empty);
 
-    auto *scroll = new QScrollArea(this);
+    auto *scroll = m_scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setFocusPolicy(Qt::NoFocus);
@@ -621,6 +621,13 @@ void TouchKeyPanel::commitPending()
         commitWidth();
     if (m_rowHeight->isModified())
         commitRowHeight();
+}
+
+QSize TouchKeyPanel::minimumSizeHint() const
+{
+    QSize s = QWidget::minimumSizeHint();
+    s.setWidth(qMax(s.width(), ui::scrollAreaMinimumWidth(m_scroll)));
+    return s;
 }
 
 void TouchKeyPanel::focusFirst()
