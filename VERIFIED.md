@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-12-01: Qt 6.12.1, bundled yakbd CLI 0.6.1 (earlier sections: 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-01: Qt 6.12.1, bundled yakbd CLI 0.6.2 (earlier sections: 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -163,6 +163,15 @@ Not checked yet: the macOS system-wide default
 | `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style) | pass |
 | `tst_charpicker::nothingClippedAtTheRight`: no field, button or label of the key panel, the touch key panel and the Dead Keys page is cut off at the right, in the smallest window at the application font and at 1.5 times it (the panels are never narrower than their content; the keys beside them scroll) | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style, where the fields used to run past the panel's edge) | pass |
 | the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 238-242 light, 43-48 dark); the key panel's fields and the picker buttons after their labels inside the panel | Windows 11 guest, 150 % | pass |
+
+## Release 0.6.2 (2026-12-01)
+
+| check | where | result |
+|---|---|---|
+| Linux build and all 18 tests with yakbd 0.6.2 (the release), among them `tst_document::fixFromReportDetail` and `tst_problems::fixSharedKeyName` | Ubuntu container, Qt 6.12.1 | pass |
+| two layouts imported by yakbd 0.6.0 (names on `NumLock` and `scE045`): yakbd 0.6.2 reports `kbl.keyNameShared` with its repair; the editor's Fix ("Move NumLock/name to Pause/name, move scE045/name to NumLock/name, remove scE045") is one undo step and changes only those members; then `yakbd validate -target windows` finds no error and `yakbd installer` builds the setup | Linux, the editor's document code with yakbd 0.6.2 | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal first (its macOS job waited for a runner that never came and passed when run again) | Packages runs [46644116400](https://github.com/yakbd/yakbd-gui/actions/runs/46644116400) (rehearsal) and [46648830084](https://github.com/yakbd/yakbd-gui/actions/runs/46648830084) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.6.2), a build provenance attestation for every file; the x86-64 AppImage bundles yakbd 0.6.2 | the draft release, checked after download | pass |
 
 ## Release 0.6.1 (2026-12-01)
 
