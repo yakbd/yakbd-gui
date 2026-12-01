@@ -65,8 +65,9 @@ target_link_libraries(tst_touchkey PRIVATE kblui Qt6::Test)
 add_test(NAME tst_touchkey COMMAND tst_touchkey)
 set_tests_properties(tst_touchkey PROPERTIES ENVIRONMENT "${test_env}")
 
-# Accessibility (names, roles, Tab order, the decks' lists, right to left) and high-contrast painting.
-foreach(t tst_a11y tst_contrast)
+# Accessibility (names, roles, Tab order, the decks' lists, right to left), high-contrast painting and the
+# character picker.
+foreach(t tst_a11y tst_contrast tst_charpicker)
   qt_add_executable(${t} ${t}.cpp)
   target_link_libraries(${t} PRIVATE kblui Qt6::Test)
   add_test(NAME ${t} COMMAND ${t})
@@ -110,3 +111,10 @@ set_tests_properties(tst_updates PROPERTIES ENVIRONMENT "${test_env}")
 
 # The bundled spec files are the pinned bytes (tools/spec-pins.cmake).
 add_test(NAME spec-copies COMMAND ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/tools/spec-copies.cmake)
+
+# The generator of resources/unicode/names.txt (tools/genucdnames), on a small hand-written UnicodeData.txt.
+qt_add_executable(genucdnames ${CMAKE_SOURCE_DIR}/tools/genucdnames/main.cpp)
+target_link_libraries(genucdnames PRIVATE Qt6::Core)
+add_test(NAME genucdnames
+         COMMAND ${CMAKE_COMMAND} -DGEN=$<TARGET_FILE:genucdnames> -DDATA=${CMAKE_CURRENT_SOURCE_DIR}/data/ucd-sample
+                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ucd-sample-names.txt -P ${CMAKE_SOURCE_DIR}/tools/genucdnames/check.cmake)

@@ -37,6 +37,8 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_target = s.value(QStringLiteral("target"), m_target).toString();
         m_checkUpdates = s.value(QStringLiteral("checkForUpdates"), true).toBool();
         m_showAllKeys = s.value(QStringLiteral("keyboard/showAllKeys"), false).toBool();
+        m_pickerRecent = s.value(QStringLiteral("picker/recent")).toStringList();
+        m_pickerGeometry = s.value(QStringLiteral("picker/geometry")).toRect();
         m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
         m_updateFound = s.value(QStringLiteral("updateCheck/found")).toMap();
         m_updateDismissed = s.value(QStringLiteral("updateCheck/dismissed")).toString();
@@ -331,6 +333,23 @@ void AppSettings::setShowAllKeys(bool on)
     m_showAllKeys = on;
     storeOne(QStringLiteral("keyboard/showAllKeys"), on);
     emit showAllKeysChanged();
+}
+
+void AppSettings::addPickerRecent(const QString &codePoint)
+{
+    m_pickerRecent.removeAll(codePoint);
+    m_pickerRecent.prepend(codePoint);
+    while (m_pickerRecent.size() > 24)
+        m_pickerRecent.removeLast();
+    storeOne(QStringLiteral("picker/recent"), m_pickerRecent);
+}
+
+void AppSettings::setPickerGeometry(const QRect &r)
+{
+    if (r == m_pickerGeometry)
+        return;
+    m_pickerGeometry = r;
+    storeOne(QStringLiteral("picker/geometry"), r);
 }
 
 void AppSettings::setUpdateCheckedAt(const QDateTime &t)

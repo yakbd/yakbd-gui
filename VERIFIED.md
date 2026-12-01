@@ -156,6 +156,13 @@ tested with a recorded starter only).
 Not checked yet: the macOS system-wide default
  (`/Library/Preferences/io.github.yakbd.YAKBD Editor.plist`).
 
+## Character picker (development build, 2026-12-01)
+
+| check | where | result |
+|---|---|---|
+| `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container); the Windows 11 guest at 150 % (there the remembered-place case first moved the window partly off the small screen and got it back moved inside; the case now uses a place inside the screen) | pass |
+| the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 239-242 light, 43-47 dark) | Windows 11 guest, 150 % | pass |
+
 ## Release 0.5.2 (2026-12-01)
 
 | check | where | result |

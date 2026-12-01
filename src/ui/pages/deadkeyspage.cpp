@@ -1,6 +1,7 @@
 #include "deadkeyspage.h"
 
 #include "kbldocument.h"
+#include "ui/charpicker.h"
 #include "ui/ui.h"
 
 #include <QAction>
@@ -9,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QToolButton>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -103,7 +105,9 @@ DeadKeysPage::DeadKeysPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     m_noMatch->addItem(tr("Type only the next key"), QStringLiteral("emitText"));
     m_noMatch->addItem(tr("Type only the dead key's character"), QStringLiteral("emitSpacing"));
     m_noMatch->addItem(tr("Type nothing"), QStringLiteral("emitNothing"));
-    form->addRow(tr("&Stands for"), m_spacing);
+    auto *spacingLabel = new QLabel(tr("&Stands for"), m_detail);
+    spacingLabel->setBuddy(m_spacing);
+    form->addRow(spacingLabel, CharPicker::row(m_spacing, CharPicker::Text, m_detail));
     form->addRow(tr("&Name"), m_name);
     form->addRow(tr("No &match"), m_noMatch);
     rv->addLayout(form);
@@ -152,6 +156,8 @@ DeadKeysPage::DeadKeysPage(KblDocument *doc, QWidget *parent) : Page(parent), m_
     entryRow->addWidget(m_newBase);
     entryRow->addWidget(arrow);
     entryRow->addWidget(m_newResult, 1);
+    CharPicker::attach(m_newBase, CharPicker::Text);
+    entryRow->addWidget(CharPicker::button(m_newResult, CharPicker::Text, m_detail));
     entryRow->addWidget(m_addEntry);
     entriesHead->addWidget(m_removeEntry);
     rv->addLayout(entryRow);

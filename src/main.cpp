@@ -3,6 +3,7 @@
 #include "kbldocument.h"
 #include "reportmodel.h"
 #include "schemamodel.h"
+#include "ui/charpicker.h"
 #include "ui/mainwindow.h"
 #include "ui/platform.h"
 #include "updatecheck.h"
@@ -13,6 +14,7 @@
 #include <QApplication>
 #include <QIcon>
 #include <QImage>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
@@ -234,8 +236,9 @@ int main(int argc, char *argv[])
     QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb, android, androidime, ios, chromeos, keyman (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
     QCommandLineOption checkUpdates(QStringLiteral("check-updates"), QStringLiteral("Check for updates after start, as Help › Check for Updates… does."));
+    QCommandLineOption picker(QStringLiteral("picker"), QStringLiteral("Open the character picker with QUERY for the selected key's Code points (with --grab: also FILE-picker.png)."), QStringLiteral("query"));
     cl.addOptions({grab, grabDelay, appearance, page, select, size, validate, selfTestOpt, noSettings, openDialog, targetOpt, buildOpt,
-                   checkUpdates});
+                   checkUpdates, picker});
     cl.process(app);
     const QStringList files = cl.positionalArguments();
 
@@ -288,6 +291,12 @@ int main(int argc, char *argv[])
         return 1;
 
     win.show();
+    if (cl.isSet(picker)) {
+        auto *p = win.findChild<CharPicker *>();
+        auto *field = win.findChild<QLineEdit *>(QStringLiteral("bindingCodePoints"));
+        p->openFor(field && field->isVisible() ? field : nullptr);
+        p->setQuery(cl.value(picker));
+    }
     // The automatic update check (at most once a day, Preferences) only in a run with saved preferences: never
     // under --grab, --build or --no-settings.
     if (cl.isSet(checkUpdates))
@@ -307,6 +316,10 @@ int main(int argc, char *argv[])
                 img = flat;
             }
             const bool ok = !img.isNull() && img.save(out);
+            if (auto *p = win.findChild<CharPicker *>(); p && p->isVisible()) {
+                const QString pout = out.left(out.lastIndexOf(QLatin1Char('.'))) + QStringLiteral("-picker.png");
+                std::printf("grab %s %s\n", qPrintable(pout), p->grab().save(pout) ? "saved" : "FAILED");
+            }
             std::printf("grab %s %dx%d style=%s platform=%s dark=%d contrast=%d target=%s report=%s %s\n", qPrintable(out),
                         img.width(), img.height(), qPrintable(app.style()->name()),
                         qPrintable(QGuiApplication::platformName()), int(settings.dark()), int(ui::highContrast()),

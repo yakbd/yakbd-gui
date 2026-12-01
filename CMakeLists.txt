@@ -32,11 +32,13 @@ add_library(kblcore STATIC
   src/cli.cpp src/cli.h
   src/schemamodel.cpp src/schemamodel.h
   src/appsettings.cpp src/appsettings.h
+  src/ucdnames.cpp src/ucdnames.h
 )
 target_include_directories(kblcore PUBLIC src)
 target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui)
 target_compile_definitions(kblcore PUBLIC YAKBD_GUI_VERSION="${YAKBD_GUI_VERSION_FULL}")
-# The bundled schema (generated forms), the New template and the app icon, at :/yakbd/...
+# The bundled schema (generated forms), the New template, the app icon and the Unicode character names (the
+# character picker; tools/genucdnames), at :/yakbd/...
 qt_add_resources(kblcore yakbd
   PREFIX /yakbd
   BASE resources
@@ -45,6 +47,7 @@ qt_add_resources(kblcore yakbd
     resources/schema/0.4/kbl.schema.json
     resources/schema/0.4/kbl.known-values.json
     resources/icons/yakbd.svg
+    resources/unicode/names.txt
 )
 
 # The update check: asks the yakbd it runs (`version -check -json -product editor`); the editor uses no network.
@@ -53,6 +56,7 @@ target_sources(kblcore PRIVATE src/updatecheck.cpp src/updatecheck.h)
 # The widgets: the main window, its pages and dialogs (the app and the widget tests link them).
 add_library(kblui STATIC
   src/ui/asker.cpp src/ui/asker.h
+  src/ui/charpicker.cpp src/ui/charpicker.h
   src/ui/mainwindow.cpp src/ui/mainwindow.h
   src/ui/page.cpp src/ui/page.h
   src/ui/pages/keyboardpage.cpp src/ui/pages/keyboardpage.h

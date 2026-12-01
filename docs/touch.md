@@ -30,12 +30,22 @@ Select a key with the mouse or the arrow keys; Enter moves to the key panel. Eve
   Next keyboard), the layer it switches to, hint, width, stretch, gap. A key's definition is shared by every place
   that names its id: the panel says how many places use it. A key the layout only implies (a letter or digit,
   `space`, `gap`) gets its definition written with the first change.
+  The button beside Output opens the character picker (see below).
 - **Long press**: the choices in order, the default choice (the radio button), move, remove, and add by key id or
   character. Here and in a row, a single character that names no key is defined as the key that types it.
   **Multi-tap**: the same, without a default. ✎ opens a listed key.
 - **Flicks**: a path of directions and the key it types.
 - **Row**: its height (relative to the other rows), add a row above or below, move or remove it.
 - **Set…** and **Layer…** add or remove sets and layers.
+
+The character picker is a small window of its own beside the editor (the button with the symbols icon beside a
+key's Text, Code points or Output field, a dead key's character fields). Search by Unicode name words (`tilde`,
+`vulgar fraction one sixth`), by code point (`U+0060`, `0x60`, `60`) or paste a character; combining marks show on
+a dotted circle. Enter, a double click or Insert adds the character to the field that had the focus last, for the
+key selected at that moment: a Code points field gets ` U+XXXX`, a text field the character; each insert is one
+undo step. Recent picks come first; Esc closes it, and it opens again where it was left. The names are those of
+the Unicode Character Database 18.0.0, the version yakbd uses; controls, private-use and unassigned code points
+are found only by typing their code point.
 
 A layout without touch sets offers **Derive from Hardware** (also Layout › Derive Touch Layout from Hardware): the
 `yakbd` tool's own rule for on-screen targets (its `pin` of the Android on-screen target) builds the layout from the

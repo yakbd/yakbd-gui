@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPalette>
 #include <QPointer>
+#include <QRect>
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -65,6 +66,11 @@ public:
     void setCheckUpdates(bool on);
     bool showAllKeys() const { return m_showAllKeys; }
     void setShowAllKeys(bool on);
+    // The character picker: recent picks ("U+0060", newest first, at most 24) and its window geometry (no frame).
+    QStringList pickerRecent() const { return m_pickerRecent; }
+    void addPickerRecent(const QString &codePoint);
+    QRect pickerGeometry() const { return m_pickerGeometry; }
+    void setPickerGeometry(const QRect &r);
     // The update check's memory (updatecheck.h): the time of the last check, what it found ({current, latest,
     // newer}) and the newer version the person dismissed.
     QDateTime updateCheckedAt() const { return m_updateCheckedAt; }
@@ -111,6 +117,8 @@ private:
     QString m_target = QStringLiteral("windows");
     bool m_checkUpdates = true;
     bool m_showAllKeys = false;
+    QStringList m_pickerRecent;
+    QRect m_pickerGeometry;
     QDateTime m_updateCheckedAt;
     QVariantMap m_updateFound;
     QString m_updateDismissed;

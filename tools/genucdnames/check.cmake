@@ -1,0 +1,10 @@
+# ctest genucdnames: runs the generator on tests/data/ucd-sample/UnicodeData.txt and compares with expected-names.txt.
+execute_process(COMMAND ${GEN} ${DATA}/UnicodeData.txt 1.0.0 ${OUT} RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "genucdnames failed: ${rc}")
+endif()
+execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${OUT} ${DATA}/expected-names.txt RESULT_VARIABLE diff)
+if(NOT diff EQUAL 0)
+  file(READ ${OUT} got)
+  message(FATAL_ERROR "names differ from ${DATA}/expected-names.txt:\n${got}")
+endif()

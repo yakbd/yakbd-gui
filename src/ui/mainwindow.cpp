@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "appsettings.h"
+#include "charpicker.h"
 #include "cli.h"
 #include "kbldocument.h"
 #include "icons.h"
@@ -69,6 +70,7 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
             }
         });
     });
+    new CharPicker(settings, this); // hidden until a field's picker button opens it
     registerPages();
     createActions();
     createLayoutActions();
