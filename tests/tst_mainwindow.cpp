@@ -26,6 +26,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTemporaryDir>
@@ -546,6 +547,30 @@ private slots:
         QVERIFY(dialog);
         dialog->reject();
         QTRY_COMPARE(paths, QStringList{QString()});
+    }
+
+    // The Problems panel starts at the height it was dragged to last (kept in the settings), and a drag keeps the new one.
+    void problemsPanelKeepsItsHeight()
+    {
+        AppSettings s;
+        s.setProblemsHeight(260);
+        KblDocument d;
+        ReportModel r;
+        SchemaModel sc;
+        Cli c(&d, &r, &s);
+        MainWindow w(&d, &r, &sc, &c, &s);
+        w.resize(1200, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        d.newDocument();
+        auto *panel = w.findChild<QWidget *>(QStringLiteral("problemsPanel"));
+        auto *split = qobject_cast<QSplitter *>(panel->parentWidget());
+        QVERIFY(split);
+        QTRY_COMPARE(panel->height(), 260);
+        split->setSizes({split->height() - 300, 300});
+        emit split->splitterMoved(split->sizes().first(), 1);
+        QCOMPARE(s.problemsHeight(), panel->height());
+        QVERIFY(qAbs(s.problemsHeight() - 300) <= split->handleWidth());
     }
 
     void cleanupTestCase()

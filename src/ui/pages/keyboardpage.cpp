@@ -69,6 +69,14 @@ KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *par
     m_tabs->setDrawBase(false);
     m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     bar->addWidget(m_tabs, 1);
+    // Keys the layout does not use yet (F13-F24, the number pad, ...) are hidden until asked for; a key bound there
+    // becomes part of the layout and stays. The box sits beside the layers, where it shows without scrolling.
+    m_showAll = new QCheckBox(tr("Show all keys"), column);
+    m_showAll->setObjectName(QStringLiteral("showAllKeys"));
+    m_showAll->setToolTip(tr("Also show the keys of a full-size keyboard that this layout does not use yet, and the "
+                             "positions it names only by scan code without binding them, to give them bindings"));
+    m_showAll->setChecked(settings && settings->showAllKeys());
+    bar->addWidget(m_showAll);
     m_allLayers = new QToolButton(column);
     m_allLayers->setObjectName(QStringLiteral("allLayersButton"));
     m_allLayers->setText(tr("All Layers…"));
@@ -127,13 +135,6 @@ KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *par
     modifier.modifier = true;
     addLegend(modifier, tr("modifier key: held to choose a layer"));
     left->addWidget(m_legend);
-    // Keys the layout does not use yet (F13-F24, the number pad, ...) are hidden until asked for; a key bound there
-    // becomes part of the layout and stays.
-    m_showAll = new QCheckBox(tr("Show all keys"), column);
-    m_showAll->setObjectName(QStringLiteral("showAllKeys"));
-    m_showAll->setToolTip(tr("Also show the keys of a full-size keyboard that this layout does not use yet, and the "
-                             "positions it names only by scan code without binding them, to give them bindings"));
-    m_showAll->setChecked(settings && settings->showAllKeys());
     m_deck->setAllKeys(m_showAll->isChecked());
     connect(m_showAll, &QCheckBox::toggled, this, [this, settings](bool on) {
         m_deck->setAllKeys(on);
@@ -141,7 +142,6 @@ KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *par
             settings->setShowAllKeys(on);
         revealSelected();
     });
-    left->addWidget(m_showAll);
     left->addStretch(1);
 
     m_panelBox = new QFrame(this);
