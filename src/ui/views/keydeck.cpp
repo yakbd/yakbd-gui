@@ -357,7 +357,9 @@ void KeyDeck::paintCap(QPainter &p, const QRectF &r, const Key &k, qreal unit, b
     if (unit >= 30 && !k.modifier && !k.corner.isEmpty()) {
         p.setPen(pal.color(QPalette::PlaceholderText));
         const QRectF cr(face.left() + 4, face.top() + 2, face.width() - 8, sm.height());
-        p.drawText(cr, Qt::AlignLeft | Qt::AlignTop, sm.elidedText(k.corner, Qt::ElideRight, cr.width()));
+        // The whole name when it fits, else its short form (a cut name such as "Nump…" says nothing).
+        const QString corner = sm.horizontalAdvance(k.corner) <= cr.width() || k.cornerShort.isEmpty() ? k.corner : k.cornerShort;
+        p.drawText(cr, Qt::AlignLeft | Qt::AlignTop, sm.elidedText(corner, Qt::ElideRight, cr.width()));
     }
     if (unit >= 36 && !k.mark.isEmpty()) {
         p.setPen(k.dead ? pal.color(QPalette::Link) : pal.color(QPalette::PlaceholderText));

@@ -39,6 +39,7 @@ AppSettings::AppSettings(QObject *parent) : QObject(parent)
         m_showAllKeys = s.value(QStringLiteral("keyboard/showAllKeys"), false).toBool();
         m_pickerRecent = s.value(QStringLiteral("picker/recent")).toStringList();
         m_pickerGeometry = s.value(QStringLiteral("picker/geometry")).toRect();
+        m_problemsHeight = s.value(QStringLiteral("problems/height"), 0).toInt();
         m_updateCheckedAt = s.value(QStringLiteral("updateCheck/checkedAt")).toDateTime();
         m_updateFound = s.value(QStringLiteral("updateCheck/found")).toMap();
         m_updateDismissed = s.value(QStringLiteral("updateCheck/dismissed")).toString();
@@ -350,6 +351,14 @@ void AppSettings::setPickerGeometry(const QRect &r)
         return;
     m_pickerGeometry = r;
     storeOne(QStringLiteral("picker/geometry"), r);
+}
+
+void AppSettings::setProblemsHeight(int h)
+{
+    if (h == m_problemsHeight)
+        return;
+    m_problemsHeight = h;
+    storeOne(QStringLiteral("problems/height"), h);
 }
 
 void AppSettings::setUpdateCheckedAt(const QDateTime &t)

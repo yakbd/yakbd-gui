@@ -131,8 +131,8 @@ KeyboardPage::KeyboardPage(KblDocument *doc, AppSettings *settings, QWidget *par
     // becomes part of the layout and stays.
     m_showAll = new QCheckBox(tr("Show all keys"), column);
     m_showAll->setObjectName(QStringLiteral("showAllKeys"));
-    m_showAll->setToolTip(tr("Also show the keys of a full-size keyboard that this layout does not use yet, to give "
-                             "them bindings"));
+    m_showAll->setToolTip(tr("Also show the keys of a full-size keyboard that this layout does not use yet, and the "
+                             "positions it names only by scan code without binding them, to give them bindings"));
     m_showAll->setChecked(settings && settings->showAllKeys());
     m_deck->setAllKeys(m_showAll->isChecked());
     connect(m_showAll, &QCheckBox::toggled, this, [this, settings](bool on) {

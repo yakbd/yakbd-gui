@@ -504,8 +504,16 @@ private slots:
         QCOMPARE(finished.first().value(0).toString(), QStringLiteral("import"));
         QVERIFY(!doc->exists(ptr));
         QVERIFY(report->hasNote());
+        // The conversion's own entries stay in the lists through the check that follows (until the file is saved).
+        const auto imported = [this] {
+            return std::count_if(report->entries().begin(), report->entries().end(),
+                                 [](const ReportEntry &e) { return e.fromImport; });
+        };
+        const auto fromConversion = imported();
+        QVERIFY(fromConversion > 0); // a DLL holds no registration data, at least
         QVERIFY(settled());
         QCOMPARE(report->source(), QStringLiteral("validate"));
+        QCOMPARE(imported(), fromConversion);
         child<QTabBar>("problemsTabs")->setCurrentIndex(0);
         // yakbd 0.6 and later warn at the field themselves (installer.supplies): the note, which says no more, yields.
         int warned = -1;

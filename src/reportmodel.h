@@ -19,6 +19,8 @@ struct ReportEntry {
     QString detail;     // compact JSON
     bool editorNote = false; // the editor's own note (setNote), not the CLI's
     bool yields = false;     // an editor note that is left out while the CLI reports at the same pointer
+    bool fromImport = false; // from the conversion that made the open document (kept through later checks)
+    QString source;          // the command whose report holds it (import, validate, ...), "editor" for a note
 };
 
 class ReportModel : public QAbstractListModel
@@ -46,6 +48,7 @@ public:
         DetailRole,
         NavigableRole,
         MissingRole,
+        SourceRole,
     };
     explicit ReportModel(QObject *parent = nullptr);
 
@@ -67,8 +70,13 @@ public:
     void setStale(bool s);
 
     // Reads a report (format 1; false for anything else). Its pointers are links into the open document unless the
-    // CLI read another file (an import).
+    // CLI read another file (an import). An import's entries (source "import") stay in the list, marked, through the
+    // reports that follow, until dropImport or clear: what the conversion lost or changed is only reported once.
     bool load(const QByteArray &json, const QString &source);
+    // The open document is no longer the converted one as it came (saved, or the import failed): later reports
+    // no longer carry the import's entries; fromList also takes them out of the list now.
+    void dropImport(bool fromList = true);
+    bool hasImport() const { return !m_import.empty(); }
     Q_INVOKABLE void clear();
     // One note of the editor's own, shown with every report that follows until clearNote or clear (a new document).
     void setNote(const ReportEntry &note);
@@ -88,6 +96,7 @@ private:
     bool noteYields() const;
 
     std::vector<ReportEntry> m_all;
+    std::vector<ReportEntry> m_import; // the import's entries, kept for the reports that follow
     std::vector<int> m_rows;
     QString m_filter = QStringLiteral("problems");
     QString m_source;

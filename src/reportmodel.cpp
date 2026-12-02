@@ -20,6 +20,7 @@ QHash<int, QByteArray> ReportModel::roleNames() const
         {ClassRole, "entryClass"}, {SeverityRole, "severity"}, {KindRole, "kind"},
         {MessageRole, "message"},  {LocationRole, "location"}, {PointerRole, "pointer"},
         {DetailRole, "detail"},    {NavigableRole, "navigable"}, {MissingRole, "missing"},
+        {SourceRole, "source"},
     };
 }
 
@@ -48,6 +49,7 @@ QVariant ReportModel::data(const QModelIndex &index, int role) const
     case DetailRole: return e.detail;
     case NavigableRole: return !e.pointer.isEmpty();
     case MissingRole: return e.missing;
+    case SourceRole: return e.source;
     }
     return {};
 }
@@ -69,6 +71,13 @@ void ReportModel::setStale(bool s)
     emit staleChanged();
 }
 
+// Problems: what needs the person's attention: errors and warnings of any class, and the editor's own notes (an
+// info from yakbd, such as how an import handled a key, is in All).
+static bool isProblem(const ReportEntry &e)
+{
+    return e.severity == QLatin1String("error") || e.severity == QLatin1String("warning") || e.editorNote;
+}
+
 bool ReportModel::accepts(const ReportEntry &e) const
 {
     if (m_filter == QLatin1String("all"))
@@ -77,9 +86,7 @@ bool ReportModel::accepts(const ReportEntry &e) const
         return e.entryClass == QLatin1String("loss");
     if (m_filter == QLatin1String("defaults"))
         return e.entryClass == QLatin1String("defaulted");
-    // problems: errors and warnings of any class, plus every diagnostic
-    return e.severity == QLatin1String("error") || e.severity == QLatin1String("warning")
-           || e.entryClass == QLatin1String("diagnostic");
+    return isProblem(e);
 }
 
 void ReportModel::refilter()
@@ -107,7 +114,10 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
     if (!d.isObject() || d.object().value(QStringLiteral("format")).toInt() != 1)
         return false;
     const QJsonObject root = d.object();
+    const bool import = source == QLatin1String("import");
     m_all.clear();
+    if (import)
+        m_import.clear();
     m_source = source;
     m_toolVersion = root.value(QStringLiteral("tool")).toObject().value(QStringLiteral("version")).toString();
     // An import's locations are in its source file, not in the document.
@@ -116,6 +126,8 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
     for (const QJsonValue &v : root.value(QStringLiteral("entries")).toArray()) {
         const QJsonObject o = v.toObject();
         ReportEntry e;
+        e.source = source;
+        e.fromImport = import;
         e.entryClass = o.value(QStringLiteral("class")).toString();
         e.severity = o.value(QStringLiteral("severity")).toString();
         e.kind = o.value(QStringLiteral("kind")).toString();
@@ -135,7 +147,11 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
         if (inDocument && where.contains(QStringLiteral("pointer")))
             e.pointer = where.value(QStringLiteral("pointer")).toString();
         m_all.push_back(e);
+        if (import)
+            m_import.push_back(e);
     }
+    if (!import)
+        m_all.insert(m_all.end(), m_import.begin(), m_import.end());
     if (m_hasNote && !noteYields())
         m_all.push_back(m_note);
     recount();
@@ -144,6 +160,20 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
     emit countsChanged();
     emit staleChanged();
     return true;
+}
+
+void ReportModel::dropImport(bool fromList)
+{
+    m_import.clear();
+    if (!fromList)
+        return;
+    const auto from = std::remove_if(m_all.begin(), m_all.end(), [](const ReportEntry &e) { return e.fromImport; });
+    if (from == m_all.end())
+        return;
+    m_all.erase(from, m_all.end());
+    recount();
+    refilter();
+    emit countsChanged();
 }
 
 void ReportModel::recount()
@@ -158,8 +188,7 @@ void ReportModel::recount()
             ++m_losses;
         if (e.entryClass == QLatin1String("defaulted"))
             ++m_defaults;
-        if (e.severity == QLatin1String("error") || e.severity == QLatin1String("warning")
-            || e.entryClass == QLatin1String("diagnostic"))
+        if (isProblem(e))
             ++m_problems;
     }
 }
@@ -179,6 +208,7 @@ void ReportModel::setNote(const ReportEntry &note)
     clearNote();
     m_note = note;
     m_note.editorNote = true;
+    m_note.source = QStringLiteral("editor");
     m_hasNote = true;
     if (!noteYields())
         m_all.push_back(m_note);
@@ -203,6 +233,7 @@ void ReportModel::clear()
 {
     beginResetModel();
     m_all.clear();
+    m_import.clear();
     m_rows.clear();
     m_hasNote = false;
     m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;

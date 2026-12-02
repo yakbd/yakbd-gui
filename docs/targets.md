@@ -40,7 +40,11 @@ The **Problems panel** shows the report of the last check or build: problems, th
 `macos.*`, `xkb.*`, `android.*`, `androidime.*`, `ios.*`, `chromeos.*`, `keyman.*` and the general ones) and every
 choice taken from a default rule (`windowsDefault.*`, `androidimeDefault.*`, ...). Entries that point into the file
 open the field they concern (a touch key opens the Touch Layout page). After the target changes, the panel says
-"changed since the last check" until the new check is done.
+"changed since the last check" until the new check is done. **Problems** lists what needs attention (errors and
+warnings, and the editor's own notes); information from the tool is under **All**. After a conversion (opening a
+`.dll`, `.klc` or CLDR file) the conversion's own entries (what it dropped, changed or noticed) stay in the lists,
+with **import** in the **From** column, through the checks that follow, until the file is saved or another one is
+opened. Long messages wrap; each cell's tooltip has its whole text. The panel's height is kept when you drag it.
 
 Fields for which the specification lists known values (for Windows: `registration.langId`, `keyboardType.type`)
 are lists you can also type into: each item shows the value and what it means ("0438 — Faroese (Faroe Islands)"),

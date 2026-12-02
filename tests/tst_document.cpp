@@ -179,6 +179,28 @@ private slots:
         QCOMPARE(all.value(QStringLiteral("F13")).first.x(), all.value(QStringLiteral("F1")).first.x());
     }
 
+    // A position named only by its scan code shows when a layer binds it (or it is a modifier); one that only
+    // declares its scan code (an import lists every code a DLL maps) shows with Show All Keys alone. Named keys
+    // without bindings (F13, media keys) keep their homes as before.
+    void keyboardHidesUnboundScanCodes()
+    {
+        KblDocument doc;
+        QVERIFY(doc.open(data("latin-altgr-deadkeys.kbl.json")));
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/sc5A"), QStringLiteral("{\"scanCode\": \"5A\"}")).isEmpty());
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/sc5B"), QStringLiteral("{\"scanCode\": \"5B\"}")).isEmpty());
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/F13"), QStringLiteral("{\"scanCode\": \"64\"}")).isEmpty());
+        QVERIFY(doc.setJsonAt(QStringLiteral("/positions/MediaStop"), QStringLiteral("{\"scanCode\": \"E024\"}")).isEmpty());
+        doc.setBinding(1, QStringLiteral("sc5B"), QStringLiteral("text"), QStringLiteral("x"));
+        const auto shown = cells(doc.keyboardRows(0));
+        QVERIFY(!shown.contains(QStringLiteral("sc5A")));
+        QVERIFY(shown.contains(QStringLiteral("sc5B"))); // bound in another layer
+        QVERIFY(shown.contains(QStringLiteral("F13")));
+        QVERIFY(shown.contains(QStringLiteral("MediaStop")));
+        const auto all = cells(doc.keyboardRows(0, true));
+        QVERIFY(all.contains(QStringLiteral("sc5A")));
+        QVERIFY(all.contains(QStringLiteral("sc5B")));
+    }
+
     // The CLDR forms of SPEC Appendix A: every main row ends at 15u; JIS and ABNT2 keep their extra keys.
     void keyboardGeometryForms()
     {
@@ -773,6 +795,67 @@ private slots:
         r.setNote(note);
         QCOMPARE(r.total(), 2);
         QVERIFY(r.load(json, QStringLiteral("validate")));
+        QCOMPARE(r.total(), 2);
+    }
+
+    // An import's entries stay, marked "import", through the reports that follow, in their tabs and counts, until
+    // dropImport (the file was saved) or clear (another document); a failed import's are not carried on. Problems
+    // holds what needs attention: an info (how the import handled a key) is in All only.
+    void reportKeepsImport()
+    {
+        const QByteArray import = R"({"format":1,"input":{"file":"x.dll","format":"dll"},"entries":[
+          {"class":"diagnostic","severity":"info","kind":"dll.sharedVK","where":{"file":"x.dll","path":"/positions/sc7C"},"message":"i"},
+          {"class":"loss","severity":"warning","kind":"dll.resourceDropped","where":{"file":"x.dll"},"message":"w"},
+          {"class":"loss","severity":"accept","kind":"dll.containerIgnored","where":{"file":"x.dll"},"message":"a"}]})";
+        const QByteArray validate = R"({"format":1,"input":{"file":"x.kbl.json","format":"kbl.json"},"entries":[
+          {"class":"loss","severity":"warning","kind":"windows.x","where":{"pointer":"/positions/A"},"message":"v"},
+          {"class":"defaulted","severity":"accept","kind":"windowsDefault.dllName","where":{"pointer":"/targets/windows/dllName","missing":true},"message":"d"}]})";
+        ReportModel r;
+        QVERIFY(r.load(import, QStringLiteral("import")));
+        QVERIFY(r.hasImport());
+        QCOMPARE(r.problemCount(), 1);
+        QVERIFY(r.load(validate, QStringLiteral("validate")));
+        QCOMPARE(r.source(), QStringLiteral("validate"));
+        QCOMPARE(r.total(), 5);
+        QCOMPARE(r.warningCount(), 2);
+        QCOMPARE(r.lossCount(), 3);
+        QCOMPARE(r.defaultCount(), 1);
+        QCOMPARE(r.problemCount(), 2);
+        int fromImport = 0;
+        for (const ReportEntry &e : r.entries()) {
+            QCOMPARE(e.fromImport, e.source == QLatin1String("import"));
+            fromImport += e.fromImport;
+            if (e.fromImport)
+                QVERIFY(e.pointer.isEmpty()); // in the source file, not the document
+        }
+        QCOMPARE(fromImport, 3);
+        r.setFilter(QStringLiteral("problems"));
+        QStringList kinds;
+        for (int i = 0; i < r.rowCount(); ++i)
+            kinds << r.index(i).data(ReportModel::KindRole).toString();
+        QCOMPARE(kinds, (QStringList{"windows.x", "dll.resourceDropped"}));
+        QCOMPARE(r.index(1).data(ReportModel::SourceRole).toString(), QStringLiteral("import"));
+        r.setFilter(QStringLiteral("all"));
+        QCOMPARE(r.rowCount(), 5);
+        // A second check: still there, once.
+        QVERIFY(r.load(validate, QStringLiteral("validate")));
+        QCOMPARE(r.total(), 5);
+        // Saved: gone at once and from later reports.
+        r.dropImport();
+        QCOMPARE(r.total(), 2);
+        QVERIFY(!r.hasImport());
+        QVERIFY(r.load(validate, QStringLiteral("validate")));
+        QCOMPARE(r.total(), 2);
+        // A failed import: its report shows, the next check is the document's own.
+        QVERIFY(r.load(import, QStringLiteral("import")));
+        r.dropImport(false);
+        QCOMPARE(r.total(), 3);
+        QVERIFY(r.load(validate, QStringLiteral("validate")));
+        QCOMPARE(r.total(), 2);
+        // Another document.
+        QVERIFY(r.load(import, QStringLiteral("import")));
+        r.clear();
+        QVERIFY(r.load(validate, QStringLiteral("validate")));
         QCOMPARE(r.total(), 2);
     }
 

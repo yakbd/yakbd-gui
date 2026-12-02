@@ -81,6 +81,38 @@ QString legend(const QString &id)
     return it == names.constEnd() ? QString() : KeyDeckView::tr(it.value());
 }
 
+// A short form of a position name for the corner of a key too narrow for the whole name: the number pad's keys as
+// "Num 7", "Num /"; the long names of the main block abbreviated; others as they are (cut with "…" when too long).
+QString shortCorner(const QString &id)
+{
+    if (id.startsWith(QLatin1String("Numpad")) && id.size() > 6) {
+        static const QHash<QString, QString> pad{
+            {QStringLiteral("Divide"), QStringLiteral("/")},    {QStringLiteral("Multiply"), QStringLiteral("*")},
+            {QStringLiteral("Subtract"), QStringLiteral("-")},  {QStringLiteral("Add"), QStringLiteral("+")},
+            {QStringLiteral("Decimal"), QStringLiteral(".")},   {QStringLiteral("Comma"), QStringLiteral(",")},
+            {QStringLiteral("Equal"), QStringLiteral("=")},     {QStringLiteral("Enter"), QStringLiteral("Ent")},
+            {QStringLiteral("ParenLeft"), QStringLiteral("(")}, {QStringLiteral("ParenRight"), QStringLiteral(")")},
+            {QStringLiteral("Backspace"), QStringLiteral("Bksp")}, {QStringLiteral("Hash"), QStringLiteral("#")},
+            {QStringLiteral("Star"), QStringLiteral("*")},
+        };
+        const QString rest = id.mid(6);
+        return KeyDeckView::tr("Num %1").arg(pad.value(rest, rest));
+    }
+    static const QHash<QString, const char *> names{
+        {QStringLiteral("Backquote"), QT_TRANSLATE_NOOP("KeyDeckView", "Bkqt")},
+        {QStringLiteral("BracketLeft"), QT_TRANSLATE_NOOP("KeyDeckView", "Brkt L")},
+        {QStringLiteral("BracketRight"), QT_TRANSLATE_NOOP("KeyDeckView", "Brkt R")},
+        {QStringLiteral("Backslash"), QT_TRANSLATE_NOOP("KeyDeckView", "Bksl")},
+        {QStringLiteral("Semicolon"), QT_TRANSLATE_NOOP("KeyDeckView", "Semi")},
+        {QStringLiteral("IntlBackslash"), QT_TRANSLATE_NOOP("KeyDeckView", "Intl \\")},
+        {QStringLiteral("ContextMenu"), QT_TRANSLATE_NOOP("KeyDeckView", "Menu")},
+        {QStringLiteral("NonConvert"), QT_TRANSLATE_NOOP("KeyDeckView", "NonCnv")},
+        {QStringLiteral("KanaMode"), QT_TRANSLATE_NOOP("KeyDeckView", "Kana")},
+    };
+    const auto it = names.constFind(id);
+    return it == names.constEnd() ? QString() : KeyDeckView::tr(it.value());
+}
+
 } // namespace
 
 KeyDeckView::KeyDeckView(KblDocument *doc, QWidget *parent) : KeyDeck(parent), m_doc(doc)
@@ -138,6 +170,7 @@ void KeyDeckView::refresh()
             // A key that shows its printed name needs no position name in the corner.
             k.name = unbound && !k.modifier && fallback.isEmpty() && !legend(k.id).isEmpty();
             k.corner = k.name ? QString() : QString(k.id).remove(prefix);
+            k.cornerShort = k.corner.isEmpty() ? QString() : shortCorner(k.id);
             k.mark = kind == QLatin1String("nothing")     ? tr("none")
                      : kind == QLatin1String("key")       ? tr("key")
                      : kind == QLatin1String("codeUnits") ? tr("units")

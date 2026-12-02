@@ -17,8 +17,11 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QStackedWidget>
+#include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QToolButton>
 #include <QTreeView>
@@ -55,11 +58,23 @@ QIcon severityIcon(const QString &severity, const QPalette &palette)
     return QIcon(pm);
 }
 
-// The report as columns: severity, message, kind, location. The report model only resets, so this one does too.
+// Where an entry comes from: the command whose report holds it ("import" for the conversion that made the open
+// document, whose entries stay through later checks), or the editor's own note.
+QString sourceText(const QString &source)
+{
+    if (source == QLatin1String("import"))
+        return QCoreApplication::translate("ProblemsPanel", "import");
+    if (source == QLatin1String("editor"))
+        return QCoreApplication::translate("ProblemsPanel", "editor");
+    return source; // the yakbd command: validate, compile, installer, pin
+}
+
+// The report as columns: severity, message, kind, location, source. The report model only resets, so this one does
+// too. Every cell's tooltip is its whole text (Kind and Location may be elided, Message wraps).
 class ReportColumns : public QAbstractTableModel
 {
 public:
-    enum Column { Severity, Message, Kind, Location, Count };
+    enum Column { Severity, Message, Kind, Location, Source, Count };
 
     ReportColumns(ReportModel *report, QObject *parent) : QAbstractTableModel(parent), m_report(report)
     {
@@ -77,6 +92,7 @@ public:
         case Message: return QCoreApplication::translate("ProblemsPanel", "Message");
         case Kind: return QCoreApplication::translate("ProblemsPanel", "Kind");
         case Location: return QCoreApplication::translate("ProblemsPanel", "Location");
+        case Source: return QCoreApplication::translate("ProblemsPanel", "From");
         }
         return {};
     }
@@ -84,8 +100,19 @@ public:
     {
         const QModelIndex src = m_report->index(index.row(), 0);
         auto at = [&](int r) { return m_report->data(src, r); };
-        if (role == Qt::ToolTipRole)
-            return at(ReportModel::DetailRole).toString().isEmpty() ? at(ReportModel::MessageRole) : at(ReportModel::DetailRole);
+        if (role == Qt::ToolTipRole) {
+            switch (index.column()) {
+            case Kind: return at(ReportModel::KindRole);
+            case Location: return at(ReportModel::LocationRole);
+            case Source:
+                return at(ReportModel::SourceRole).toString() == QLatin1String("import")
+                           ? QCoreApplication::translate("ProblemsPanel", "Reported by the conversion that made this "
+                                                                          "file; shown until it is saved")
+                           : QCoreApplication::translate("ProblemsPanel", "Reported by %1")
+                                 .arg(sourceText(at(ReportModel::SourceRole).toString()));
+            default: return at(ReportModel::MessageRole);
+            }
+        }
         if (role >= Qt::UserRole)
             return at(role);
         const QString severity = at(ReportModel::SeverityRole).toString();
@@ -117,12 +144,43 @@ public:
             if (role == Qt::ForegroundRole && at(ReportModel::NavigableRole).toBool())
                 return QApplication::palette().brush(QPalette::Link);
             break;
+        case Source:
+            if (role == Qt::DisplayRole)
+                return sourceText(at(ReportModel::SourceRole).toString());
+            break;
         }
         return {};
     }
 
 private:
     ReportModel *m_report;
+};
+
+// Rows as tall as their wrapped Message at the column's current width (QTreeView asks the delegate without one).
+class WrapDelegate : public QStyledItemDelegate
+{
+public:
+    WrapDelegate(QHeaderView *header, QObject *parent) : QStyledItemDelegate(parent), m_header(header) {}
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QSize s = QStyledItemDelegate::sizeHint(option, index);
+        if (index.column() != ReportColumns::Message)
+            return s;
+        QStyleOptionViewItem o(option);
+        initStyleOption(&o, index);
+        const int margin = o.widget ? o.widget->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &o, o.widget) + 1 : 3;
+        const int width = m_header->sectionSize(ReportColumns::Message) - 2 * margin - 8;
+        if (width <= 0)
+            return s;
+        const QRect text = QFontMetrics(o.font).boundingRect(QRect(0, 0, width, 100000), Qt::TextWordWrap, o.text);
+        const int oneLine = QFontMetrics(o.font).height();
+        if (text.height() > oneLine) // a little air between wrapped entries
+            s.setHeight(s.height() + text.height() - oneLine + oneLine / 3);
+        return s;
+    }
+
+private:
+    QHeaderView *m_header;
 };
 
 } // namespace
@@ -134,9 +192,38 @@ QStringList ProblemsPanel::filters()
 
 QSize ProblemsPanel::sizeHint() const
 {
+    // The header row, the list's column header and six one-line entries at the style's row height (WinUI pads rows
+    // to about twice the font height).
     QSize s = QWidget::sizeHint();
-    s.setHeight(qMax(s.height(), fontMetrics().height() * 9));
+    if (!m_list)
+        return s;
+    const int row = qMax(m_list->sizeHintForRow(0), fontMetrics().height() * 2);
+    const int header = qMax(m_tabs->sizeHint().height(), m_validate->sizeHint().height()) + 4;
+    s.setHeight(qMax(s.height(), header + m_list->header()->sizeHint().height() + 6 * row + 2 * m_list->frameWidth()));
     return s;
+}
+
+// Kind, Location and From as wide as their longest text in the list (with the header's), each at most a quarter of
+// the list, so that Message keeps the rest; the tooltips have what is cut.
+void ProblemsPanel::fitColumns()
+{
+    QHeaderView *h = m_list->header();
+    const QFontMetrics fm = m_list->fontMetrics();
+    // Cell padding: the style's margins on both sides plus room for WinUI's larger insets.
+    const int pad = 2 * m_list->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, m_list) + 4 * fm.averageCharWidth();
+    const int cap = qMax(120, m_list->viewport()->width() / 4);
+    QAbstractItemModel *model = m_list->model();
+    for (int c : {int(ReportColumns::Kind), int(ReportColumns::Location), int(ReportColumns::Source)}) {
+        int want = fm.horizontalAdvance(model->headerData(c, Qt::Horizontal).toString());
+        for (int r = 0; r < model->rowCount(); ++r) {
+            QFont f = m_list->font();
+            const QVariant rf = model->index(r, c).data(Qt::FontRole);
+            if (rf.isValid())
+                f = rf.value<QFont>();
+            want = qMax(want, QFontMetrics(f).horizontalAdvance(model->index(r, c).data().toString()));
+        }
+        h->resizeSection(c, qMin(cap, want + pad));
+    }
 }
 
 ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QAction *validate, QWidget *parent)
@@ -189,14 +276,17 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     m_list->setObjectName(QStringLiteral("problemsList"));
     m_list->setAccessibleName(tr("Report entries"));
     m_list->setModel(new ReportColumns(report, this));
+    m_list->setItemDelegate(new WrapDelegate(m_list->header(), m_list));
     m_list->setRootIsDecorated(false);
     m_list->setItemsExpandable(false);
-    m_list->setUniformRowHeights(true);
+    // Message wraps (rows as tall as their message); the other cells end in "…" with the whole text in the tooltip.
+    m_list->setUniformRowHeights(false);
+    m_list->setWordWrap(true);
     m_list->setAllColumnsShowFocus(true);
     m_list->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_list->setTextElideMode(Qt::ElideMiddle);
+    m_list->setTextElideMode(Qt::ElideRight);
     m_list->header()->setStretchLastSection(false);
     // Wide enough for "warning" with its mark in every style (WinUI pads cells more than the size hint says, so
     // ResizeToContents elided it to "w…g").
@@ -211,8 +301,16 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     m_list->header()->setSectionResizeMode(ReportColumns::Message, QHeaderView::Stretch);
     m_list->header()->setSectionResizeMode(ReportColumns::Kind, QHeaderView::Interactive);
     m_list->header()->setSectionResizeMode(ReportColumns::Location, QHeaderView::Interactive);
+    m_list->header()->setSectionResizeMode(ReportColumns::Source, QHeaderView::Interactive);
     m_list->header()->resizeSection(ReportColumns::Kind, 200);
     m_list->header()->resizeSection(ReportColumns::Location, 220);
+    connect(report, &QAbstractItemModel::modelReset, this, &ProblemsPanel::fitColumns);
+    // A wrapped Message gets its row heights again when its width changes (QTreeView keeps them otherwise).
+    connect(m_list->header(), &QHeaderView::sectionResized, this, [this](int section, int, int) {
+        if (section == ReportColumns::Message)
+            m_list->doItemsLayout();
+    });
+    m_list->viewport()->installEventFilter(this);
     m_list->installEventFilter(this);
     connect(m_list, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex &i) { go(i.row()); });
     connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &ProblemsPanel::syncFix);
@@ -297,7 +395,9 @@ void ProblemsPanel::syncState()
     else if (m_report->stale())
         text = tr("changed since the last check");
     else if (m_report->total() > 0)
-        text = m_report->source() == QLatin1String("import") ? tr("conversion report") : tr("from yakbd %1").arg(m_report->source());
+        text = m_report->source() == QLatin1String("import") ? tr("conversion report")
+               : m_report->hasImport()                         ? tr("from yakbd %1 and the conversion").arg(m_report->source())
+                                                                : tr("from yakbd %1").arg(m_report->source());
     m_state->setText(text);
     m_state->setToolTip(text);
 }
@@ -363,6 +463,10 @@ void ProblemsPanel::changeEvent(QEvent *event)
 
 bool ProblemsPanel::eventFilter(QObject *watched, QEvent *event)
 {
+    // The caps of Kind, Location and From follow the list's width.
+    if (watched == m_list->viewport() && event->type() == QEvent::Resize
+        && static_cast<QResizeEvent *>(event)->oldSize().width() != static_cast<QResizeEvent *>(event)->size().width())
+        fitColumns();
     if (watched == m_list && event->type() == QEvent::KeyPress) {
         const int key = static_cast<QKeyEvent *>(event)->key();
         if ((key == Qt::Key_Return || key == Qt::Key_Enter) && m_list->currentIndex().isValid()) {

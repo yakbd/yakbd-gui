@@ -106,6 +106,8 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
         status(message);
         if (!ok && op != QLatin1String("validate"))
             m_problems->setChecked(true);
+        if (!ok && op == QLatin1String("import"))
+            m_report->dropImport(false); // the open document is not the converted one: later checks leave it out
         if (ok && op == QLatin1String("import"))
             noteUnknownLanguage();
         if (ok && (op == QLatin1String("import") || op == QLatin1String("pin") || op == QLatin1String("derive")))
@@ -600,17 +602,21 @@ QWidget *MainWindow::createEditor()
     m_split->addWidget(m_problemsPanel);
     m_split->setStretchFactor(0, 1);
     m_split->setStretchFactor(1, 0);
-    // The panel's preferred height once the splitter has its real size (setSizes before that only sets proportions);
-    // later drags and window resizes keep what the person chose.
+    // The panel's height once the splitter has its real size (setSizes before that only sets proportions): the one the
+    // person dragged it to last (kept in the settings), else its preferred height up to two fifths of the space; later
+    // drags and window resizes keep what the person chose.
     struct FirstSize : QObject {
         QSplitter *split;
         QWidget *panel;
-        FirstSize(QSplitter *s, QWidget *p) : QObject(s), split(s), panel(p) {}
+        int remembered;
+        FirstSize(QSplitter *s, QWidget *p, int r) : QObject(s), split(s), panel(p), remembered(r) {}
         bool eventFilter(QObject *, QEvent *e) override
         {
             if (e->type() == QEvent::Resize && split->height() > 0) {
                 const int h = split->height() - split->handleWidth();
-                const int want = qMax(panel->minimumSizeHint().height(), qMin(panel->sizeHint().height(), h / 3));
+                const int min = panel->minimumSizeHint().height();
+                const int want = remembered > 0 ? qBound(min, remembered, qMax(min, h * 2 / 3))
+                                                : qMax(min, qMin(panel->sizeHint().height(), h * 2 / 5));
                 split->setSizes({h - want, want});
                 split->removeEventFilter(this);
                 deleteLater();
@@ -618,7 +624,11 @@ QWidget *MainWindow::createEditor()
             return false;
         }
     };
-    m_split->installEventFilter(new FirstSize(m_split, m_problemsPanel));
+    m_split->installEventFilter(new FirstSize(m_split, m_problemsPanel, m_settings ? m_settings->problemsHeight() : 0));
+    connect(m_split, &QSplitter::splitterMoved, this, [this] {
+        if (m_settings && m_problemsPanel->isVisible())
+            m_settings->setProblemsHeight(m_problemsPanel->height());
+    });
     connect(m_problems, &QAction::toggled, m_problemsPanel, &QWidget::setVisible);
 
     editor->addWidget(side);
@@ -821,6 +831,7 @@ void MainWindow::saveThen(std::function<void()> action)
         m_asker->error(this, m_doc->lastError());
         return;
     }
+    m_report->dropImport(); // the import's report belonged to the converted file as it came
     status(tr("Saved %1").arg(m_doc->displayName()));
     if (action)
         action();
@@ -847,6 +858,7 @@ void MainWindow::saveAs(std::function<void()> then)
                           m_settings->addRecent(path);
                           m_settings->setLastFolder(m_settings->folderOf(path));
                           m_settings->setOutputFolder(QStringLiteral("saveAs"), m_settings->folderOf(path));
+                          m_report->dropImport(); // the import's report belonged to the converted file as it came
                           m_importedFrom.clear();
                           syncDocument();
                           status(tr("Saved %1").arg(m_doc->displayName()));

@@ -372,6 +372,7 @@ QVariantList KblDocument::keyboardRows(int layer, bool allKeys) const
     // Positions the file knows: declared ones and those bound in any layer.
     QStringList known;
     QSet<QString> knownSet;
+    QSet<QString> bound; // positions some layer binds
     auto add = [&](const QString &p) {
         if (!knownSet.contains(p)) {
             knownSet.insert(p);
@@ -384,8 +385,10 @@ QVariantList KblDocument::keyboardRows(int layer, bool allKeys) const
     if (JPtr ls = node(QStringLiteral("/hardware/layers")); ls && ls->type == JNode::Array)
         for (const auto &l : ls->items)
             if (JPtr b = l->member(QStringLiteral("bindings")); b && b->type == JNode::Object)
-                for (const auto &m : b->members)
+                for (const auto &m : b->members) {
                     add(m.key);
+                    bound.insert(m.key);
+                }
 
     // Main block: the file's own form if it names one, otherwise the implied form that fits.
     QList<QStringList> rows;
@@ -422,6 +425,17 @@ QVariantList KblDocument::keyboardRows(int layer, bool allKeys) const
         k[QStringLiteral("modifier")] = positionInfo(p.id).value(QStringLiteral("modifier"));
         return k;
     };
+    // A position named only by its scan code ("sc5A") that no layer binds and that is no modifier types nothing and
+    // has no key on a printed keyboard (an import lists every scan code a DLL maps): only Show All Keys shows it.
+    if (!allKeys) {
+        static const QRegularExpression scanCodeName(QStringLiteral("^sc[0-9A-Fa-f]+$"));
+        known.erase(std::remove_if(known.begin(), known.end(),
+                                   [&](const QString &p) {
+                                       return !bound.contains(p) && scanCodeName.match(p).hasMatch()
+                                              && !positionInfo(p).value(QStringLiteral("modifier")).toBool();
+                                   }),
+                    known.end());
+    }
     for (const QList<PlacedKey> &r : placeHardwareKeys(rows, formName, known, allKeys)) {
         QVariantList row;
         for (const PlacedKey &p : r)

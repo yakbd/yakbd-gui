@@ -46,6 +46,7 @@ private:
     void syncEmpty();
     void go(int row);
     void syncFix();
+    void fitColumns();
 
     ReportModel *m_report;
     Cli *m_cli;
@@ -57,7 +58,7 @@ private:
     QToolButton *m_fix; // the selected entry's one-step repair (KblDocument::fixFor), hidden when it has none
     QStackedWidget *m_pages;
     QStackedWidget *m_listOrEmpty;
-    QTreeView *m_list;
+    QTreeView *m_list = nullptr;
     QLabel *m_empty;
     QPlainTextEdit *m_output;
 };

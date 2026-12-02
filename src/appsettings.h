@@ -71,6 +71,9 @@ public:
     void addPickerRecent(const QString &codePoint);
     QRect pickerGeometry() const { return m_pickerGeometry; }
     void setPickerGeometry(const QRect &r);
+    // The height the person dragged the Problems panel to (pixels, 0: the panel's own default).
+    int problemsHeight() const { return m_problemsHeight; }
+    void setProblemsHeight(int h);
     // The update check's memory (updatecheck.h): the time of the last check, what it found ({current, latest,
     // newer}) and the newer version the person dismissed.
     QDateTime updateCheckedAt() const { return m_updateCheckedAt; }
@@ -119,6 +122,7 @@ private:
     bool m_showAllKeys = false;
     QStringList m_pickerRecent;
     QRect m_pickerGeometry;
+    int m_problemsHeight = 0;
     QDateTime m_updateCheckedAt;
     QVariantMap m_updateFound;
     QString m_updateDismissed;

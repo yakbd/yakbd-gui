@@ -23,6 +23,7 @@ public:
         QRectF rect2;        // a second part of the cap (a two-row Enter), overlapping rect; empty for most keys
         QString label;       // what it shows
         QString corner;      // small text top left (the position name)
+        QString cornerShort; // what the corner shows when corner does not fit ("Num 7" for Numpad7); empty: none
         QString mark;        // small text top right ("none", "key", ...)
         bool dead = false;   // a dead key: link colour and an outline
         bool modifier = false;
