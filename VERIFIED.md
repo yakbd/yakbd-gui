@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-12-03: Qt 6.12.1, bundled yakbd CLI 0.7.0 (earlier sections: 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-03: Qt 6.12.1, bundled yakbd CLI 0.7.1 (earlier sections: 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -163,6 +163,15 @@ Not checked yet: the macOS system-wide default
 | `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style) | pass |
 | `tst_charpicker::nothingClippedAtTheRight`: no field, button or label of the key panel, the touch key panel and the Dead Keys page is cut off at the right, in the smallest window at the application font and at 1.5 times it (the panels are never narrower than their content; the keys beside them scroll) | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style, where the fields used to run past the panel's edge) | pass |
 | the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 238-242 light, 43-48 dark); the key panel's fields and the picker buttons after their labels inside the panel | Windows 11 guest, 150 % | pass |
+
+## Release 0.7.1 (2026-12-03)
+
+| check | where | result |
+|---|---|---|
+| Linux build and all 18 tests with yakbd 0.7.1 (the release) and the kbl-spec v0.4.7 copies (same bytes) | Ubuntu container, Qt 6.12.1 | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal first | Packages runs [47010646099](https://github.com/yakbd/yakbd-gui/actions/runs/47010646099) (rehearsal) and [47012509410](https://github.com/yakbd/yakbd-gui/actions/runs/47012509410) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.7.1), a build provenance attestation for every file; the x86-64 AppImage bundles yakbd 0.7.1 (rehearsal) | the draft release, checked after download | pass |
+| the draft's `yakbd-gui-setup.exe` installed quietly (exit 0; editor and CLI 0.7.1); Windows' own Danish layout DLL opened in the editor: Problems lists one error, `installer.dllNameTaken` on `targets.windows.dllName` `kbdda`; with that row current the panel offers "Fix: Set dllName"; after the Fix Problems reads "No problems. The layout builds for Windows."; the same import with the installed CLI: 0 warnings, `validate -target windows` exits 1 with that one error | Windows 11 guest, 1600x900 | pass |
 
 ## Release 0.7.0 (2026-12-03)
 
