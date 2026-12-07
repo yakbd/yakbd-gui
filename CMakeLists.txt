@@ -64,6 +64,7 @@ add_library(kblui STATIC
   src/ui/problemspanel.cpp src/ui/problemspanel.h
   src/ui/settingswindow.cpp src/ui/settingswindow.h
   src/ui/ui.h
+  src/ui/wheelguard.cpp src/ui/wheelguard.h
   src/ui/views/keydeck.cpp src/ui/views/keydeck.h
   src/ui/views/keydeckview.cpp src/ui/views/keydeckview.h
 )

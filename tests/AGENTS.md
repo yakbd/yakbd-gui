@@ -9,7 +9,8 @@ differ):
   `tst_forms` (generated forms, JSON page, Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
   `tst_problems` (Problems panel, Layout menu, builds), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
-  `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_charpicker` (the Unicode names, their
+  `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_wheel` (own scroll area: the wheel scrolls past dropdowns, spin
+  boxes, sliders and tab bars; an open dropdown list still scrolls), `tst_charpicker` (the Unicode names, their
   search and its speed, the picker window inserting into the key panel), `tst_updates` (the update check and its bar: canned
   answers from a fake yakbd, which is the test program itself started as `version ...` (also `-download`: canned JSON
   Lines, a partial file and a delay for Cancel), on every OS; the real yakbd (with `-download`: a downloaded file)

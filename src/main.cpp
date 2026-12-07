@@ -6,6 +6,7 @@
 #include "ui/charpicker.h"
 #include "ui/mainwindow.h"
 #include "ui/platform.h"
+#include "ui/wheelguard.h"
 #include "updatecheck.h"
 
 #include <QCommandLineParser>
@@ -216,6 +217,7 @@ int main(int argc, char *argv[])
     const bool styleGiven = ui::styleArgument(argc, argv); // QApplication removes -style
     QApplication app(argc, argv);
     ui::applyPreferredStyle(styleGiven);
+    ui::installWheelGuard(&app); // the wheel scrolls; it never changes a dropdown, spin box, slider or tab
     app.setWindowIcon(QIcon(QStringLiteral(":/yakbd/icons/yakbd.svg")));
 
     QCommandLineParser cl;

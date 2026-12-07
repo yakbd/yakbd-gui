@@ -20,6 +20,9 @@ font roles and small shared widgets.
 
 ## Gotchas
 
+- The mouse wheel never changes a value: `wheelguard.*` (installed once in `main.cpp`) passes a wheel over a dropdown,
+  spin box, slider (not a scroll bar) or tab bar on to the scroll area under it and takes their `Qt::WheelFocus`; add
+  no per-widget wheel code (`tst_wheel`).
 - Pages outlive documents: read the document again on `changed`, `loadedChanged` and `filePathChanged` (an empty undo
   stack there means another document: start from its first layer, nothing selected).
 - Every dialog goes through the `Asker` seam (`asker.h`): `open()` and signals, never `exec()` or the static
