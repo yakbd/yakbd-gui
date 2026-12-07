@@ -7,6 +7,8 @@
 #include "reportmodel.h"
 #include "schemamodel.h"
 #include "ui/mainwindow.h"
+#include "ui/pages/jsonedit.h"
+#include "ui/pages/jsonpage.h"
 #include "ui/platform.h"
 #include "ui/views/keydeckview.h"
 #include "ui/views/touchdeckview.h"
@@ -16,6 +18,7 @@
 #include <QImage>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QTextBlock>
 #include <QTest>
 
 using namespace kbl;
@@ -168,6 +171,31 @@ private slots:
         QVERIFY(panel && panel->isVisible());
         const double s = share(panel, QStringLiteral("problems"));
         QVERIFY2(s >= 0.95, qPrintable(QStringLiteral("%1 % palette pixels").arg(s * 100, 0, 'f', 1)));
+    }
+
+    // The JSON page's pending changes under high contrast: no tints, only the gutter marks and the strikethrough.
+    void jsonPendingChanges()
+    {
+        QVERIFY(win->showPage(QStringLiteral("json")));
+        auto *page = qobject_cast<JsonPage *>(win->pageIfCreated(QStringLiteral("json")));
+        QVERIFY(page);
+        page->select(QStringLiteral("/metadata"));
+        auto *text = page->findChild<JsonEdit *>(QStringLiteral("jsonText"));
+        QVERIFY(text);
+        QTextCursor c(text->document()->findBlockByNumber(2));
+        c.movePosition(QTextCursor::EndOfBlock);
+        c.insertText(QStringLiteral("\n\"added\": 1,"));
+        c.movePosition(QTextCursor::NextBlock);
+        c.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor);
+        c.removeSelectedText();
+        QVERIFY(!text->changes().isEmpty());
+        text->setTinted(false);
+        QApplication::processEvents();
+        const double s = share(text, QStringLiteral("json"));
+        QVERIFY2(s >= 0.95, qPrintable(QStringLiteral("%1 % palette pixels").arg(s * 100, 0, 'f', 1)));
+        text->setTinted(true);
+        QVERIFY(share(text, QStringLiteral("json-tinted")) < s); // the tints are what the switch takes away
+        page->select(QString());
     }
 };
 

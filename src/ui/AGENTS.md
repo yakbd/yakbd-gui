@@ -11,7 +11,7 @@ in folder, Open release page, Dismiss, Close); `settingswindow.*` is Preferences
 `charpicker.*` is the character picker, a non-modal tool window owned by `MainWindow`: `CharPicker::row`/`button`
 put its button after a field's label (`<field>Picker`, shown and hidden with the field) and mark the field (`attach`); a pick goes into the marked
 field that had the focus last, through the field's own commit (`editingFinished`), so it is one undo step.
-`pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` and one
+`pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` (its editor `JsonEdit`, below) and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`); `forms/schemaform.*` builds forms
 from the bundled schemas; `views/`: `KeyDeck` (painted keys, selection, arrow keys, accessibility) with
 `KeyDeckView` (hardware) and `TouchDeckView` (touch rows). `platform*.cpp`: the style per OS, and on Windows the
@@ -49,6 +49,14 @@ font roles and small shared widgets.
   `tst_charpicker::nothingClippedAtTheRight` checks that no field or button is cut off, also with larger fonts.
 - Deck geometry is physical and never mirrored right to left. Touch deck keys are places ("Row R key I"), not key ids
   (one key may sit in several places).
+- `JsonEdit` (the JSON page's editor) holds lines without leading white space; indentation and the pending changes
+  are drawn, never text: its `QPlainTextDocumentLayout` subclass moves each block's `QTextLine`s (x = depth, y = room
+  for ghost lines) after the base layout placed them, so the cursor, hit testing and the text undo stack stay Qt's
+  own (block formats would enter the undo stack; `QPlainTextEdit` ignores block margins). A key, Enter or Paste that
+  could leave a line starting with white space removes it in the same edit block (context-menu Delete, drag-move and
+  input methods do not; such a space is harmless text). Its green/yellow/red line tints are the
+  one exception to palette-only colours: a fixed hue mixed into Base, off under high contrast (`setTinted(false)`,
+  `tst_contrast`), where the gutter marks (+ ~ −) and the strikethrough carry the meaning.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).

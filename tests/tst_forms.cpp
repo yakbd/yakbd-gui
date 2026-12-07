@@ -10,9 +10,13 @@
 #include "ui/page.h"
 #include "ui/pages/deadkeyspage.h"
 #include "ui/pages/formpage.h"
+#include "ui/pages/jsonedit.h"
 #include "ui/pages/jsonpage.h"
 
 #include <QApplication>
+#include <QClipboard>
+#include <QElapsedTimer>
+#include <QTextBlock>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDir>
@@ -71,6 +75,35 @@ class TestForms : public QObject
         return QTest::qWaitForWindowActive(win);
     }
     template<typename T> T *page(const char *key) const { return qobject_cast<T *>(win->pageIfCreated(QLatin1String(key))); }
+
+    // The JSON page at a part of minimal-qwerty, its editor focused.
+    JsonEdit *jsonAt(const QString &ptr)
+    {
+        if (!open("minimal-qwerty.kbl.json") || !win->showPage(QStringLiteral("json")))
+            return nullptr;
+        auto *p = page<JsonPage>("json");
+        p->select(ptr);
+        auto *text = p->findChild<JsonEdit *>(QStringLiteral("jsonText"));
+        text->setFocus();
+        QApplication::processEvents();
+        return text;
+    }
+    void moveTo(JsonEdit *text, int line, int column = -1)
+    {
+        QTextCursor c(text->document()->findBlockByNumber(line));
+        if (column < 0)
+            c.movePosition(QTextCursor::EndOfBlock);
+        else
+            c.setPosition(c.position() + column);
+        text->setTextCursor(c);
+    }
+    static int lineOf(JsonEdit *text, const QString &start)
+    {
+        for (QTextBlock b = text->document()->begin(); b.isValid(); b = b.next())
+            if (b.text().startsWith(start))
+                return b.blockNumber();
+        return -1;
+    }
 
 private slots:
     void initTestCase()
@@ -222,23 +255,341 @@ private slots:
         QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
         auto *p = page<JsonPage>("json");
         QCOMPARE(p->pointer(), ptr);
-        auto *text = p->findChild<QPlainTextEdit *>(QStringLiteral("jsonText"));
-        QCOMPARE(text->toPlainText(), doc->jsonAt(ptr));
+        auto *text = p->findChild<JsonEdit *>(QStringLiteral("jsonText"));
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
         auto *apply = p->findChild<QPushButton *>(QStringLiteral("jsonApply"));
         QVERIFY(!apply->isEnabled());
-        text->setPlainText(QStringLiteral("[ {\"name\": \"Someone\"} ]"));
+        text->setJson(QStringLiteral("[ {\"name\": \"Someone\"} ]"));
         QVERIFY(apply->isEnabled());
         const int n = steps();
         QTest::mouseClick(apply, Qt::LeftButton);
         QCOMPARE(steps(), n + 1);
         QCOMPARE(doc->valueAt(ptr + QStringLiteral("/0/name")).toString(), QStringLiteral("Someone"));
-        QCOMPARE(text->toPlainText(), doc->jsonAt(ptr));
-        text->setPlainText(QStringLiteral("[ oops"));
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
+        text->setJson(QStringLiteral("[ oops"));
         QTest::mouseClick(apply, Qt::LeftButton);
         QCOMPARE(steps(), n + 1);
         QVERIFY(!p->findChild<QLabel *>(QStringLiteral("jsonError"))->text().isEmpty());
         doc->undo();
         QVERIFY(!doc->dirty());
+    }
+
+    // The Address field: a JSON Pointer with or without "/", or dotted; it shows the dotted form after Show.
+    void jsonAddresses_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("pointer");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("pointer") << "/metadata/authors" << "/metadata/authors" << "metadata.authors";
+        QTest::newRow("without the slash") << "metadata/authors/0" << "/metadata/authors/0" << "metadata.authors.0";
+        QTest::newRow("dotted") << "hardware.layers.1" << "/hardware/layers/1" << "hardware.layers.1";
+        QTest::newRow("escape") << "positions~1x" << "/positions~1x" << "/positions~1x";
+        QTest::newRow("whole file") << "/" << "" << "";
+        QTest::newRow("nothing there yet") << "metadata.homepage" << "/metadata/homepage" << "metadata.homepage";
+    }
+    void jsonAddresses()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, pointer);
+        QFETCH(QString, shown);
+        QVERIFY(open("minimal-qwerty.kbl.json"));
+        QVERIFY(win->showPage(QStringLiteral("json")));
+        auto *p = page<JsonPage>("json");
+        auto *field = p->findChild<QLineEdit *>(QStringLiteral("jsonPointer"));
+        QCOMPARE(field->accessibleName(), QStringLiteral("Address"));
+        field->setFocus();
+        field->selectAll();
+        QTest::keyClicks(field, typed);
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(p->pointer(), pointer);
+        QCOMPARE(field->text(), shown);
+        auto *text = p->findChild<JsonEdit *>(QStringLiteral("jsonText"));
+        QCOMPARE(text->json(), doc->jsonAt(pointer));
+        QCOMPARE(text->isReadOnly(), pointer.isEmpty());
+        QCOMPARE(p->findChild<QLabel *>(QStringLiteral("jsonMissing"))->isVisibleTo(p),
+                 !pointer.isEmpty() && !doc->exists(pointer));
+    }
+
+    // Links from other pages and the Problems panel are JSON Pointers and keep working; the field shows the address.
+    void jsonLinks()
+    {
+        QVERIFY(open("minimal-qwerty.kbl.json"));
+        doc->navigate(QStringLiteral("/json-view/hardware/layers/0/bindings"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
+        auto *p = page<JsonPage>("json");
+        QCOMPARE(p->pointer(), QStringLiteral("/hardware/layers/0/bindings"));
+        QCOMPARE(p->findChild<QLineEdit *>(QStringLiteral("jsonPointer"))->text(),
+                 QStringLiteral("hardware.layers.0.bindings"));
+        win->showPage(QStringLiteral("metadata"));
+        doc->navigate(QStringLiteral("/kbl")); // a place no other page shows
+        QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
+        QCOMPARE(p->pointer(), QStringLiteral("/kbl"));
+    }
+
+    // Indentation is drawn, not text: no line holds leading white space, deeper lines start further right, Home
+    // goes to the first character, a click in the indentation lands there, typed spaces there are dropped.
+    void jsonIndentation()
+    {
+        JsonEdit *text = jsonAt(QStringLiteral("/hardware/layers/0"));
+        QVERIFY(text);
+        const QString ptr = QStringLiteral("/hardware/layers/0");
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
+        for (const QString &line : text->toPlainText().split(QLatin1Char('\n')))
+            QVERIFY2(line.isEmpty() || !line[0].isSpace(), qPrintable(line));
+        const int deep = lineOf(text, QStringLiteral("\"KeyA\""));
+        QVERIFY(deep > 0);
+        QCOMPARE(text->depth(deep), 2);
+        moveTo(text, 0, 0);
+        const int x0 = text->cursorRect().x();
+        moveTo(text, deep);
+        QTest::keyClick(text, Qt::Key_Home);
+        QCOMPARE(text->textCursor().positionInBlock(), 0);
+        const QRect r = text->cursorRect();
+        QVERIFY2(qAbs(r.x() - x0 - qRound(2 * text->indentUnit())) <= 1, qPrintable(QString::number(r.x() - x0)));
+        // A click in the indentation puts the cursor at the line's first character.
+        moveTo(text, deep - 1);
+        QTest::mouseClick(text->viewport(), Qt::LeftButton, {}, QPoint(x0 + 2, r.center().y()));
+        QCOMPARE(text->textCursor().blockNumber(), deep);
+        QCOMPARE(text->textCursor().positionInBlock(), 0);
+        // Space and Tab at the start of a line type nothing; Left from there goes to the line above.
+        QTest::keyClick(text, Qt::Key_Space);
+        QVERIFY(!text->document()->isModified() || text->json() == doc->jsonAt(ptr));
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
+        QTest::keyClick(text, Qt::Key_Left);
+        QCOMPARE(text->textCursor().blockNumber(), deep - 1);
+        QVERIFY(text->textCursor().atBlockEnd());
+        // Deleting a line's first word leaves no leading space; one undo brings both back.
+        moveTo(text, deep, 0);
+        QTextCursor c = text->textCursor();
+        c.insertText(QStringLiteral("x "));
+        text->setTextCursor(c);
+        moveTo(text, deep, 1);
+        QTest::keyClick(text, Qt::Key_Backspace);
+        QVERIFY(text->document()->findBlockByNumber(deep).text().startsWith(QLatin1String("\"KeyA\"")));
+        text->undo();
+        QVERIFY(text->document()->findBlockByNumber(deep).text().startsWith(QLatin1String("x \"KeyA\"")));
+        text->undo();
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
+        // Typing a bracket re-indents the lines after it at once.
+        const int below = text->depth(deep + 1);
+        moveTo(text, deep);
+        QTest::keyClicks(text, QStringLiteral("["));
+        QCOMPARE(text->depth(deep + 1), below + 1);
+        QTest::keyClick(text, Qt::Key_Backspace);
+        QCOMPARE(text->depth(deep + 1), below);
+    }
+
+    // Copy gives indented JSON (no ghost lines); Paste drops the pasted lines' leading white space.
+    void jsonCopyPaste()
+    {
+        JsonEdit *text = jsonAt(QStringLiteral("/metadata"));
+        QVERIFY(text);
+        const QString ptr = QStringLiteral("/metadata");
+        text->selectAll();
+        text->copy();
+        QCOMPARE(QApplication::clipboard()->text(), doc->jsonAt(ptr));
+        // A part from the middle of a line keeps no indentation on its first line, the full lines below have it.
+        const int authors = lineOf(text, QStringLiteral("\"authors\""));
+        QTextCursor c(text->document()->findBlockByNumber(authors));
+        c.setPosition(c.position() + 2);
+        c.movePosition(QTextCursor::Down, QTextCursor::KeepAnchor);
+        c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        text->setTextCursor(c);
+        text->copy();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("uthors\": [\n    {"));
+        // Paste of indented JSON: no leading white space in the text, the same depths drawn.
+        moveTo(text, authors, 0);
+        QApplication::clipboard()->setText(QStringLiteral("\"x\": {\n      \"y\": 1\n    },\n"));
+        text->paste();
+        QCOMPARE(text->document()->findBlockByNumber(authors + 1).text(), QStringLiteral("\"y\": 1"));
+        QCOMPARE(text->depth(authors + 1), 2);
+        QCOMPARE(text->document()->findBlockByNumber(authors + 3).text(), QStringLiteral("\"authors\": ["));
+        // A removed member shows as a ghost line; Copy never contains it.
+        text->setJson(doc->jsonAt(ptr));
+        const int name = lineOf(text, QStringLiteral("\"name\""));
+        QTextCursor d(text->document()->findBlockByNumber(name));
+        d.select(QTextCursor::BlockUnderCursor);
+        d.removeSelectedText();
+        QVERIFY(!text->changes().removed.isEmpty());
+        text->selectAll();
+        text->copy();
+        QVERIFY(!QApplication::clipboard()->text().contains(QLatin1String("Minimal QWERTY")));
+        text->setJson(doc->jsonAt(ptr));
+    }
+
+    // Enter adds a comma after a complete member or element that has none, as one undo step; never before a closing
+    // bracket, after an opening one, mid-line or inside a string.
+    void jsonEnterComma()
+    {
+        JsonEdit *text = jsonAt(QStringLiteral("/metadata"));
+        QVERIFY(text);
+        const QString ptr = QStringLiteral("/metadata");
+        const int id = lineOf(text, QStringLiteral("\"id\""));
+        // Take the comma away, then Enter at the end of the line puts it back before the new line.
+        moveTo(text, id);
+        QTest::keyClick(text, Qt::Key_Backspace);
+        QVERIFY(!text->document()->findBlockByNumber(id).text().endsWith(QLatin1Char(',')));
+        QTest::keyClick(text, Qt::Key_Return);
+        QVERIFY(text->document()->findBlockByNumber(id).text().endsWith(QLatin1String("\",")));
+        QCOMPARE(text->document()->findBlockByNumber(id + 1).text(), QString());
+        QCOMPARE(text->textCursor().blockNumber(), id + 1);
+        QCOMPARE(text->depth(id + 1), 1);
+        text->undo(); // one step: the comma and the new line
+        QVERIFY(!text->document()->findBlockByNumber(id).text().endsWith(QLatin1Char(',')));
+        QCOMPARE(text->document()->findBlockByNumber(id + 1).text().left(5), QStringLiteral("\"name"));
+        // Shift+Enter does the same (no line separator character).
+        QTest::keyClick(text, Qt::Key_Return, Qt::ShiftModifier);
+        QVERIFY(text->document()->findBlockByNumber(id).text().endsWith(QLatin1String("\",")));
+        QVERIFY(!text->toPlainText().contains(QChar(QChar::LineSeparator)));
+        text->setJson(doc->jsonAt(ptr));
+        // Before the closing bracket, with a comma already, after "{", mid-line: no comma added.
+        const QString was = text->toPlainText();
+        const int lastLine = lineOf(text, QStringLiteral("]")); // the authors array closes, metadata's } follows
+        for (const auto &[line, col] : {std::pair{lastLine, -1}, std::pair{id, -1}, std::pair{0, -1}, std::pair{id, 3}}) {
+            text->setJson(doc->jsonAt(ptr));
+            moveTo(text, line, col);
+            QTest::keyClick(text, Qt::Key_Return);
+            QCOMPARE(text->toPlainText().count(QLatin1Char(',')), was.count(QLatin1Char(',')));
+        }
+        text->setJson(doc->jsonAt(ptr));
+        // Enter or a pasted line break mid-line leaves no space at the start of the new line (after ":" or ",").
+        text->setJson(doc->jsonAt(ptr));
+        moveTo(text, id, 5); // "id":| "en-...
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(text->document()->findBlockByNumber(id + 1).text().left(4), QStringLiteral("\"en-"));
+        text->undo();
+        QCOMPARE(text->json(), doc->jsonAt(ptr));
+        text->setJson(QStringLiteral("[\n1, 2\n]"));
+        moveTo(text, 1, 2); // 1,| 2
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(text->toPlainText(), QStringLiteral("[\n1,\n2\n]"));
+        text->setJson(doc->jsonAt(ptr));
+        moveTo(text, id, 5);
+        QApplication::clipboard()->setText(QStringLiteral(" \"x\"\n"));
+        text->paste();
+        QCOMPARE(text->document()->findBlockByNumber(id).text(), QStringLiteral("\"id\": \"x\""));
+        QCOMPARE(text->document()->findBlockByNumber(id + 1).text().left(4), QStringLiteral("\"en-"));
+        text->setJson(doc->jsonAt(ptr));
+    }
+
+    // Pending changes: marks against the document until Apply or Revert; a document undo refreshes them.
+    void jsonPendingChanges()
+    {
+        JsonEdit *text = jsonAt(QStringLiteral("/metadata"));
+        QVERIFY(text);
+        const QString ptr = QStringLiteral("/metadata");
+        auto *p = page<JsonPage>("json");
+        using C = jsontext::Changes;
+        QVERIFY(text->changes().isEmpty());
+        // A changed value: Changed, with the old value.
+        const int version = lineOf(text, QStringLiteral("\"version\""));
+        moveTo(text, version);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClicks(text, QStringLiteral("1"));
+        QCOMPARE(text->changes().marks.value(version), C::Changed);
+        QCOMPARE(text->changes().was.value(version), QStringLiteral("\"0.1.0\""));
+        // An added member: Added; a removed one: ghost lines that push the lines below down.
+        const int license = lineOf(text, QStringLiteral("\"license\""));
+        moveTo(text, license);
+        const int yBefore = text->cursorRect().y();
+        QTest::keyClick(text, Qt::Key_Return);
+        QTest::keyClicks(text, QStringLiteral("\"homepage\": \"https://example.org\","));
+        QCOMPARE(text->changes().marks.value(license + 1), C::Added);
+        const int name = lineOf(text, QStringLiteral("\"name\""));
+        QTextCursor d(text->document()->findBlockByNumber(name));
+        d.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor);
+        d.removeSelectedText();
+        QCOMPARE(text->changes().removed.value(name).size(), 1);
+        moveTo(text, license - 1);
+        QCOMPARE(text->cursorRect().y(), yBefore); // one line removed above, one ghost line drawn instead
+        // Revert clears them; Apply too, and a document undo shows them again against the restored value.
+        QTest::mouseClick(p->findChild<QPushButton *>(QStringLiteral("jsonRevert")), Qt::LeftButton);
+        QVERIFY(text->changes().isEmpty());
+        moveTo(text, version);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClicks(text, QStringLiteral("1"));
+        QVERIFY(!text->changes().isEmpty());
+        text->setFocus();
+        QTest::mouseClick(p->findChild<QPushButton *>(QStringLiteral("jsonApply")), Qt::LeftButton);
+        QVERIFY(text->changes().isEmpty());
+        QCOMPARE(doc->valueAt(ptr + QStringLiteral("/version")).toString(), QStringLiteral("0.1.01"));
+        text->setFocus();
+        moveTo(text, version);
+        QTest::keyClicks(text, QStringLiteral(" ")); // the text stays as typed while the editor has the focus
+        doc->undo();
+        QCOMPARE(text->changes().marks.value(version), C::Changed);
+        QCOMPARE(text->changes().was.value(version), QStringLiteral("\"0.1.0\""));
+        QTest::mouseClick(p->findChild<QPushButton *>(QStringLiteral("jsonRevert")), Qt::LeftButton);
+        QVERIFY(text->changes().isEmpty());
+        QVERIFY(!doc->dirty());
+    }
+
+    // No visible lag on a whole file: about 2,000 lines, a keystroke that re-indents half of them and repaints.
+    void jsonEditorSpeed()
+    {
+        JsonEdit text;
+        QFont f = text.font();
+        text.resize(900, 700);
+        QString orig = QStringLiteral("{\n  \"m\": [\n");
+        for (int i = 0; i < 700; ++i)
+            orig += QStringLiteral("    {\n      \"k\": %1\n    },\n").arg(i);
+        orig += QStringLiteral("    1\n  ]\n}");
+        text.setOriginal(orig);
+        QElapsedTimer t;
+        t.start();
+        text.setJson(orig);
+        text.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&text));
+        const qint64 load = t.elapsed();
+        moveTo(&text, 1000, 0);
+        t.restart();
+        for (int i = 0; i < 10; ++i) {
+            QTest::keyClicks(&text, i % 2 ? QStringLiteral("x") : QStringLiteral("["));
+            text.viewport()->repaint();
+        }
+        const qint64 per = t.elapsed() / 10;
+        qInfo("load %lld ms, keystroke + repaint %lld ms", load, per);
+        QCOMPARE(text.depth(1500), 3 + 5);
+        QVERIFY2(per < 40, qPrintable(QString::number(per)));
+    }
+
+    // Evidence: the page with pending changes, light and dark (YAKBD_JSON_SHOTS=<folder>; under Xvfb with gtk3 for
+    // dark, as screenshots.sh). Without the variable it only checks that the marks are drawn.
+    void jsonPendingShots()
+    {
+        JsonEdit *text = jsonAt(QStringLiteral("/metadata"));
+        QVERIFY(text);
+        const int version = lineOf(text, QStringLiteral("\"version\""));
+        moveTo(text, version);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClick(text, Qt::Key_Left);
+        QTest::keyClicks(text, QStringLiteral("1"));
+        moveTo(text, lineOf(text, QStringLiteral("\"license\"")));
+        QTest::keyClick(text, Qt::Key_Return);
+        QTest::keyClicks(text, QStringLiteral("\"homepage\": \"https://example.org\","));
+        QTextCursor d(text->document()->findBlockByNumber(lineOf(text, QStringLiteral("\"description\""))));
+        d.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor);
+        d.removeSelectedText();
+        QVERIFY(text->changes().marks.contains(jsontext::Changes::Added));
+        QVERIFY(text->changes().marks.contains(jsontext::Changes::Changed));
+        QVERIFY(!text->changes().removed.isEmpty());
+        const QString dir = qEnvironmentVariable("YAKBD_JSON_SHOTS");
+        if (!dir.isEmpty()) {
+            QDir().mkpath(dir);
+            win->resize(1100, 640);
+            for (auto scheme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
+                settings->setAppearance(scheme == Qt::ColorScheme::Dark ? QStringLiteral("dark") : QStringLiteral("light"));
+                settings->apply();
+                QTest::qWait(500);
+                win->grab().save(QDir(dir).filePath(scheme == Qt::ColorScheme::Dark ? QStringLiteral("json-pending-dark.png")
+                                                                                     : QStringLiteral("json-pending-light.png")));
+            }
+            settings->setAppearance(QStringLiteral("system"));
+            settings->apply();
+        }
+        text->setJson(doc->jsonAt(QStringLiteral("/metadata")));
     }
 
     // A pointer into a dead key's compositions selects the dead key and the entry.

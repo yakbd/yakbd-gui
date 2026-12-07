@@ -6,7 +6,7 @@ differ):
 - core, no widgets: `tst_jsontree` (byte-exact JSON), `tst_document` (views and edits), `tst_cli` (the real `yakbd`),
   `tst_appsettings` (appearance fallback);
 - widgets, in the real main window: `tst_mainwindow` (menus, shortcuts, appearance, navigation, unsaved guard),
-  `tst_forms` (generated forms, JSON page, Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
+  `tst_forms` (generated forms, the JSON page: addresses, drawn indentation, Enter's comma, copy/paste, pending changes and their speed; Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
   `tst_problems` (Problems panel, Layout menu, builds), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
   `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_wheel` (own scroll area: the wheel scrolls past dropdowns, spin

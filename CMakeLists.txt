@@ -26,6 +26,7 @@ option(YAKBD_GUI_TESTS "Build the tests (needs Qt Test)" ON)
 # The document model, CLI bridge and report: no UI, shared by the app and the tests.
 add_library(kblcore STATIC
   src/jsontree.cpp src/jsontree.h
+  src/jsontext.cpp src/jsontext.h
   src/kbldocument.cpp src/kbldocument.h src/kbllayout.cpp src/kbltouch.cpp
   src/keygeometry.cpp src/keygeometry.h
   src/reportmodel.cpp src/reportmodel.h
@@ -74,6 +75,7 @@ target_sources(kblui PRIVATE
   src/ui/forms/schemaform.cpp src/ui/forms/schemaform.h
   src/ui/pages/deadkeyspage.cpp src/ui/pages/deadkeyspage.h
   src/ui/pages/formpage.cpp src/ui/pages/formpage.h
+  src/ui/pages/jsonedit.cpp src/ui/pages/jsonedit.h
   src/ui/pages/jsonpage.cpp src/ui/pages/jsonpage.h)
 # The Touch Layout page and its deck.
 target_sources(kblui PRIVATE
