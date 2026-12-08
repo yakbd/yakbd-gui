@@ -35,13 +35,14 @@ for mode in light dark; do
   shot keyboard "$mode" keyboard latin-altgr-deadkeys.kbl.json --select /hardware/layers/4/bindings/KeyE
   shot deadkeys "$mode" deadkeys latin-altgr-deadkeys.kbl.json --select /deadKeys/acute
   shot windows-target "$mode" windows windows-features.kbl.json
+  shot taskbar-icon "$mode" windows indicator-icon.kbl.json --select /targets/windows/indicatorIcon
   shot problems "$mode" keyboard minimal-qwerty.kbl.json --validate --select /hardware/layers/1/bindings/KeyA
   shot touch "$mode" touch touch-onscreen-targets.kbl.json --select /touch/0/layers/0/rows/1/0
   export YAKBD_CLI="$fake"
   shot update-bar "$mode" keyboard minimal-qwerty.kbl.json --check-updates
   export YAKBD_CLI="$real"
 done
-for name in keyboard deadkeys windows-target problems touch update-bar; do
+for name in keyboard deadkeys windows-target taskbar-icon problems touch update-bar; do
   "$stat" "$out/$name-light.png" "$out/$name-dark.png" || fail=1
 done
 exit $fail

@@ -8,6 +8,7 @@
 #include "page.h"
 #include "pages/deadkeyspage.h"
 #include "pages/formpage.h"
+#include "pages/iconsection.h"
 #include "pages/jsonpage.h"
 #include "pages/keyboardpage.h"
 #include "pages/touchpage.h"
@@ -55,6 +56,11 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
 {
     setObjectName(QStringLiteral("mainWindow"));
     doc->setSchema(schema); // edits follow the schema: no partial objects
+    // The schema follows the file's format version (before the pages, which refresh on the same signals).
+    auto followVersion = [this] { m_schema->setVersion(m_doc->formatVersion()); };
+    connect(doc, &KblDocument::changed, this, followVersion);
+    connect(doc, &KblDocument::loadedChanged, this, followVersion);
+    followVersion();
     setMinimumSize(760, 520); // fits a 1024 x 768 screen with the taskbar, as does the default size below
     const QRect avail = screen() ? screen()->availableGeometry() : QRect();
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
@@ -168,7 +174,12 @@ void MainWindow::registerPages()
     addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
     addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });
     addPage(QStringLiteral("settings"), tr("Behaviour"), [this] { return FormPage::create(QStringLiteral("settings"), m_doc, m_schema); });
-    addPage(QStringLiteral("windows"), tr("Windows Target"), [this] { return FormPage::create(QStringLiteral("windows"), m_doc, m_schema); });
+    addPage(QStringLiteral("windows"), tr("Windows Target"), [this] {
+        FormPage *p = FormPage::create(QStringLiteral("windows"), m_doc, m_schema);
+        p->addSection(new IndicatorIconSection(m_doc, m_cli, m_report, m_settings, [this]() -> Asker & { return *m_asker; }),
+                      QLatin1String(IndicatorIconSection::pointer));
+        return p;
+    });
     addPage(QStringLiteral("macos"), tr("macOS Target"), [this] { return FormPage::create(QStringLiteral("macos"), m_doc, m_schema); });
     addPage(QStringLiteral("xkb"), tr("Linux Target"), [this] { return FormPage::create(QStringLiteral("xkb"), m_doc, m_schema); });
     addPage(QStringLiteral("android"), tr("Android Target"), [this] { return FormPage::create(QStringLiteral("android"), m_doc, m_schema); });

@@ -197,6 +197,30 @@ private slots:
         QVERIFY(share(text, QStringLiteral("json-tinted")) < s); // the tints are what the switch takes away
         page->select(QString());
     }
+
+    // The taskbar icon section: palette colours only, but for its preview, which shows the icon on a fixed light and
+    // dark taskbar (the two colours the preview paints whatever the theme).
+    void taskbarIconSection()
+    {
+        QVERIFY(win->openPath(data("indicator-icon.kbl.json")));
+        QVERIFY(win->showPage(QStringLiteral("windows")));
+        auto *section = win->findChild<QWidget *>(QStringLiteral("indicatorIcon"));
+        auto *preview = section ? section->findChild<QWidget *>(QStringLiteral("indicatorIconPreview")) : nullptr;
+        QVERIFY(preview && preview->isVisible());
+        const QImage img = preview->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        int light = 0, dark = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x) {
+                light += img.pixel(x, y) == qRgb(0xEE, 0xEE, 0xEE);
+                dark += img.pixel(x, y) == qRgb(0x1C, 0x1C, 0x1C);
+            }
+        QVERIFY(light > 44 * 48 / 2 && dark > 44 * 48 / 2);
+        preview->hide();
+        QApplication::processEvents();
+        const double s = share(section, QStringLiteral("taskbar-icon"));
+        preview->show();
+        QVERIFY2(s >= 0.95, qPrintable(QStringLiteral("%1 % palette pixels").arg(s * 100, 0, 'f', 1)));
+    }
 };
 
 QTEST_MAIN(TestContrast)

@@ -22,6 +22,7 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
         const char *note;
         const char *base;
         QStringList sections;
+        QStringList omit; // members shown by a section of their own (addSection)
     };
     static const Spec specs[] = {
         {"metadata", QT_TR_NOOP("Metadata"),
@@ -33,7 +34,7 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
          QT_TR_NOOP("Choices for the Windows build. Empty fields use the default rules; with Windows as the target "
                     "(Layout › Target), Layout › Pin Windows Defaults writes the chosen values into the file. The "
                     "Defaults tab of the Problems panel lists every choice taken from a rule."),
-         "/targets/windows", {}},
+         "/targets/windows", {}, {QStringLiteral("indicatorIcon")}},
         {"macos", QT_TR_NOOP("macOS Target"),
          QT_TR_NOOP("Choices for the macOS build: a .keylayout file in a layout bundle. Empty fields use the default "
                     "rules; with macOS as the target (Layout › Target), Layout › Pin macOS Defaults writes the chosen "
@@ -64,12 +65,12 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
     };
     for (const Spec &s : specs)
         if (key == QLatin1String(s.key))
-            return new FormPage(doc, schema, tr(s.heading), tr(s.note), QLatin1String(s.base), s.sections);
+            return new FormPage(doc, schema, tr(s.heading), tr(s.note), QLatin1String(s.base), s.sections, s.omit);
     return nullptr;
 }
 
 FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading, const QString &note,
-                   const QString &basePointer, const QStringList &sections, QWidget *parent)
+                   const QString &basePointer, const QStringList &sections, const QStringList &omit, QWidget *parent)
     : Page(parent)
 {
     auto *outer = new QVBoxLayout(this);
@@ -96,7 +97,7 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
     v->addWidget(noteLabel);
 
     if (sections.isEmpty()) {
-        m_forms << new SchemaForm(doc, schema, basePointer, {}, 0, content);
+        m_forms << new SchemaForm(doc, schema, basePointer, {}, 0, content, omit);
         v->addWidget(m_forms.last());
     } else {
         for (const QString &s : sections) {
@@ -108,13 +109,37 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
             v->addWidget(m_forms.last());
         }
     }
+    m_content = v;
     v->addStretch(1);
     m_scroll->setWidget(content);
+}
+
+void FormPage::addSection(QWidget *section, const QString &pointer)
+{
+    section->setParent(m_scroll->widget());
+    m_content->insertWidget(m_content->count() - 1, section); // above the stretch
+    m_sections.push_back({pointer, section});
 }
 
 void FormPage::select(const QString &pointer)
 {
     m_selected = pointer;
+    for (const auto &[at, section] : std::as_const(m_sections)) {
+        if (pointer != at && !pointer.startsWith(at + QLatin1Char('/')))
+            continue;
+        QWidget *first = section;
+        for (QWidget *w = section->nextInFocusChain(); w != section; w = w->nextInFocusChain())
+            if (section->isAncestorOf(w) && w->isEnabled() && w->isVisibleTo(section) && (w->focusPolicy() & Qt::TabFocus)) {
+                first = w;
+                break;
+            }
+        first->setFocus(Qt::OtherFocusReason);
+        QTimer::singleShot(0, this, [this, section = QPointer<QWidget>(section)] {
+            if (section)
+                m_scroll->ensureWidgetVisible(section, 40, 40);
+        });
+        return;
+    }
     for (SchemaForm *f : std::as_const(m_forms)) {
         QWidget *editor = nullptr;
         if (f->reveal(pointer, &editor)) {

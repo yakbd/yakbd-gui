@@ -38,8 +38,8 @@ add_library(kblcore STATIC
 target_include_directories(kblcore PUBLIC src)
 target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui)
 target_compile_definitions(kblcore PUBLIC YAKBD_GUI_VERSION="${YAKBD_GUI_VERSION_FULL}")
-# The bundled schema (generated forms), the New template, the app icon and the Unicode character names (the
-# character picker; tools/genucdnames), at :/yakbd/...
+# The bundled schemas, one per format version (generated forms), the New template, the app icon and the Unicode
+# character names (the character picker; tools/genucdnames), at :/yakbd/...
 qt_add_resources(kblcore yakbd
   PREFIX /yakbd
   BASE resources
@@ -47,6 +47,8 @@ qt_add_resources(kblcore yakbd
     resources/templates/new.kbl.json
     resources/schema/0.4/kbl.schema.json
     resources/schema/0.4/kbl.known-values.json
+    resources/schema/0.5/kbl.schema.json
+    resources/schema/0.5/kbl.known-values.json
     resources/icons/yakbd.svg
     resources/unicode/names.txt
 )
@@ -75,6 +77,7 @@ target_sources(kblui PRIVATE
   src/ui/forms/schemaform.cpp src/ui/forms/schemaform.h
   src/ui/pages/deadkeyspage.cpp src/ui/pages/deadkeyspage.h
   src/ui/pages/formpage.cpp src/ui/pages/formpage.h
+  src/ui/pages/iconsection.cpp src/ui/pages/iconsection.h
   src/ui/pages/jsonedit.cpp src/ui/pages/jsonedit.h
   src/ui/pages/jsonpage.cpp src/ui/pages/jsonpage.h)
 # The Touch Layout page and its deck.

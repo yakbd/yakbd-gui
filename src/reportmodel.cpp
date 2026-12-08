@@ -152,6 +152,7 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
     }
     if (!import)
         m_all.insert(m_all.end(), m_import.begin(), m_import.end());
+    appendTool();
     if (m_hasNote && !noteYields())
         m_all.push_back(m_note);
     recount();
@@ -160,6 +161,31 @@ bool ReportModel::load(const QByteArray &json, const QString &source)
     emit countsChanged();
     emit staleChanged();
     return true;
+}
+
+void ReportModel::appendTool()
+{
+    for (const ReportEntry &t : m_tool) {
+        const bool reported = std::any_of(m_all.begin(), m_all.end(), [&t](const ReportEntry &e) {
+            return !e.fromTool && !e.editorNote && e.kind == t.kind && e.pointer == t.pointer;
+        });
+        if (!reported)
+            m_all.push_back(t);
+    }
+}
+
+void ReportModel::setToolEntries(const std::vector<ReportEntry> &entries)
+{
+    if (m_tool.empty() && entries.empty())
+        return;
+    m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [](const ReportEntry &e) { return e.fromTool; }), m_all.end());
+    m_tool = entries;
+    for (ReportEntry &e : m_tool)
+        e.fromTool = true;
+    appendTool();
+    recount();
+    refilter();
+    emit countsChanged();
 }
 
 void ReportModel::dropImport(bool fromList)
@@ -234,6 +260,7 @@ void ReportModel::clear()
     beginResetModel();
     m_all.clear();
     m_import.clear();
+    m_tool.clear();
     m_rows.clear();
     m_hasNote = false;
     m_errors = m_warnings = m_losses = m_defaults = m_problems = 0;

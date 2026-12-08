@@ -1,6 +1,6 @@
-// The bundled kbl JSON Schema (format 0.4, the one version the CLI reads), read in file order, turned into field
-// lists for generated forms, with the spec's known values (`kbl.known-values.json` beside it) for the fields that
-// name a list.
+// The bundled kbl JSON Schemas (formats 0.4 and 0.5, resources/schema/<version>/), read in file order, turned into
+// field lists for generated forms, with the spec's known values (`kbl.known-values.json` beside each) for the fields
+// that name a list. The model follows one version at a time (setVersion: the open file's `kbl`; 0.4 until told).
 #pragma once
 
 #include "jsontree.h"
@@ -14,12 +14,20 @@ namespace kbl {
 class SchemaModel : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString schemaId READ schemaId CONSTANT)
+    Q_PROPERTY(QString schemaId READ schemaId NOTIFY versionChanged)
 
 public:
     explicit SchemaModel(QObject *parent = nullptr);
 
     QString schemaId() const { return m_id; }
+    // The format versions bundled, oldest first ("0.4", "0.5").
+    static QStringList versions();
+    // The $id of a bundled version's schema (what a file of that version names in "$schema"), "" for none.
+    static QString schemaIdOf(const QString &version);
+    // Follows the schema of a version (the open file's `kbl`); an unknown or empty one keeps 0.4. Emits
+    // versionChanged when the schema in use changes (forms rebuild their rows).
+    void setVersion(const QString &version);
+    QString version() const { return m_version; }
 
     // The fields of the object schema at a pointer into the schema (for example "/properties/metadata").
     // Each field: name, kind (string, boolean, integer, number, enum, enumSet, stringList, object, json),
@@ -52,12 +60,15 @@ public:
 
 signals:
     void knownValuesChanged(); // forms rebuild their rows
+    void versionChanged();
 
 private:
+    void load(const QString &version);
     JPtr deref(const JPtr &n) const;
     JPtr at(const QString &schemaPointer) const; // the node at a schema pointer, through $refs
     JPtr schemaAt(const QString &documentPointer) const; // the schema of a document pointer, $refs merged; null: none
     QString m_id;
+    QString m_version;
     JPtr m_root;
     QHash<QString, QVariantList> m_known; // canonical field pointer → [{value, label}]
 };

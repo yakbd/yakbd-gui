@@ -147,9 +147,9 @@ private:
 } // namespace
 
 SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &docPointer, const QString &schemaPointer,
-                       int depth, QWidget *parent)
+                       int depth, QWidget *parent, const QStringList &omit)
     : QWidget(parent), m_doc(doc), m_schema(schema), m_docPointer(docPointer), m_fixedSchema(schemaPointer),
-      m_depth(depth), m_form(new QFormLayout(this))
+      m_depth(depth), m_omit(omit), m_form(new QFormLayout(this))
 {
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
@@ -160,13 +160,18 @@ SchemaForm::SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &doc
     connect(doc, &KblDocument::changed, this, &SchemaForm::refresh);
     connect(doc, &KblDocument::loadedChanged, this, &SchemaForm::refresh);
     connect(schema, &SchemaModel::knownValuesChanged, this, &SchemaForm::refresh);
+    connect(schema, &SchemaModel::versionChanged, this, &SchemaForm::refresh);
     refresh();
 }
 
 void SchemaForm::refresh()
 {
     const QString sp = m_fixedSchema.isEmpty() ? m_schema->schemaFor(m_docPointer) : m_fixedSchema;
-    const QVariantList fields = sp.isEmpty() ? QVariantList() : m_schema->fields(sp);
+    QVariantList fields;
+    if (!sp.isEmpty())
+        for (const QVariant &f : m_schema->fields(sp))
+            if (!m_omit.contains(f.toMap().value(QStringLiteral("name")).toString()))
+                fields << f;
     if (fields != m_fields)
         rebuild(fields);
     for (const Row &r : m_rows) {

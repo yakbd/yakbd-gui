@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <functional>
@@ -510,8 +511,9 @@ private slots:
                      .contains(QStringLiteral("knownValues")));
     }
 
-    // The editor never changes `kbl` or `$schema` by itself: edits that add or remove targets, loss kinds or touch
-    // members keep them, in a 0.4 file and in a file of an older version (whose error comes from the CLI).
+    // Generic edits never change `kbl` or `$schema`: edits that add or remove targets, loss kinds or touch members
+    // keep them, in a 0.4 and a 0.5 file and in a file of an older version (whose error comes from the CLI). Only the
+    // taskbar icon (a 0.5 member, set in its own section) raises a 0.4 file to 0.5 (tst_icon).
     void editsKeepTheVersion()
     {
         QFile f(data("minimal-qwerty.kbl.json"));
@@ -520,7 +522,9 @@ private slots:
         QVERIFY(v04.contains("\"kbl\": \"0.4\""));
         QByteArray v03 = v04;
         v03.replace("\"kbl\": \"0.4\"", "\"kbl\": \"0.3\"").replace("/schema/0.4/", "/schema/0.3/");
-        for (const QByteArray &bytes : {v04, v03}) {
+        QByteArray v05 = v04;
+        v05.replace("\"kbl\": \"0.4\"", "\"kbl\": \"0.5\"").replace("/schema/0.4/", "/schema/0.5/");
+        for (const QByteArray &bytes : {v04, v05, v03}) {
             KblDocument doc;
             QVERIFY(doc.loadBytes(bytes, QStringLiteral("x.kbl.json"), true));
             QCOMPARE(doc.bytes(), bytes);
@@ -554,8 +558,8 @@ private slots:
         }
     }
 
-    // Every test file is format 0.4 and opens and serialises byte for byte.
-    void testDataIs04()
+    // Every test file is format 0.4 or 0.5 (indicator-icon) and opens and serialises byte for byte.
+    void testDataVersions()
     {
         const QStringList names = QDir(qEnvironmentVariable("YAKBD_TESTDATA")).entryList({QStringLiteral("*.kbl.json")}, QDir::Files);
         QVERIFY(names.size() >= 10);
@@ -565,8 +569,36 @@ private slots:
             QFile f(data(qPrintable(name)));
             QVERIFY(f.open(QIODevice::ReadOnly));
             QCOMPARE(t.bytes(), f.readAll());
-            QCOMPARE(t.formatVersion(), QStringLiteral("0.4"));
+            QCOMPARE(t.formatVersion(), name == QLatin1String("indicator-icon.kbl.json") ? QStringLiteral("0.5") : QStringLiteral("0.4"));
         }
+    }
+
+    // The schema follows the file's version: 0.5 has targets.windows.indicatorIcon, 0.4 does not; an unknown version
+    // reads as 0.4. The $id of each is what a file of that version names in "$schema".
+    void schemaVersions()
+    {
+        SchemaModel s;
+        QCOMPARE(s.version(), QStringLiteral("0.4"));
+        auto names = [&s] {
+            QStringList out;
+            for (const QVariant &f : s.fields(s.schemaFor(QStringLiteral("/targets/windows"))))
+                out << f.toMap().value(QStringLiteral("name")).toString();
+            return out;
+        };
+        QVERIFY(names().contains(QStringLiteral("dllName")));
+        QVERIFY(!names().contains(QStringLiteral("indicatorIcon")));
+        QSignalSpy changed(&s, &SchemaModel::versionChanged);
+        s.setVersion(QStringLiteral("0.5"));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.5/kbl.schema.json"));
+        QVERIFY(names().contains(QStringLiteral("indicatorIcon")));
+        QCOMPARE(s.requiredMembers(QStringLiteral("/targets/windows/indicatorIcon")), QStringList{QStringLiteral("ico")});
+        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/windows/keyboardType"))).isEmpty()); // known values too
+        s.setVersion(QStringLiteral("0.3"));
+        QCOMPARE(s.version(), QStringLiteral("0.4"));
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.4")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json"));
+        QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.3")), QString());
     }
 
     // Touch views: sets with their device class (derived when the file names none), rows laid out by SPEC §9.4.

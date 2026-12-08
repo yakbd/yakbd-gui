@@ -33,7 +33,7 @@ with `yakbd targets -json`.
 - **Layout › Build …** (Ctrl+B): into a folder (or, for a target whose build is one file, into the file you name).
 - **Layout › Build … Archive** (Ctrl+Shift+B): one file (Windows: Build Installer). Greyed out for a target without an
   installer (Android, iOS: their builds are sources for your own app).
-- The form page of the target: **Windows Target**, **macOS Target**, **Linux Target**, **Android Target** (both
+- The form page of the target: **Windows Target** (with the taskbar icon, below), **macOS Target**, **Linux Target**, **Android Target** (both
   Android targets), **iOS Target**, **ChromeOS, Keyman**.
 
 The **Problems panel** shows the report of the last check or build: problems, the target's losses (`windows.*`,
@@ -61,11 +61,38 @@ Layout › Build Layout DLLs still needs it and says so.
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
 (`yakbd targets -json`).
 
+## Taskbar icon (Windows)
+
+The **Windows Target** page has a **Taskbar icon** section, below the generated fields. Windows shows a layout's icon
+in a small square instead of the language's abbreviation ("ENG") in the taskbar's input indicator and the
+Windows key + Space list, for the user who installs the layout, after they sign out and in. Microsoft does not
+document this: it is best effort (the spec: `targets/windows.md` §2.2, `targets/windows-install.md` §7.2).
+
+- **Choose…** opens a file dialog for `.png` and `.ico` files only; dropping one such file onto the section does the
+  same. Any other file is refused with one line. The editor converts nothing itself: it runs
+  `yakbd icon <file> -json` (yakbd 0.8.0 or later). A PNG becomes an `.ico` with the frames 16 to 80 px; an `.ico`
+  is checked and kept byte for byte. The result goes into `targets.windows.indicatorIcon.ico` (base64) as one undo
+  step. On an error nothing changes and the section shows the tool's message.
+- The tool's warnings (an image that is not square and was centred on a transparent square, one smaller than 80 px
+  and upscaled, an `.ico` that lacks sizes) show in the section and in the Problems panel, with **icon** in the
+  **From** column, while the file holds that icon (undo takes them away, redo brings them back).
+- The preview shows the icon as Windows draws it at 100, 125, 150 and 200 % display scaling (16, 20, 24 and 32 px),
+  each on a light and a dark taskbar, from the frame Windows takes at that scaling (about twice the drawn size,
+  scaled down smoothly).
+- **Placement**: **In the layout DLL** (the default; written as no `placement` member) builds the icon into the
+  layout's DLL, so a new icon shows after a restart; **As a separate file** (`"file"`) installs it as an `.ico` of
+  its own, which can be replaced without a restart.
+- **Save icon as…** writes the `.ico` the file holds; **Remove** removes `indicatorIcon` (the file stays 0.5).
+
 ## Format versions
 
-Layouts are format version 0.4, the one version the `yakbd` tool reads; the editor bundles its schema for the
-forms. It never changes `kbl` or `$schema` by itself: opening and saving never change a byte you did not edit, and
-no edit (a target, a pinned default, a touch member) changes the version.
+The editor opens, edits and saves format versions 0.4 and 0.5 and bundles the schema of each for the forms, which
+follow the file's `kbl`. 0.5 adds one member, `targets.windows.indicatorIcon`; a 0.4 file stays valid as it is.
+Opening and saving never change a byte you did not edit, and no edit (a target, a pinned default, a touch member)
+changes the version, with one exception: setting the taskbar icon on a 0.4 file raises `"kbl"` to `"0.5"` (and a
+`"$schema"` that names the 0.4 schema to the 0.5 one) in the same undo step, and the section says so once.
+Removing the icon leaves the file at 0.5. yakbd 0.8.0 or later reads 0.5 files; an older one reports an error at
+the field.
 
 A file of an earlier version (0.1, 0.2 or 0.3) still opens and saves as it is, but the tool does not read it, so
 Validate shows its error at `kbl`. Such a file means the same as a 0.4 file: change `"kbl"` to `"0.4"` and

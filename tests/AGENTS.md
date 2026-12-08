@@ -6,7 +6,9 @@ differ):
 - core, no widgets: `tst_jsontree` (byte-exact JSON), `tst_document` (views and edits), `tst_cli` (the real `yakbd`),
   `tst_appsettings` (appearance fallback);
 - widgets, in the real main window: `tst_mainwindow` (menus, shortcuts, appearance, navigation, unsaved guard),
-  `tst_forms` (generated forms, the JSON page: addresses, drawn indentation, Enter's comma, copy/paste, pending changes and their speed; Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
+  `tst_icon` (the Windows page's taskbar icon: Choose with the real `yakbd icon`, the 0.4 → 0.5 raise and its undo,
+  warnings, refused types, preview frames against the measured rows, placement, Save, Remove; the CLI cases skip with
+  a yakbd before 0.8.0), `tst_forms` (generated forms, the JSON page: addresses, drawn indentation, Enter's comma, copy/paste, pending changes and their speed; Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling),
   `tst_problems` (Problems panel, Layout menu, builds), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
   `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_wheel` (own scroll area: the wheel scrolls past dropdowns, spin
@@ -35,4 +37,4 @@ against the document. Run all with
   `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
 - `tst_cli` and the widget tests need a CLI that reads format 0.4 and answers `yakbd targets -json` with every
-  target; with an older CLI they fail instead of skipping (another CLI: configure with `-DYAKBD_CLI=<path>`).
+  target; with an older CLI they fail instead of skipping (the 0.5 and `yakbd icon` cases skip before yakbd 0.8.0) (another CLI: configure with `-DYAKBD_CLI=<path>`).

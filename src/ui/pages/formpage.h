@@ -8,6 +8,7 @@
 
 class QLabel;
 class QScrollArea;
+class QVBoxLayout;
 
 namespace kbl {
 
@@ -21,11 +22,15 @@ class FormPage : public Page
 
 public:
     FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading, const QString &note,
-             const QString &basePointer, const QStringList &sections = {}, QWidget *parent = nullptr);
+             const QString &basePointer, const QStringList &sections = {}, const QStringList &omit = {},
+             QWidget *parent = nullptr);
     // The form pages by navigation key (metadata, settings, windows, macos, xkb, android, ios, chromeosKeyman,
     // targets): their heading, note and part of the file.
     static FormPage *create(const QString &key, KblDocument *doc, SchemaModel *schema);
 
+    // Adds a section of the page's own below the generated fields; select() of pointer or below it focuses the
+    // section's first field.
+    void addSection(QWidget *section, const QString &pointer);
     void select(const QString &pointer) override;
     QString selected() const { return m_selected; }
 
@@ -33,6 +38,8 @@ private:
     QString m_selected;
     QScrollArea *m_scroll;
     QList<SchemaForm *> m_forms;
+    QVBoxLayout *m_content = nullptr;
+    QList<std::pair<QString, QWidget *>> m_sections;
 };
 
 } // namespace kbl

@@ -24,9 +24,10 @@ class SchemaForm : public QWidget
 
 public:
     // schemaPointer empty: the schema of docPointer (follows the file's version). depth: nesting of object fields
-    // (objects below depth 2 get a nested form, deeper ones a link to the JSON page).
+    // (objects below depth 2 get a nested form, deeper ones a link to the JSON page). omit: members the page shows
+    // in a section of its own (the Windows page's taskbar icon).
     SchemaForm(KblDocument *doc, SchemaModel *schema, const QString &docPointer, const QString &schemaPointer = {},
-               int depth = 0, QWidget *parent = nullptr);
+               int depth = 0, QWidget *parent = nullptr, const QStringList &omit = {});
 
     QString docPointer() const { return m_docPointer; }
     // Focuses the editor of the field that holds pointer (itself or a member below it); false when no field does.
@@ -55,6 +56,7 @@ private:
     QString m_docPointer;
     QString m_fixedSchema;
     int m_depth;
+    QStringList m_omit;
     QVariantList m_fields;
     std::vector<Row> m_rows;
     QFormLayout *m_form;

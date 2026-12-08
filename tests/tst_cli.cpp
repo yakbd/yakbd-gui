@@ -309,6 +309,29 @@ private slots:
         QVERIFY(keyman);
     }
 
+    // A 0.5 file (the taskbar icon) checks clean and builds its Windows installer, with a yakbd that reads 0.5.
+    void formatVersion05()
+    {
+        QProcess p;
+        p.start(program, {QStringLiteral("icon"), QStringLiteral("-h")});
+        p.waitForFinished(10000);
+        if (!(p.readAllStandardOutput() + p.readAllStandardError()).contains("indicatorIcon"))
+            QSKIP("this yakbd reads no format 0.5 (yakbd 0.8.0 and later)");
+        KblDocument doc;
+        QVERIFY(doc.open(data("indicator-icon.kbl.json")));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.5"));
+        ReportModel report;
+        Cli cli(&doc, &report, nullptr);
+        cli.locate();
+        QList<QVariant> r = run(cli, [&] { return cli.validate(); });
+        QVERIFY(r.value(1).toBool());
+        QCOMPARE(report.errorCount(), 0);
+        QTemporaryDir tmp;
+        r = run(cli, [&] { return cli.buildInstaller(tmp.filePath(QStringLiteral("setup.exe"))); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(QFileInfo(tmp.filePath(QStringLiteral("setup.exe"))).size() > 0);
+    }
+
     // A file of a format version before 0.4 opens and saves as it is; the CLI's error, at /kbl, says the two strings
     // that make it a 0.4 file, and Problems links it.
     void olderFormatVersion()
@@ -329,7 +352,7 @@ private slots:
         for (const ReportEntry &e : report.entries())
             if (e.pointer == QLatin1String("/kbl") && e.severity == QLatin1String("error")) {
                 found = true;
-                QVERIFY2(e.message.contains(QLatin1String("format version \"0.3\" is not read by this yakbd (it reads 0.4)")), qPrintable(e.message));
+                QVERIFY2(e.message.contains(QLatin1String("format version \"0.3\" is not read by this yakbd (it reads 0.4")), qPrintable(e.message));
                 QVERIFY2(e.message.contains(QLatin1String("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json")), qPrintable(e.message));
             }
         QVERIFY(found);

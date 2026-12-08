@@ -9,15 +9,49 @@ namespace kbl {
 
 SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
 {
-    QFile f(QStringLiteral(":/yakbd/schema/0.4/kbl.schema.json"));
+    load(versions().constFirst());
+}
+
+QStringList SchemaModel::versions()
+{
+    return {QStringLiteral("0.4"), QStringLiteral("0.5")};
+}
+
+static JPtr readSchema(const QString &version)
+{
+    QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(version));
     ParseError e;
-    if (f.open(QIODevice::ReadOnly))
-        m_root = parseValue(f.readAll(), &e);
+    return f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
+}
+
+QString SchemaModel::schemaIdOf(const QString &version)
+{
+    if (!versions().contains(version))
+        return {};
+    const JPtr root = readSchema(version);
+    const JPtr id = root ? root->member(QStringLiteral("$id")) : JPtr();
+    return id ? id->str : QString();
+}
+
+void SchemaModel::load(const QString &version)
+{
+    m_version = version;
+    m_root = readSchema(version);
+    m_id.clear();
     if (m_root)
         if (JPtr id = m_root->member(QStringLiteral("$id")))
             m_id = id->str;
-    if (QFile k(QStringLiteral(":/yakbd/schema/0.4/kbl.known-values.json")); k.open(QIODevice::ReadOnly))
+    if (QFile k(QStringLiteral(":/yakbd/schema/%1/kbl.known-values.json").arg(version)); k.open(QIODevice::ReadOnly))
         loadKnownValues(k.readAll());
+}
+
+void SchemaModel::setVersion(const QString &version)
+{
+    const QString v = versions().contains(version) ? version : versions().constFirst();
+    if (v == m_version)
+        return;
+    load(v);
+    emit versionChanged();
 }
 
 bool SchemaModel::loadKnownValues(const QByteArray &json)

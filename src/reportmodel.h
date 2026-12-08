@@ -20,6 +20,7 @@ struct ReportEntry {
     bool editorNote = false; // the editor's own note (setNote), not the CLI's
     bool yields = false;     // an editor note that is left out while the CLI reports at the same pointer
     bool fromImport = false; // from the conversion that made the open document (kept through later checks)
+    bool fromTool = false;   // from a tool run of the editor's own (setToolEntries; kept through later checks)
     QString source;          // the command whose report holds it (import, validate, ...), "editor" for a note
 };
 
@@ -82,6 +83,10 @@ public:
     void setNote(const ReportEntry &note);
     void clearNote();
     bool hasNote() const { return m_hasNote; }
+    // The diagnostics of a CLI run the editor made itself outside the checks (`yakbd icon` for the chosen taskbar
+    // icon): shown with every report that follows until replaced (an empty list removes them) or clear(). One the
+    // check reports too (the same kind at the same pointer) is left out while it does.
+    void setToolEntries(const std::vector<ReportEntry> &entries);
     const std::vector<ReportEntry> &entries() const { return m_all; }
 
 signals:
@@ -94,9 +99,11 @@ private:
     bool accepts(const ReportEntry &e) const;
     void recount();
     bool noteYields() const;
+    void appendTool();
 
     std::vector<ReportEntry> m_all;
     std::vector<ReportEntry> m_import; // the import's entries, kept for the reports that follow
+    std::vector<ReportEntry> m_tool;   // setToolEntries
     std::vector<int> m_rows;
     QString m_filter = QStringLiteral("problems");
     QString m_source;
