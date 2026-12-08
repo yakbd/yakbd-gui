@@ -477,6 +477,13 @@ private slots:
     {
         JsonEdit *text = jsonAt(QStringLiteral("/metadata"));
         QVERIFY(text);
+        // A point size whose line spacing is not a whole number of pixels (as on macOS): a ghost line must be as
+        // tall as a text line all the same.
+        const QFont oldFont = text->font();
+        QFont odd = oldFont;
+        odd.setPointSizeF(10.3);
+        text->setFont(odd);
+        const auto restoreFont = qScopeGuard([&] { text->setFont(oldFont); });
         const QString ptr = QStringLiteral("/metadata");
         auto *p = page<JsonPage>("json");
         using C = jsontext::Changes;

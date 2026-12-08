@@ -14,6 +14,7 @@
 #include <QTabBar>
 #include <QTest>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 class TestWheel : public QObject
 {
@@ -174,8 +175,12 @@ private slots:
         QScrollBar *bar = list->verticalScrollBar();
         QVERIFY(bar->maximum() > 0);
         const int before = bar->value();
-        QTest::wheelEvent(list->window()->windowHandle(), list->viewport()->mapTo(list->window(), list->viewport()->rect().center()),
-                          QPoint(0, -120 * 3));
+        // Sent to the list itself, through the application's event filters like any wheel event: on Windows the
+        // offscreen platform places the popup so that a wheel at window coordinates misses the list.
+        const QPoint at = list->viewport()->rect().center();
+        QWheelEvent wheel(at, list->viewport()->mapToGlobal(at), QPoint(), QPoint(0, -120 * 3), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(list->viewport(), &wheel);
         QTRY_VERIFY(bar->value() != before);
         combo->hidePopup();
         QCOMPARE(combo->currentIndex(), 5);

@@ -140,7 +140,14 @@ void JsonEdit::measure()
 {
     const QFontMetricsF fm(font());
     m_unit = jsontext::indentWidth * fm.horizontalAdvance(QLatin1Char(' '));
-    m_lineHeight = fm.lineSpacing();
+    // A ghost line is exactly as tall as a text line: QPlainTextDocumentLayout lays lines out with their leading
+    // included, and QTextLine rounds the height up to whole pixels, which QFontMetricsF::lineSpacing does not (macOS).
+    QTextLayout probe(QStringLiteral("0"), font());
+    probe.beginLayout();
+    QTextLine line = probe.createLine();
+    line.setLeadingIncluded(true);
+    probe.endLayout();
+    m_lineHeight = line.isValid() ? line.height() : fm.lineSpacing();
 }
 
 void JsonEdit::setJson(const QString &text)
