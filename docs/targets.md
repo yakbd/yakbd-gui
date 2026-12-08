@@ -66,7 +66,9 @@ What each build writes, whether it is one file or a folder, and the file type in
 The **Windows Target** page has a **Taskbar icon** section, below the generated fields. Windows shows a layout's icon
 in a small square instead of the language's abbreviation ("ENG") in the taskbar's input indicator and the
 Windows key + Space list, for the user who installs the layout, after they sign out and in. Microsoft does not
-document this: it is best effort (the spec: `targets/windows.md` §2.2, `targets/windows-install.md` §7.2).
+document this: it is best effort (the spec:
+[`targets/windows.md` §2.2](https://github.com/yakbd/kbl-spec/blob/main/targets/windows.md#22-indicator-icon-05),
+[`targets/windows-install.md` §7.2](https://github.com/yakbd/kbl-spec/blob/main/targets/windows-install.md#72-indicator-icon-indicatoricon-05)).
 
 - **Choose…** opens a file dialog for `.png` and `.ico` files only; dropping one such file onto the section does the
   same. Any other file is refused with one line. The editor converts nothing itself: it runs
