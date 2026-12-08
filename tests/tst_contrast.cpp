@@ -111,6 +111,11 @@ private slots:
         qApp->setQuitOnLastWindowClosed(false);
         QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
         QApplication::setPalette(contrastPalette());
+        // Grey antialiasing only: subpixel (LCD) text, the default of some fontconfig setups (Ubuntu 24.04), gives colour
+        // fringes off the palette that the share below would count against the widget.
+        QFont font = QApplication::font();
+        font.setStyleStrategy(QFont::NoSubpixelAntialias);
+        QApplication::setFont(font);
         const QPalette p = QApplication::palette();
         for (auto role : {QPalette::Window, QPalette::WindowText, QPalette::Highlight, QPalette::Link,
                           QPalette::PlaceholderText})
