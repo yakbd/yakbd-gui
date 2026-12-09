@@ -52,11 +52,12 @@ typing part of a name or a value finds it, and the meaning of the value in the f
 that is not in the list is kept and marked "not in the list of known values". After opening a Windows layout DLL
 that names no language, the Problems panel shows a note that leads to `registration.langId`; the language is
 optional, since an installer built without it uses the keyboard language that is active when it runs (the tool's
-rule). With yakbd 0.6 or later every check of a Windows layout without it shows a warning at that field
-(`installer.supplies`: leaving it out is fine, the installer then uses the active keyboard language; a value only
-fixes the layout to one language), which replaces the note unless the note names the languages this computer files
-the DLL under; a warning never blocks Build Installer.
-Layout › Build Layout DLLs still needs it and says so.
+rule). With yakbd 0.10.0 or later every check of a Windows layout without it shows the error
+`windows.langIdMissing` at that field, as Layout › Build Layout DLLs does (a DLL needs the language; yakbd 0.6 to
+0.9 showed the warning `installer.supplies` there). It replaces the note unless the note names the languages this
+computer files the DLL under. Build Installer still works without it: the installer uses the active keyboard
+language. `"windows.langIdMissing": "warning"` (or `"accept"`) in `targets.windows.onLoss.kinds` makes the check
+pass without a language.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
 (`yakbd targets -json`).
@@ -88,14 +89,16 @@ document this: it is best effort (the spec:
 
 ## Format versions
 
-The editor opens, edits and saves format versions 0.4, 0.5 and 0.6 and bundles the schema of each for the forms, which
+The editor opens, edits and saves format versions 0.4 to 0.7 and bundles the schema of each for the forms, which
 follow the file's `kbl`. 0.5 adds one member, `targets.windows.indicatorIcon`; a 0.4 file stays valid as it is.
 Opening and saving never change a byte you did not edit, and no edit (a target, a pinned default, a touch member)
 changes the version, with one exception: setting the taskbar icon on a 0.4 file raises `"kbl"` to `"0.5"` (and a
 `"$schema"` that names the 0.4 schema to the 0.5 one) in the same undo step, and the section says so once.
 Removing the icon leaves the file at 0.5. yakbd 0.8.0 or later reads 0.5 files; an older one reports an error at
 the field. 0.6 adds one loss kind, `klc.importPinsDropped`, which only an `onLoss` of a 0.6 file can name (the forms
-offer it there); the editor does not raise a file to 0.6, and yakbd 0.9.0 or later reads 0.6 files.
+offer it there); the editor does not raise a file to 0.6, and yakbd 0.9.0 or later reads 0.6 files. 0.7 adds eight loss kinds and one default rule
+(`keymanDefault.touchFromHardware`), which only an `onLoss` of a 0.7 file can name, and maxima for six integers;
+the editor does not raise a file to 0.7, and yakbd 0.10.0 or later reads 0.7 files.
 
 A file of an earlier version (0.1, 0.2 or 0.3) still opens and saves as it is, but the tool does not read it, so
 Validate shows its error at `kbl`. Such a file means the same as a 0.4 file: change `"kbl"` to `"0.4"` and

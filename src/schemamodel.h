@@ -1,4 +1,4 @@
-// The bundled kbl JSON Schemas (formats 0.4, 0.5 and 0.6, resources/schema/<version>/), read in file order, turned into
+// The bundled kbl JSON Schemas (formats 0.4 to 0.7, resources/schema/<version>/), read in file order, turned into
 // field lists for generated forms, with the spec's known values (`kbl.known-values.json` beside each) for the fields
 // that name a list. The model follows one version at a time (setVersion: the open file's `kbl`; 0.4 until told).
 #pragma once
@@ -20,7 +20,7 @@ public:
     explicit SchemaModel(QObject *parent = nullptr);
 
     QString schemaId() const { return m_id; }
-    // The format versions bundled, oldest first ("0.4", "0.5", "0.6").
+    // The format versions bundled, oldest first ("0.4", "0.5", "0.6", "0.7").
     static QStringList versions();
     // The $id of a bundled version's schema (what a file of that version names in "$schema"), "" for none.
     static QString schemaIdOf(const QString &version);

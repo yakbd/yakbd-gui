@@ -102,7 +102,7 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.
-- Formats 0.4, 0.5 and 0.6 (SPEC §1.1): one bundled schema each. The editor changes `kbl` or `$schema` only when the
+- Formats 0.4 to 0.7 (SPEC §1.1): one bundled schema each. The editor changes `kbl` or `$schema` only when the
   taskbar icon (the one 0.5 member) is set on a 0.4 file: both go to 0.5 in that undo step; removing it keeps 0.5. An
   older file opens and saves as it is and gets the CLI's error. Opening and saving never change bytes.
 - Nothing platform-specific in the editor's core: target facts stay in the CLI and the schema (the touch page holds

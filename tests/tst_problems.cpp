@@ -423,8 +423,8 @@ private slots:
     }
 
     // A file in the shape yakbd 0.6.0 and earlier imported (Pause's name on NumLock, Num Lock's on scE045) gets the
-    // CLI's kbl.keyNameShared error with its repair in the detail: Fix moves the names and removes scE045 in one undo
-    // step, and the file then validates.
+    // CLI's windows.keyNameShared error (kbl.keyNameShared before yakbd 0.10.0) with its repair in the detail: Fix
+    // moves the names and removes scE045 in one undo step, and the file then validates.
     void fixSharedKeyName()
     {
         if (!cli->available())
@@ -446,9 +446,9 @@ private slots:
         QVERIFY(list && fix);
         int row = -1;
         for (int i = 0; i < report->rowCount() && row < 0; ++i)
-            if (report->index(i).data(ReportModel::KindRole).toString() == QLatin1String("kbl.keyNameShared"))
+            if (report->index(i).data(ReportModel::KindRole).toString().endsWith(QLatin1String(".keyNameShared")))
                 row = i;
-        QVERIFY2(row >= 0, "no kbl.keyNameShared");
+        QVERIFY2(row >= 0, "no keyNameShared");
         list->setCurrentIndex(list->model()->index(row, 1));
         QTRY_VERIFY(fix->isVisible());
         QCOMPARE(fix->text(), QStringLiteral("Fix: Move NumLock/name to Pause/name, move scE045/name to NumLock/name, remove scE045"));
@@ -515,15 +515,21 @@ private slots:
         QCOMPARE(report->source(), QStringLiteral("validate"));
         QCOMPARE(imported(), fromConversion);
         child<QTabBar>("problemsTabs")->setCurrentIndex(0);
-        // yakbd 0.6 and later warn at the field themselves (installer.supplies): the note, which says no more, yields.
+        // yakbd reports at the field itself (0.6 to 0.9 the warning installer.supplies, from 0.10.0 the error
+        // windows.langIdMissing, as the DLL build): the note, which says no more, yields.
         int warned = -1;
-        for (int i = 0; i < report->rowCount(); ++i)
-            if (report->index(i).data(ReportModel::KindRole).toString() == QLatin1String("installer.supplies"))
+        QString severity = QStringLiteral("info");
+        for (int i = 0; i < report->rowCount(); ++i) {
+            const QString kind = report->index(i).data(ReportModel::KindRole).toString();
+            if (kind == QLatin1String("installer.supplies") || kind == QLatin1String("windows.langIdMissing")) {
                 warned = i;
+                severity = QLatin1String(kind == QLatin1String("installer.supplies") ? "warning" : "error");
+            }
+        }
         const int row = warned >= 0 ? warned : noteRow();
         QVERIFY(row >= 0);
         QCOMPARE(noteRow() >= 0, warned < 0);
-        QCOMPARE(report->index(row).data(ReportModel::SeverityRole).toString(), QString::fromLatin1(warned >= 0 ? "warning" : "info"));
+        QCOMPARE(report->index(row).data(ReportModel::SeverityRole).toString(), severity);
         QVERIFY(action("installerAction")->isEnabled());
         QCOMPARE(report->index(row).data(ReportModel::PointerRole).toString(), ptr);
         auto *list = child<QTreeView>("problemsList");

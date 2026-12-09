@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(yakbd-gui VERSION 0.9.2 LANGUAGES CXX)
+project(yakbd-gui VERSION 0.10.0 LANGUAGES CXX)
 
 # The full version, with a pre-release part CMake's VERSION cannot hold (0.4.0-rehearsal.1). The release workflow sets it;
 # local builds are "-dev". About, --version, package file names and release notes use it.
@@ -51,6 +51,8 @@ qt_add_resources(kblcore yakbd
     resources/schema/0.5/kbl.known-values.json
     resources/schema/0.6/kbl.schema.json
     resources/schema/0.6/kbl.known-values.json
+    resources/schema/0.7/kbl.schema.json
+    resources/schema/0.7/kbl.known-values.json
     resources/icons/yakbd.svg
     resources/unicode/names.txt
 )

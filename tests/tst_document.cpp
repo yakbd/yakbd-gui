@@ -598,9 +598,13 @@ private slots:
         QCOMPARE(changed.size(), 2);
         QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.6/kbl.schema.json"));
         QVERIFY(names().contains(QStringLiteral("indicatorIcon")));
+        s.setVersion(QStringLiteral("0.7"));
+        QCOMPARE(changed.size(), 3);
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.7/kbl.schema.json"));
+        QVERIFY(names().contains(QStringLiteral("indicatorIcon")));
         s.setVersion(QStringLiteral("0.3"));
         QCOMPARE(s.version(), QStringLiteral("0.4"));
-        QCOMPARE(changed.size(), 3);
+        QCOMPARE(changed.size(), 4);
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.4")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json"));
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.3")), QString());
     }

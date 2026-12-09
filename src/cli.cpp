@@ -492,8 +492,17 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
             if (it->startsWith(prefix))
                 reason = it->mid(prefix.size()).trimmed();
     }
+    // From yakbd 0.10.0 that reason is also the report's one error (build.failed, cli.failed): say it, not "1 error(s)".
+    int errors = m_report->errorCount();
+    if (!ok && errors == 1 && (op == QLatin1String("compile") || op == QLatin1String("installer")))
+        for (const ReportEntry &e : m_report->entries())
+            if (e.severity == QLatin1String("error") && !e.fromImport
+                && (e.kind == QLatin1String("build.failed") || e.kind == QLatin1String("cli.failed"))) {
+                reason = e.message;
+                errors = 0;
+            }
     if (message.isEmpty()) {
-        const int errors = m_report->errorCount(), warnings = m_report->warningCount();
+        const int warnings = m_report->warningCount();
         if (op == QLatin1String("validate"))
             message = ok && warnings == 0 ? tr("No problems found")
                       : ok              ? tr("Valid, with %n warning(s)", nullptr, warnings)
