@@ -88,13 +88,14 @@ document this: it is best effort (the spec:
 
 ## Format versions
 
-The editor opens, edits and saves format versions 0.4 and 0.5 and bundles the schema of each for the forms, which
+The editor opens, edits and saves format versions 0.4, 0.5 and 0.6 and bundles the schema of each for the forms, which
 follow the file's `kbl`. 0.5 adds one member, `targets.windows.indicatorIcon`; a 0.4 file stays valid as it is.
 Opening and saving never change a byte you did not edit, and no edit (a target, a pinned default, a touch member)
 changes the version, with one exception: setting the taskbar icon on a 0.4 file raises `"kbl"` to `"0.5"` (and a
 `"$schema"` that names the 0.4 schema to the 0.5 one) in the same undo step, and the section says so once.
 Removing the icon leaves the file at 0.5. yakbd 0.8.0 or later reads 0.5 files; an older one reports an error at
-the field.
+the field. 0.6 adds one loss kind, `klc.importPinsDropped`, which only an `onLoss` of a 0.6 file can name (the forms
+offer it there); the editor does not raise a file to 0.6, and yakbd 0.9.0 or later reads 0.6 files.
 
 A file of an earlier version (0.1, 0.2 or 0.3) still opens and saves as it is, but the tool does not read it, so
 Validate shows its error at `kbl`. Such a file means the same as a 0.4 file: change `"kbl"` to `"0.4"` and

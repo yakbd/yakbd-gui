@@ -14,7 +14,7 @@ SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
 
 QStringList SchemaModel::versions()
 {
-    return {QStringLiteral("0.4"), QStringLiteral("0.5")};
+    return {QStringLiteral("0.4"), QStringLiteral("0.5"), QStringLiteral("0.6")};
 }
 
 static JPtr readSchema(const QString &version)

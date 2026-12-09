@@ -594,9 +594,13 @@ private slots:
         QVERIFY(names().contains(QStringLiteral("indicatorIcon")));
         QCOMPARE(s.requiredMembers(QStringLiteral("/targets/windows/indicatorIcon")), QStringList{QStringLiteral("ico")});
         QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/windows/keyboardType"))).isEmpty()); // known values too
+        s.setVersion(QStringLiteral("0.6"));
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.6/kbl.schema.json"));
+        QVERIFY(names().contains(QStringLiteral("indicatorIcon")));
         s.setVersion(QStringLiteral("0.3"));
         QCOMPARE(s.version(), QStringLiteral("0.4"));
-        QCOMPARE(changed.size(), 2);
+        QCOMPARE(changed.size(), 3);
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.4")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json"));
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.3")), QString());
     }
