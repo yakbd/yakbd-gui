@@ -52,12 +52,11 @@ typing part of a name or a value finds it, and the meaning of the value in the f
 that is not in the list is kept and marked "not in the list of known values". After opening a Windows layout DLL
 that names no language, the Problems panel shows a note that leads to `registration.langId`; the language is
 optional, since an installer built without it uses the keyboard language that is active when it runs (the tool's
-rule). With yakbd 0.10.0 or later every check of a Windows layout without it shows the error
-`windows.langIdMissing` at that field, as Layout › Build Layout DLLs does (a DLL needs the language; yakbd 0.6 to
-0.9 showed the warning `installer.supplies` there). It replaces the note unless the note names the languages this
-computer files the DLL under. Build Installer still works without it: the installer uses the active keyboard
-language. `"windows.langIdMissing": "warning"` (or `"accept"`) in `targets.windows.onLoss.kinds` makes the check
-pass without a language.
+rule). Every check of a Windows layout without it shows the warning `windows.langIdMissing` at that field (yakbd
+0.10.1 or later; 0.6 to 0.9 showed the warning `installer.supplies`, 0.10.0 an error): a bare DLL needs the language,
+and an installer takes it when it is installed. It replaces the note unless the note names the languages this
+computer files the DLL under. Build Installer works without it; Layout › Build Layout DLLs fails without it.
+`"windows.langIdMissing": "error"` in `targets.windows.onLoss.kinds` makes the check fail without a language.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool
 (`yakbd targets -json`).

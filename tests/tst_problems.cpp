@@ -515,15 +515,15 @@ private slots:
         QCOMPARE(report->source(), QStringLiteral("validate"));
         QCOMPARE(imported(), fromConversion);
         child<QTabBar>("problemsTabs")->setCurrentIndex(0);
-        // yakbd reports at the field itself (0.6 to 0.9 the warning installer.supplies, from 0.10.0 the error
-        // windows.langIdMissing, as the DLL build): the note, which says no more, yields.
+        // yakbd reports at the field itself (0.6 to 0.9 installer.supplies, from 0.10.1 windows.langIdMissing, both
+        // warnings): the note, which says no more, yields.
         int warned = -1;
         QString severity = QStringLiteral("info");
         for (int i = 0; i < report->rowCount(); ++i) {
             const QString kind = report->index(i).data(ReportModel::KindRole).toString();
             if (kind == QLatin1String("installer.supplies") || kind == QLatin1String("windows.langIdMissing")) {
                 warned = i;
-                severity = QLatin1String(kind == QLatin1String("installer.supplies") ? "warning" : "error");
+                severity = QStringLiteral("warning");
             }
         }
         const int row = warned >= 0 ? warned : noteRow();

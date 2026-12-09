@@ -220,7 +220,7 @@ void ReportModel::recount()
 }
 
 // A yielding note is left out while the CLI's report has an entry at its pointer (installer.supplies of yakbd 0.6 to
-// 0.9, windows.langIdMissing from 0.10.0, says what the note about the Windows language says).
+// 0.9, windows.langIdMissing from 0.10.0, a warning from 0.10.1, says what the note about the Windows language says).
 bool ReportModel::noteYields() const
 {
     if (!m_note.yields || m_note.pointer.isEmpty())
