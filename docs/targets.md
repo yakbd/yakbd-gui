@@ -102,7 +102,7 @@ Validate shows its error at `kbl`. Such a file means the same as a 0.4 file: cha
 `"$schema"` to `https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json` (on the JSON page, or in any text
 editor).
 
-## For checks without a person
+## Command-line options
 
 - `--target NAME` picks the target for this run.
 - `--build DIR` opens the layout, waits for the first check, builds into `DIR/<target>/`, builds the installer or
@@ -110,9 +110,3 @@ editor).
   line per step (`check <step> <target> PASS|FAIL ...`, with the report's counts) and quits.
 - `--self-test --target NAME FILE` edits a copy (a key of the first hardware layer, and the long-press list of the
   first touch key), saves, reopens and validates it for that target.
-- `tools/targets-check.sh <editor> <out> [layouts]` runs both for each layout and target, compares every result
-  with what `yakbd` itself says about the layout, and writes `<out>/summary.txt` (one PASS/FAIL line per case).
-  The **Targets check** workflow (`.github/workflows/targets-check.yml`, started by hand) runs it on Linux
-  (Ubuntu 22.04 under Xvfb) and on a macOS runner, with a `yakbd` built from a given yakbd-cli branch.
-  `TARGETS_CLI=<yakbd> tools/desktop-check.sh dist` runs it on KDE Plasma (X11) with the AppImage, and
-  `tools/macos-desktop-check.sh` with `YAKBD_CLI` set checks the Layout › Target menu by UI scripting.

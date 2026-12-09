@@ -84,4 +84,9 @@ theme's on Linux; Fusion under Windows high contrast). The editor takes these op
 
 Platform checks: `tools/distro-check.sh` (the AppImage on several distributions in containers),
 `tools/desktop-check.sh` (KDE Plasma and Wayland), `tools/macos-desktop-check.sh` (the packaged app on a Mac) and
-`tools/targets-check.sh` (each target end to end, one `summary.txt`). What ran where is in [VERIFIED.md](../VERIFIED.md).
+`tools/targets-check.sh <editor> <out> [layouts]` (runs `--build` and `--self-test` for each layout and target,
+compares every result with what `yakbd` says about the layout, and writes `<out>/summary.txt`, one PASS/FAIL line
+per case; the **Targets check** workflow, `.github/workflows/targets-check.yml`, runs it on Linux and macOS with a
+`yakbd` built from a given yakbd-cli branch; `TARGETS_CLI=<yakbd> tools/desktop-check.sh dist` runs it on KDE
+Plasma, and `tools/macos-desktop-check.sh` with `YAKBD_CLI` set checks the Layout › Target menu). What ran where is
+in [VERIFIED.md](../VERIFIED.md).
