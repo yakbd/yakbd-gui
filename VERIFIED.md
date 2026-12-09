@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-12-09: Qt 6.12.1, editor 0.10.0, bundled yakbd CLI 0.10.0 (earlier sections: 0.9.2, 0.9.1, 0.9.0, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-09: Qt 6.12.1, editor 0.10.1, bundled yakbd CLI 0.10.1 (earlier sections: 0.10.0, 0.9.2, 0.9.1, 0.9.0, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -163,6 +163,19 @@ Not checked yet: the macOS system-wide default
 | `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style) | pass |
 | `tst_charpicker::nothingClippedAtTheRight`: no field, button or label of the key panel, the touch key panel and the Dead Keys page is cut off at the right, in the smallest window at the application font and at 1.5 times it (the panels are never narrower than their content; the keys beside them scroll) | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style, where the fields used to run past the panel's edge) | pass |
 | the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 238-242 light, 43-48 dark); the key panel's fields and the picker buttons after their labels inside the panel | Windows 11 guest, 150 % | pass |
+
+## Release 0.10.1 (2026-12-09)
+
+Bundled yakbd 0.10.1 and the spec 0.7 copies at kbl-spec v0.7.1 (the same bytes as v0.7.0). The checks of a Windows
+layout without `registration.langId` show the warning `windows.langIdMissing` at the field (format 0.7.1: a warning
+by default); Layout › Build Layout DLLs still needs the language.
+
+| check | where | result |
+|---|---|---|
+| the spec 0.7 copies equal kbl-spec v0.7.1 byte for byte and their pins; the pinned `SHA256SUMS` hash of yakbd v0.10.1 | `cmake -DFETCH=ON -P tools/spec-copies.cmake`, `tools/fetch-cli.cmake` | pass |
+| build and all 20 tests with yakbd 0.10.1 (`tst_problems` takes `windows.langIdMissing` as a warning) | Linux (Ubuntu 22.04 container) | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal first | Packages runs [48412201413](https://github.com/yakbd/yakbd-gui/actions/runs/48412201413) (rehearsal) and [48414346313](https://github.com/yakbd/yakbd-gui/actions/runs/48414346313) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.10.1), a build provenance attestation for every file; the AppImage carries yakbd 0.10.1 | the draft release, checked after download | pass |
 
 ## Release 0.10.0 (2026-12-09)
 
