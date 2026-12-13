@@ -55,7 +55,13 @@ optional, since an installer built without it uses the keyboard language that is
 rule). Every check of a Windows layout without it shows the warning `windows.langIdMissing` at that field (yakbd
 0.10.1 or later; 0.6 to 0.9 showed the warning `installer.supplies`, 0.10.0 an error): a bare DLL needs the language,
 and an installer takes it when it is installed. It replaces the note unless the note names the languages this
-computer files the DLL under. Build Installer works without it; Layout › Build Layout DLLs fails without it.
+computer files the DLL under. When it names several of them, selecting the note shows **Fix: Pick the Language
+from the Layout**: it opens the DLL again with `yakbd convert -langid auto`, which takes the language and values
+of the registry entry whose Layout Text is a plain layout name (the tool's rule,
+[dll-import.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/dll-import.md)); the conversion's report says
+which entry it took, or why it took none. When the converted file was edited, the editor first asks to save or
+discard the edits. The note offers it once per opened DLL. Build Installer works without a language; Layout ›
+Build Layout DLLs fails without it.
 `"windows.langIdMissing": "error"` in `targets.windows.onLoss.kinds` makes the check fail without a language.
 
 What each build writes, whether it is one file or a folder, and the file type in the Save dialog come from the tool

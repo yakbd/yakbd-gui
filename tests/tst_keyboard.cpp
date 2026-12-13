@@ -203,6 +203,35 @@ private slots:
             QVERIFY2(l->text() != QStringLiteral("Layer"), "a Layer label before the tabs");
     }
 
+    // With the last layer selected the last tab ends at the scroll buttons, also after the window grew from a width
+    // where that tab did not fit (styles with a tear indicator, such as WinUI3Style, left a gap there).
+    void lastTabMeetsTheScrollButtons()
+    {
+        QTabBar *bar = tabs();
+        const int oldWidth = win->width();
+        const int last = bar->count() - 1;
+        page()->setLayerIndex(last);
+        QCOMPARE(bar->currentIndex(), last);
+        for (int width = 760; width <= 1360; width += 16) {
+            win->resize(700, win->height()); // as narrow as the window gets (its minimum width), then wider in one step
+            QTest::qWait(20);
+            win->resize(width, win->height());
+            QTRY_COMPARE(win->width(), width);
+            QToolButton *left = nullptr;
+            for (QToolButton *b : bar->findChildren<QToolButton *>())
+                if (b->isVisible() && (!left || b->geometry().left() < left->geometry().left()))
+                    left = b;
+            if (!left)
+                continue; // every tab fits: no buttons
+            // No gap before the buttons (a tab wider than the space left for it runs under them).
+            QTRY_VERIFY2_WITH_TIMEOUT(bar->tabRect(last).right() + 1 >= left->geometry().left(),
+                                      qPrintable(QStringLiteral("width %1: last tab ends at %2, the buttons start at %3")
+                                                     .arg(width).arg(bar->tabRect(last).right() + 1).arg(left->geometry().left())),
+                                      1000);
+        }
+        win->resize(oldWidth, win->height());
+    }
+
     // The selected layer's tab is always shown whole; a narrow window scrolls the tabs, and the menu lists every
     // layer.
     void layerRowShowsWholeTabs()

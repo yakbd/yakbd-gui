@@ -2,7 +2,7 @@
 // target picker and Validate, and the Output of the commands the editor ran. Enter or a double-click on an entry
 // that points into the file shows that part of the document; Fix applies the repair the editor knows for the selected
 // entry (KblDocument::fixFor: the CLI's repair in the entry's detail, a missing required member, an empty optional
-// object) as one undo step.
+// object) as one undo step. On the editor's own note Fix triggers the note's action (setNoteAction) while it is enabled.
 #pragma once
 
 #include <QWidget>
@@ -34,6 +34,9 @@ public:
     static QStringList filters();
     // About six lines of the report under the header: the height the window gives the panel at first.
     QSize sizeHint() const override;
+    // The action Fix offers on the editor's own note (ReportModel::setNote) while the action is enabled; its text
+    // follows "Fix: ".
+    void setNoteAction(QAction *action);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -56,6 +59,8 @@ private:
     QComboBox *m_picker;
     QToolButton *m_validate;
     QToolButton *m_fix; // the selected entry's one-step repair (KblDocument::fixFor), hidden when it has none
+    QAction *m_noteAction = nullptr;
+    bool m_fixIsNote = false; // Fix shows the note's action
     QStackedWidget *m_pages;
     QStackedWidget *m_listOrEmpty;
     QTreeView *m_list = nullptr;

@@ -83,7 +83,9 @@ protected:
 // measured in the font the tab is drawn with: the bar's own font, set on the bar (WinUI3Style draws labels of a bar
 // without an explicit font smaller than the font it reports, which left the longer tabs wider than their text), in
 // DemiBold for the selected tab where the style draws it so (WinUI3Style); Qt lays the bar out again when the
-// selected tab's size changes.
+// selected tab's size changes. The last tab ends at the scroll buttons: on a resize QTabBar scrolls a tab that
+// starts under the left tear indicator (WinUI3Style draws one) to just after it, which left a gap between the last
+// tab and the buttons when the window grew; a second pass lines it up with the buttons (tst_keyboard).
 class SelectorTabs : public QTabBar
 {
 public:
@@ -113,6 +115,11 @@ protected:
         return s;
     }
     QSize minimumTabSizeHint(int index) const override { return tabSizeHint(index); }
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QTabBar::resizeEvent(event);
+        QTabBar::resizeEvent(event);
+    }
 };
 
 // The width a side panel's scroll area (vertical only, Qt::ScrollBarAlwaysOff across) needs so that nothing in it is

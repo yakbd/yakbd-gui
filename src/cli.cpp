@@ -340,18 +340,20 @@ bool Cli::validate()
                  true);
 }
 
-bool Cli::importLayout(const QString &path)
+bool Cli::importLayout(const QString &path, bool langIdAuto)
 {
     if (busy())
         return false;
+    m_importAuto = langIdAuto;
     m_tmp = newTemp();
     m_importSource = QFileInfo(path).absoluteFilePath();
     m_docFile = m_tmp->filePath(QFileInfo(path).completeBaseName() + QStringLiteral(".kbl.json"));
     m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
     m_runTarget.clear();
-    return start(QStringLiteral("import"),
-                 {QStringLiteral("convert"), QStringLiteral("-report"), m_reportFile, m_importSource, m_docFile},
-                 false);
+    QStringList args{QStringLiteral("convert"), QStringLiteral("-report"), m_reportFile};
+    if (langIdAuto)
+        args << QStringLiteral("-langid") << QStringLiteral("auto");
+    return start(QStringLiteral("import"), args + QStringList{m_importSource, m_docFile}, false);
 }
 
 bool Cli::pinDefaults()

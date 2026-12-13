@@ -44,7 +44,14 @@ public:
     QString lastSuggested, lastSuffix;
     QStringList lastFilters;
 
-    void unsaved(QWidget *, const QString &, std::function<void(Unsaved)> done) override { done(Unsaved::Discard); }
+    int unsavedAsked = 0;
+    Unsaved unsavedAnswer = Unsaved::Discard;
+
+    void unsaved(QWidget *, const QString &, std::function<void(Unsaved)> done) override
+    {
+        ++unsavedAsked;
+        done(unsavedAnswer);
+    }
     void openFile(QWidget *, const QString &, const QString &, const QStringList &, PathDone done) override { done({}); }
     void saveFile(QWidget *, const QString &, const QString &suggested, const QStringList &filters, const QString &suffix,
                   PathDone done) override
@@ -557,6 +564,119 @@ private slots:
         // Another document drops it.
         QVERIFY(openChecked("minimal-qwerty.kbl.json"));
         QVERIFY(!report->hasNote());
+    }
+
+    // When the registry named the DLL under several languages (the CLI's candidates, nothing taken), Fix on the note
+    // imports the DLL again with `-langid auto`, after the unsaved-changes guard when the import was edited. What the
+    // CLI then takes is its own (without a registry, here or for a DLL Windows does not list, nothing); the note offers
+    // it once.
+    void langIdAutoFromTheNote()
+    {
+        if (!cli->available())
+            QSKIP("no yakbd");
+        QVERIFY(settled());
+        QProcess p;
+        p.setProcessChannelMode(QProcess::MergedChannels);
+        p.start(cli->program(), {QStringLiteral("compile"), QStringLiteral("-q"), QStringLiteral("-target"), QStringLiteral("x64"),
+                                 QStringLiteral("-o"), tmp.filePath(QStringLiteral("auto")), data("minimal-qwerty.kbl.json")});
+        QVERIFY(p.waitForFinished(60000));
+        QVERIFY2(p.exitCode() == 0, p.readAll().constData());
+        QDirIterator it(tmp.filePath(QStringLiteral("auto")), {QStringLiteral("*.dll")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        const QString dll = it.next();
+        QSignalSpy finished(cli, &Cli::finished);
+        QVERIFY(win->openPath(dll));
+        QVERIFY(finished.wait(30000));
+        QVERIFY(settled());
+        QVERIFY(!cli->importedWithLangIdAuto());
+        QAction *autoAction = action("langIdAutoAction");
+        QVERIFY(autoAction);
+        auto *fix = child<QToolButton>("fixButton");
+        auto *list = child<QTreeView>("problemsList");
+        child<QTabBar>("problemsTabs")->setCurrentIndex(0);
+        auto selectNote = [&] {
+            for (int i = 0; i < report->rowCount(); ++i)
+                if (report->index(i).data(ReportModel::SourceRole).toString() == QLatin1String("editor")) {
+                    list->setCurrentIndex(list->model()->index(i, 1));
+                    return true;
+                }
+            return false;
+        };
+        // The CLI's candidates (a canned report, as only a Windows registry gives them).
+        const QByteArray candidates = R"({"format": 1, "entries": [{"class": "loss", "severity": "warning",
+            "kind": "dll.registrationMissing", "message": "m", "detail": {"registry": {"candidates": [
+            {"klid": "00000409", "langId": "0409", "layoutText": "US"},
+            {"klid": "00000404", "langId": "0404", "layoutText": "Chinese (Traditional) - US Keyboard"}]}}}]})";
+        QVERIFY(report->load(candidates, QStringLiteral("import")));
+        emit cli->finished(QStringLiteral("import"), true, QString());
+        QVERIFY(report->hasNote());
+        QVERIFY(autoAction->isEnabled());
+        QVERIFY(selectNote());
+        QTRY_VERIFY(fix->isVisible());
+        // Offered while the panel checks, too.
+        QVERIFY(settled());
+        action("validateAction")->trigger();
+        QVERIFY(cli->busy());
+        QVERIFY(selectNote());
+        QVERIFY(fix->isVisible());
+        QCOMPARE(fix->text(), QStringLiteral("Fix: Pick the Language from the Layout"));
+        QVERIFY(fix->toolTip().contains(QFileInfo(dll).fileName()));
+        QCOMPARE(fix->accessibleName(), fix->text());
+
+        // An edit since the import: the guard asks; Cancel keeps the document and runs nothing.
+        settled();
+        doc->setValueAt(QStringLiteral("/metadata/name"), QStringLiteral("Edited"));
+        QVERIFY(selectNote());
+        QTRY_VERIFY(fix->isVisible());
+        asker->unsavedAnswer = Asker::Unsaved::Cancel;
+        const int asked = asker->unsavedAsked;
+        cli->clearLog();
+        fix->click();
+        QCOMPARE(asker->unsavedAsked, asked + 1);
+        QVERIFY(!cli->log().contains(QLatin1String("convert")));
+        QCOMPARE(doc->valueAt(QStringLiteral("/metadata/name")).toString(), QStringLiteral("Edited"));
+        QVERIFY(settled());
+
+        // Discard: the DLL is imported again with -langid auto.
+        QVERIFY(report->load(candidates, QStringLiteral("import")));
+        emit cli->finished(QStringLiteral("import"), true, QString());
+        QVERIFY(autoAction->isEnabled());
+        QVERIFY(selectNote());
+        QTRY_VERIFY(fix->isVisible());
+        asker->unsavedAnswer = Asker::Unsaved::Discard;
+        cli->clearLog();
+        finished.clear();
+        fix->click();
+        QCOMPARE(asker->unsavedAsked, asked + 2);
+        // A check that was running ends first, then the import runs.
+        const auto importDone = [&finished]() -> const QList<QVariant> * {
+            for (const QList<QVariant> &f : finished)
+                if (f.value(0).toString() == QLatin1String("import"))
+                    return &f;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(importDone(), 30000);
+        QVERIFY2(importDone()->value(1).toBool(), qPrintable(importDone()->value(2).toString()));
+        QVERIFY(cli->importedWithLangIdAuto());
+        QVERIFY(cli->log().contains(QLatin1String("convert -report")));
+        QVERIFY(cli->log().contains(QLatin1String("-langid auto")));
+        QCOMPARE(doc->valueAt(QStringLiteral("/metadata/name")).toString() == QLatin1String("Edited"), false);
+        // What the CLI took: the file has a langId exactly when its report says one was taken (dll.registration).
+        bool taken = false;
+        for (const ReportEntry &e : report->entries())
+            if (e.kind == QLatin1String("dll.registration"))
+                taken = QJsonDocument::fromJson(e.detail.toUtf8()).object().value(QStringLiteral("registry")).toObject()
+                            .value(QStringLiteral("auto")).toBool();
+        QCOMPARE(doc->exists(QStringLiteral("/targets/windows/registration/langId")), taken);
+        // Offered once: a note after an auto import has no Fix.
+        QVERIFY(!autoAction->isEnabled());
+        QVERIFY(report->load(candidates, QStringLiteral("import")));
+        emit cli->finished(QStringLiteral("import"), true, QString());
+        QVERIFY(!autoAction->isEnabled());
+        QVERIFY(settled());
+        // Another document drops the offer.
+        QVERIFY(openChecked("minimal-qwerty.kbl.json"));
+        QVERIFY(!autoAction->isEnabled());
     }
 
     void cleanupTestCase()

@@ -320,7 +320,10 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
         const QModelIndex i = m_list->currentIndex();
         if (i.isValid()) {
             const QModelIndex e = m_report->index(i.row(), 0);
-            m_doc->applyFix(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString());
+            if (m_fixIsNote)
+                m_noteAction->trigger();
+            else
+                m_doc->applyFix(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString());
         }
     });
     m_listOrEmpty->addWidget(m_list);
@@ -447,11 +450,23 @@ void ProblemsPanel::syncFix()
 {
     const QModelIndex i = m_list->currentIndex();
     const QModelIndex e = i.isValid() ? m_report->index(i.row(), 0) : QModelIndex();
-    const QString fix = e.isValid() ? m_doc->fixFor(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString())
-                                    : QString();
+    QString fix = e.isValid() ? m_doc->fixFor(e.data(ReportModel::PointerRole).toString(), e.data(ReportModel::DetailRole).toString())
+                              : QString();
+    m_fixIsNote = fix.isEmpty() && e.isValid() && m_noteAction && m_noteAction->isEnabled()
+                  && e.data(ReportModel::SourceRole).toString() == QLatin1String("editor");
+    if (m_fixIsNote)
+        fix = QString(m_noteAction->text()).remove(QLatin1Char('&'));
     m_fix->setText(fix.isEmpty() ? QString() : tr("Fix: %1").arg(fix));
     m_fix->setAccessibleName(m_fix->text());
+    m_fix->setToolTip(m_fixIsNote ? m_noteAction->toolTip() : QString());
     m_fix->setVisible(!fix.isEmpty());
+}
+
+void ProblemsPanel::setNoteAction(QAction *action)
+{
+    m_noteAction = action;
+    connect(action, &QAction::changed, this, &ProblemsPanel::syncFix);
+    syncFix();
 }
 
 void ProblemsPanel::changeEvent(QEvent *event)

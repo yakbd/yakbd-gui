@@ -85,6 +85,9 @@ private:
     // The field an import without a Windows language points at (noteUnknownLanguage: a note in the Problems panel).
     static constexpr const char *langIdPointer = "/targets/windows/registration/langId";
     void noteUnknownLanguage();
+    // Fix on that note when the registry named the DLL under several languages: the DLL is imported again with
+    // `-langid auto`, which picks one of them (yakbd-cli docs/dll-import.md).
+    bool m_langIdAutoOffered = false;
     void orderTabs();
     struct PageEntry {
         QString key;
@@ -135,7 +138,7 @@ private:
             *m_paste = nullptr, *m_selectAll = nullptr, *m_prefs = nullptr, *m_validate = nullptr,
             *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
             *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr,
-            *m_checkUpdates = nullptr;
+            *m_checkUpdates = nullptr, *m_langIdAuto = nullptr;
     QActionGroup *m_appearance = nullptr;
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_recentMenu = nullptr;

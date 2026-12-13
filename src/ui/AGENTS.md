@@ -5,9 +5,12 @@ menus, buttons and shortcuts use the same QAction), the menus, the navigation li
 (`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
 the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
 in `MainWindow`; Message wraps, Kind/Location/From sized to their text, every cell's tooltip its whole text; its
-height is remembered, `AppSettings::problemsHeight`); `updatebar.*` is the bar above the content that shows what the
-update check found (Download and install with its progress and Cancel, Install now or Start the new version, Show
-in folder, Open release page, Dismiss, Close); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
+height is remembered, `AppSettings::problemsHeight`; on the editor's own note its Fix button triggers the note's
+action, `setNoteAction`: after a DLL import whose registry candidates name several languages, `langIdAutoAction`
+imports the DLL again with `-langid auto`, through the unsaved-changes guard when the import was edited, after a
+running check, once per DLL); `updatebar.*` is the bar above the content that shows what the update check found
+(Download and install with its progress and Cancel, Install now or Start the new version, Show in folder, Open
+release page, Dismiss, Close); `settingswindow.*` is Preferences (macOS: Settings), a non-modal window that applies at once.
 `charpicker.*` is the character picker, a non-modal tool window owned by `MainWindow`: `CharPicker::row`/`button`
 put its button after a field's label (`<field>Picker`, shown and hidden with the field) and mark the field (`attach`); a pick goes into the marked
 field that had the focus last, through the field's own commit (`editingFinished`), so it is one undo step.
@@ -40,7 +43,9 @@ font roles and small shared widgets.
 - The navigation list (`winuiNavigationView`) is not refreshed by WinUI3Style on a light/dark switch while QWindowKit
   owns the backdrop: `MainWindow` hands it the application palette after each change (otherwise white text on the
   light window); its viewport paints no fill. Tab rows that pick what a page shows are `ui::SelectorTabs` (WinUI
-  SelectorBar widths: text in the bar's own font, set on the bar, plus 12 px a side), without a label before them.
+  SelectorBar widths: text in the bar's own font, set on the bar, plus 12 px a side), without a label before them; a resize
+  runs QTabBar's layout twice so that the selected last tab ends at the scroll buttons (one pass leaves a gap under
+  styles with a tear indicator, WinUI3Style).
 - Scroll areas are `Qt::NoFocus` and pages set no focus proxy; `MainWindow::orderTabs` sets the Tab order (update bar,
   empty state or navigation, page, Problems panel); call it again when widgets are added later. A page that can be
   taller than a small window scrolls (Keyboard, Touch Layout, forms) and keeps the selected key in view; so does

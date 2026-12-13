@@ -61,7 +61,10 @@ public:
     static QString queryVersion(const QString &program, QString *problem);
 
     Q_INVOKABLE bool validate();
-    Q_INVOKABLE bool importLayout(const QString &path);
+    // langIdAuto: `-langid auto` (DLL input on Windows: the CLI picks among the registry's languages for the DLL).
+    Q_INVOKABLE bool importLayout(const QString &path, bool langIdAuto = false);
+    // Whether the last import ran with `-langid auto`.
+    bool importedWithLangIdAuto() const { return m_importAuto; }
     Q_INVOKABLE bool pinDefaults();
     Q_INVOKABLE bool compile(const QString &outputFolder);
     Q_INVOKABLE bool buildInstaller(const QString &outputFile);
@@ -106,6 +109,7 @@ private:
     QString m_op;
     QString m_log;
     QString m_importSource;
+    bool m_importAuto = false;
     QString m_pinOut;
     QVariantList m_targets;
     QString m_runTarget;

@@ -121,8 +121,10 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     });
     // The import's note about the Windows language goes once the file has one.
     connect(doc, &KblDocument::changed, this, [this] {
-        if (m_report->hasNote() && m_doc->exists(QLatin1String(langIdPointer)))
+        if (m_report->hasNote() && m_doc->exists(QLatin1String(langIdPointer))) {
             m_report->clearNote();
+            syncLayout();
+        }
     });
     connect(cli, &Cli::imported, this, [this](const QString &source) {
         m_importedFrom = source;
@@ -610,6 +612,7 @@ QWidget *MainWindow::createEditor()
     m_stack->setObjectName(QStringLiteral("pages"));
     m_split->addWidget(m_stack);
     m_problemsPanel = new ProblemsPanel(m_report, m_cli, m_doc, m_validate, m_split);
+    m_problemsPanel->setNoteAction(m_langIdAuto);
     m_split->addWidget(m_problemsPanel);
     m_split->setStretchFactor(0, 1);
     m_split->setStretchFactor(1, 0);
@@ -719,7 +722,9 @@ void MainWindow::status(const QString &text)
 void MainWindow::noteUnknownLanguage()
 {
     // The CLI says what a DLL lacked (dll.registrationMissing, with the registry's candidates when it looked); the
-    // editor asks nothing and only points at the field, which stays optional.
+    // editor asks nothing and only points at the field, which stays optional. When the registry named the DLL under
+    // several languages (candidates, nothing taken), Fix on the note imports it again with `-langid auto`.
+    m_langIdAutoOffered = false;
     const ReportEntry *missing = nullptr;
     for (const ReportEntry &e : m_report->entries())
         if (e.kind == QLatin1String("dll.registrationMissing"))
@@ -750,6 +755,11 @@ void MainWindow::noteUnknownLanguage()
     if (!candidates.isEmpty())
         note.message += tr(". This computer names the file under: %1").arg(candidates.join(QStringLiteral(", ")));
     m_report->setNote(note);
+    m_langIdAutoOffered = !candidates.isEmpty() && !m_cli->importedWithLangIdAuto();
+    m_langIdAuto->setToolTip(tr("Import %1 again with yakbd convert -langid auto: yakbd picks one of the languages "
+                                "this computer lists it under")
+                                 .arg(m_settings->fileName(m_importedFrom)));
+    syncLayout();
 }
 
 bool MainWindow::openPath(const QString &path)
@@ -963,6 +973,28 @@ void MainWindow::createLayoutActions()
     m_compile->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
     m_installer = make(QStringLiteral("installerAction"), [this] { buildInstaller(); });
     m_installer->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+    m_langIdAuto = make(QStringLiteral("langIdAutoAction"), [this] {
+        const QString source = m_importedFrom;
+        auto run = [this, source] {
+            status(tr("Converting %1…").arg(m_settings->fileName(source)));
+            auto import = [this, source] {
+                m_report->clear();
+                m_cli->importLayout(source, true);
+            };
+            // A running check ends first (the Fix stays offered while the panel checks).
+            if (m_cli->busy())
+                connect(m_cli, &Cli::finished, this, import, Qt::SingleShotConnection);
+            else
+                import();
+        };
+        // Edits made since the import would be lost: the unsaved-changes guard asks first.
+        if (m_doc->canUndo())
+            guard(run);
+        else
+            run();
+    });
+    m_langIdAuto->setText(tr("Pick the Language from the Layout"));
+    m_langIdAuto->setEnabled(false);
     m_targetGroup = new QActionGroup(this);
     m_targetGroup->setExclusive(true);
 
@@ -1012,6 +1044,9 @@ void MainWindow::syncLayout()
     m_installer->setEnabled(can && info.value(QStringLiteral("installer"), true).toBool());
     m_derive->setEnabled(can && !m_cli->deriveTarget().isEmpty() && !m_doc->exists(QStringLiteral("/touch"))
                          && m_doc->countAt(QStringLiteral("/hardware/layers")) > 0);
+    // Not off while a check runs: the import waits for it.
+    m_langIdAuto->setEnabled(m_doc->loaded() && m_cli->available() && m_langIdAutoOffered && !m_importedFrom.isEmpty()
+                             && m_report->hasNote());
     for (QAction *a : m_targetGroup->actions())
         a->setChecked(a->data().toString() == m_cli->target());
 }
