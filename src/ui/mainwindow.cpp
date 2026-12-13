@@ -842,7 +842,7 @@ void MainWindow::showOpenDialog()
 void MainWindow::importKeymap(const QString &path)
 {
     // The board (a QMK info.json, or a .kbl.json whose targets.qmk and host table the import takes), then, for an
-    // info.json, the host's layout file. The keymap's own "layout" names the board's layout macro.
+    // info.json, the host's layout file. yakbd takes the keymap's own "layout" as the board's layout macro.
     m_asker->openFile(this, tr("Board of %1 (QMK info.json, or a .kbl.json)").arg(m_settings->fileName(path)),
                       m_settings->folderOf(path),
                       {tr("QMK board files (info.json keyboard.json *.json)"), tr("YAKBD layouts (*.kbl.json)"), tr("All files (*)")},
@@ -859,12 +859,6 @@ void MainWindow::importKeymap(const QString &path)
                               run(extra);
                               return;
                           }
-                          QFile f(path);
-                          const QString layout = f.open(QIODevice::ReadOnly)
-                                                     ? QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("layout")).toString()
-                                                     : QString();
-                          if (!layout.isEmpty())
-                              extra << QStringLiteral("-board-layout") << layout;
                           m_asker->openFile(this, tr("Layout of the Host the Keyboard Types On"), m_settings->folderOf(board),
                                             {tr("Keyboard layouts (*.klc *.dll *.keylayout *.kbl.json)"),
                                              tr("All files, XKB symbols files (*)")},

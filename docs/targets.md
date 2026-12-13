@@ -105,7 +105,7 @@ each key's matrix place), **dof Layout** (`.dof`) and **akl.gg Layout** (`.jsonc
 **File › Open** converts a QMK `keymap.json` (named `keymap.json` or `<name>.keymap.json`), a `.dof` file and an
 akl.gg `.jsonc` file into a new layout. A `keymap.json` needs its board: the editor asks for the board's `info.json`
 (or a `.kbl.json` whose `targets.qmk` and host table the import takes), then, for an `info.json`, for the host's
-layout file; the keymap's own `layout` names the board's layout macro. Only layer 0 of a keymap is read
+layout file; yakbd takes the keymap's own `layout` as the board's layout macro (yakbd 0.11.0 or later). Only layer 0 of a keymap is read
 (yakbd's [qmk.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/qmk.md) "Import";
 [dof-akl.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/dof-akl.md) for the other two).
 

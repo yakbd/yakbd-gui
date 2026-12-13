@@ -10,8 +10,9 @@ layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
 </picture>
 
 **Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64, ARM64).
-**Builds layouts for** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS and Keyman, from
-`.kbl.json` files of format version 0.4. Status: version 0.5, before 1.0.
+**Builds layouts for** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS, Keyman, QMK (with VIA
+and Vial) and Kanata, from `.kbl.json` files of format versions 0.4 to 0.8; opens and exports `.dof` and akl.gg
+layout files. Status: before 1.0.
 
 ## Download
 
