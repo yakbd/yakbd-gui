@@ -8,6 +8,7 @@
 #include "page.h"
 #include "pages/deadkeyspage.h"
 #include "pages/formpage.h"
+#include "pages/boardsection.h"
 #include "pages/iconsection.h"
 #include "pages/jsonpage.h"
 #include "pages/keyboardpage.h"
@@ -27,6 +28,7 @@
 #include <QCloseEvent>
 #include <QCommandLinkButton>
 #include <QDesktopServices>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -61,6 +63,8 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     connect(doc, &KblDocument::changed, this, followVersion);
     connect(doc, &KblDocument::loadedChanged, this, followVersion);
     followVersion();
+    // Another version's forms (a fill that raises a file to 0.8) add fields to pages that exist: Tab order again.
+    connect(schema, &SchemaModel::versionChanged, this, [this] { QTimer::singleShot(0, this, &MainWindow::orderTabs); });
     setMinimumSize(760, 520); // fits a 1024 x 768 screen with the taskbar, as does the default size below
     const QRect avail = screen() ? screen()->availableGeometry() : QRect();
     resize(avail.width() > 0 ? qMin(1280, avail.width() - 32) : 1280, avail.height() > 0 ? qMin(820, avail.height() - 48) : 820);
@@ -116,7 +120,8 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
             m_report->dropImport(false); // the open document is not the converted one: later checks leave it out
         if (ok && op == QLatin1String("import"))
             noteUnknownLanguage();
-        if (ok && (op == QLatin1String("import") || op == QLatin1String("pin") || op == QLatin1String("derive")))
+        if (ok && (op == QLatin1String("import") || op == QLatin1String("pin") || op == QLatin1String("derive")
+                   || op == QLatin1String("fill")))
             m_validateSoon->start();
     });
     // The import's note about the Windows language goes once the file has one.
@@ -187,6 +192,12 @@ void MainWindow::registerPages()
     addPage(QStringLiteral("android"), tr("Android Target"), [this] { return FormPage::create(QStringLiteral("android"), m_doc, m_schema); });
     addPage(QStringLiteral("ios"), tr("iOS Target"), [this] { return FormPage::create(QStringLiteral("ios"), m_doc, m_schema); });
     addPage(QStringLiteral("chromeosKeyman"), tr("ChromeOS, Keyman"), [this] { return FormPage::create(QStringLiteral("chromeosKeyman"), m_doc, m_schema); });
+    addPage(QStringLiteral("qmkKanata"), tr("QMK, Kanata"), [this] {
+        FormPage *p = FormPage::create(QStringLiteral("qmkKanata"), m_doc, m_schema);
+        p->addSection(new BoardSection(m_doc, m_cli, m_settings, [this]() -> Asker & { return *m_asker; }),
+                      QLatin1String(BoardSection::pointer), true);
+        return p;
+    });
     addPage(QStringLiteral("targets"), tr("Other Targets"), [this] { return FormPage::create(QStringLiteral("targets"), m_doc, m_schema); });
     addPage(QStringLiteral("json"), tr("JSON"), [this] { return new JsonPage(m_doc, m_schema); });
 }
@@ -275,6 +286,8 @@ QString MainWindow::pageKeyFor(const QStringList &t, bool hasTouch)
             return QStringLiteral("android");
         if (second == QLatin1String("chromeos") || second == QLatin1String("keyman"))
             return QStringLiteral("chromeosKeyman");
+        if (second == QLatin1String("qmk") || second == QLatin1String("kanata") || second == QLatin1String("hostLayout"))
+            return QStringLiteral("qmkKanata");
         return QStringLiteral("targets");
     }
     return QStringLiteral("json");
@@ -394,6 +407,15 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(m_save);
     file->addAction(m_saveAs);
+    m_exportMenu = file->addMenu(tr("&Export"));
+    m_exportMenu->setObjectName(QStringLiteral("exportMenu"));
+    for (const QVariant &v : Cli::exportFormats()) {
+        const QVariantMap e = v.toMap();
+        const QString format = e.value(QStringLiteral("format")).toString();
+        auto *a = m_exportMenu->addAction(tr("%1 (%2)…").arg(e.value(QStringLiteral("label")).toString(), e.value(QStringLiteral("suffix")).toString()));
+        a->setObjectName(QStringLiteral("export_") + format);
+        connect(a, &QAction::triggered, this, [this, format] { exportAs(format); });
+    }
     file->addSeparator();
     file->addAction(m_close);
     file->addSeparator();
@@ -497,8 +519,9 @@ QWidget *MainWindow::createEmptyState()
     auto *title = new QLabel(tr("No layout open"), column);
     title->setFont(ui::font(ui::Title));
     v->addWidget(title);
-    auto *text = new QLabel(tr("Open a .kbl.json layout, or an MSKLC .klc file, a CLDR keyboard or a Windows layout DLL "
-                               "to convert it. New starts from a small QWERTY template."), column);
+    auto *text = new QLabel(tr("Open a .kbl.json layout, or an MSKLC .klc file, a CLDR keyboard, a Windows layout DLL, "
+                               "a QMK keymap.json, a .dof or an akl.gg .jsonc file to convert it. New starts from a "
+                               "small QWERTY template."), column);
     text->setWordWrap(true);
     v->addWidget(text);
     auto *buttons = new QHBoxLayout;
@@ -771,6 +794,10 @@ bool MainWindow::openPath(const QString &path)
             m_asker->error(this, why);
             return false;
         }
+        if (Cli::isQmkKeymap(path)) {
+            importKeymap(path);
+            return true;
+        }
         m_report->clear();
         status(tr("Converting %1…").arg(m_settings->fileName(path)));
         return m_cli->importLayout(path);
@@ -797,16 +824,76 @@ void MainWindow::openRecent(const QString &path)
 
 void MainWindow::showOpenDialog()
 {
-    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.json *.klc *.xml *.dll)"),
+    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.json *.klc *.xml *.dll *.dof *.jsonc)"),
                                      tr("YAKBD layouts (*.kbl.json)"),
                                      tr("MSKLC source files (*.klc)"),
                                      tr("CLDR keyboards (*.xml)"),
                                      tr("Windows layout DLLs (*.dll)"),
+                                     tr("QMK keymaps (keymap.json *.keymap.json)"),
+                                     tr("dof layouts (*.dof)"),
+                                     tr("akl.gg layouts (*.jsonc)"),
                                      tr("All files (*)")};
     m_asker->openFile(this, tr("Open Layout"), m_settings->startFolder(QStringLiteral("open")), filters, [this](const QString &path) {
         if (!path.isEmpty())
             openPath(path);
     });
+}
+
+void MainWindow::importKeymap(const QString &path)
+{
+    // The board (a QMK info.json, or a .kbl.json whose targets.qmk and host table the import takes), then, for an
+    // info.json, the host's layout file. The keymap's own "layout" names the board's layout macro.
+    m_asker->openFile(this, tr("Board of %1 (QMK info.json, or a .kbl.json)").arg(m_settings->fileName(path)),
+                      m_settings->folderOf(path),
+                      {tr("QMK board files (info.json keyboard.json *.json)"), tr("YAKBD layouts (*.kbl.json)"), tr("All files (*)")},
+                      [this, path](const QString &board) {
+                          if (board.isEmpty())
+                              return;
+                          QStringList extra{QStringLiteral("-board"), board};
+                          auto run = [this, path](const QStringList &args) {
+                              m_report->clear();
+                              status(tr("Converting %1…").arg(m_settings->fileName(path)));
+                              m_cli->importLayout(path, false, args);
+                          };
+                          if (board.toLower().endsWith(QLatin1String(".kbl.json"))) {
+                              run(extra);
+                              return;
+                          }
+                          QFile f(path);
+                          const QString layout = f.open(QIODevice::ReadOnly)
+                                                     ? QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("layout")).toString()
+                                                     : QString();
+                          if (!layout.isEmpty())
+                              extra << QStringLiteral("-board-layout") << layout;
+                          m_asker->openFile(this, tr("Layout of the Host the Keyboard Types On"), m_settings->folderOf(board),
+                                            {tr("Keyboard layouts (*.klc *.dll *.keylayout *.kbl.json)"),
+                                             tr("All files, XKB symbols files (*)")},
+                                            [run, extra](const QString &host) {
+                                                if (!host.isEmpty())
+                                                    run(extra + QStringList{QStringLiteral("-host"), host});
+                                            });
+                      });
+}
+
+void MainWindow::exportAs(const QString &format)
+{
+    QVariantMap info;
+    for (const QVariant &v : Cli::exportFormats())
+        if (v.toMap().value(QStringLiteral("format")).toString() == format)
+            info = v.toMap();
+    const QString suffix = info.value(QStringLiteral("suffix")).toString();
+    QString base = m_doc->fileNameForCli();
+    base.chop(int(qstrlen(".kbl.json")));
+    m_asker->saveFile(this, tr("Export %1 As").arg(info.value(QStringLiteral("label")).toString()),
+                      m_settings->startFolder(QStringLiteral("export")) + QLatin1Char('/') + base + suffix,
+                      {QStringLiteral("%1 (*%2)").arg(info.value(QStringLiteral("filter")).toString(), suffix), tr("All files (*)")},
+                      suffix.mid(suffix.lastIndexOf(QLatin1Char('.')) + 1), [this, format](const QString &path) {
+                          if (path.isEmpty())
+                              return;
+                          m_settings->setOutputFolder(QStringLiteral("export"), m_settings->folderOf(path));
+                          m_problems->setChecked(true);
+                          m_cli->exportLayout(format, path);
+                      });
 }
 
 void MainWindow::newLayout()
@@ -1053,6 +1140,9 @@ void MainWindow::syncLayout()
                              && m_report->hasNote());
     for (QAction *a : m_targetGroup->actions())
         a->setChecked(a->data().toString() == m_cli->target());
+    // The export formats came with the qmk target (format 0.8).
+    if (m_exportMenu)
+        m_exportMenu->setEnabled(can && m_cli->hasTarget(QStringLiteral("qmk")));
 }
 
 void MainWindow::build()

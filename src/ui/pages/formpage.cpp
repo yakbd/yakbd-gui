@@ -60,8 +60,18 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
          QT_TR_NOOP("Choices for the ChromeOS input-method extension and the Keyman keyboard package. Empty fields use "
                     "the default rules."),
          "/targets", {QStringLiteral("chromeos"), QStringLiteral("keyman")}},
-        {"targets", QT_TR_NOOP("Other Targets"), QT_TR_NOOP("Choices for writing MSKLC .klc files and CLDR keyboards."),
-         "/targets", {QStringLiteral("klc"), QStringLiteral("cldr")}},
+        {"qmkKanata", QT_TR_NOOP("QMK and Kanata Targets"),
+         QT_TR_NOOP("Choices for the keymap of a programmable keyboard that runs QMK (keymap.json, and the VIA and Vial "
+                    "files of File › Export) and for a Kanata configuration (.kbd). The keyboard sends key presses: each "
+                    "character is sent as the press that types it under the host layout, the layout selected on the "
+                    "computer it is plugged into (hostLayout). Empty fields use the default rules; Layout › Pin … "
+                    "Defaults writes the chosen values into the file. The fields are format 0.8's: a fill raises an older file to "
+                    "0.8."),
+         "/targets", {QStringLiteral("qmk"), QStringLiteral("kanata"), QStringLiteral("hostLayout")}},
+        {"targets", QT_TR_NOOP("Other Targets"),
+         QT_TR_NOOP("Choices for writing MSKLC .klc files, CLDR keyboards, and dof and akl.gg layout files (File › "
+                    "Export)."),
+         "/targets", {QStringLiteral("klc"), QStringLiteral("cldr"), QStringLiteral("dof"), QStringLiteral("akl")}},
     };
     for (const Spec &s : specs)
         if (key == QLatin1String(s.key))
@@ -103,10 +113,15 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
         for (const QString &s : sections) {
             auto *h = new QLabel(s, content);
             h->setFont(ui::font(ui::Subtitle));
-            v->addSpacing(pad);
+            h->setContentsMargins(0, pad, 0, 0);
             v->addWidget(h);
-            m_forms << new SchemaForm(doc, schema, basePointer + QLatin1Char('/') + s, {}, 0, content);
-            v->addWidget(m_forms.last());
+            auto *form = new SchemaForm(doc, schema, basePointer + QLatin1Char('/') + s, {}, 0, content);
+            m_forms << form;
+            v->addWidget(form);
+            // A section the file's format does not have (targets.qmk before 0.8) shows no heading.
+            auto follow = [h, form] { h->setVisible(form->hasFields()); };
+            connect(form, &SchemaForm::fieldsChanged, h, follow);
+            follow();
         }
     }
     m_content = v;
@@ -114,10 +129,24 @@ FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading
     m_scroll->setWidget(content);
 }
 
-void FormPage::addSection(QWidget *section, const QString &pointer)
+void FormPage::addSection(QWidget *section, const QString &pointer, bool atTop)
 {
     section->setParent(m_scroll->widget());
-    m_content->insertWidget(m_content->count() - 1, section); // above the stretch
+    m_content->insertWidget(atTop ? 2 : m_content->count() - 1, section); // under the heading and note, or above the stretch
+    if (atTop) {
+        // Tab follows the reading order: the section's fields before the generated ones (made earlier).
+        QList<QWidget *> order;
+        auto collect = [&order](QWidget *root) {
+            for (QWidget *w = root->nextInFocusChain(); w != root; w = w->nextInFocusChain())
+                if (root->isAncestorOf(w) && (w->focusPolicy() & Qt::TabFocus))
+                    order << w;
+        };
+        collect(section);
+        for (SchemaForm *form : std::as_const(m_forms))
+            collect(form);
+        for (qsizetype i = 1; i < order.size(); ++i)
+            QWidget::setTabOrder(order[i - 1], order[i]);
+    }
     m_sections.push_back({pointer, section});
 }
 

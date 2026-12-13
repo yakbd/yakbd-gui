@@ -111,6 +111,7 @@ QString pageIconName(const QString &pageKey)
         {QStringLiteral("android"), QStringLiteral("phone_20_regular")},
         {QStringLiteral("ios"), QStringLiteral("tablet_20_regular")},
         {QStringLiteral("chromeosKeyman"), QStringLiteral("globe_20_regular")},
+        {QStringLiteral("qmkKanata"), QStringLiteral("usb_stick_20_regular")},
         {QStringLiteral("targets"), QStringLiteral("apps_20_regular")},
         {QStringLiteral("json"), QStringLiteral("code_20_regular")},
     };

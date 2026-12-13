@@ -53,6 +53,8 @@ qt_add_resources(kblcore yakbd
     resources/schema/0.6/kbl.known-values.json
     resources/schema/0.7/kbl.schema.json
     resources/schema/0.7/kbl.known-values.json
+    resources/schema/0.8/kbl.schema.json
+    resources/schema/0.8/kbl.known-values.json
     resources/icons/yakbd.svg
     resources/unicode/names.txt
 )
@@ -82,6 +84,7 @@ target_sources(kblui PRIVATE
   src/ui/pages/deadkeyspage.cpp src/ui/pages/deadkeyspage.h
   src/ui/pages/formpage.cpp src/ui/pages/formpage.h
   src/ui/pages/iconsection.cpp src/ui/pages/iconsection.h
+  src/ui/pages/boardsection.cpp src/ui/pages/boardsection.h
   src/ui/pages/jsonedit.cpp src/ui/pages/jsonedit.h
   src/ui/pages/jsonpage.cpp src/ui/pages/jsonpage.h)
 # The Touch Layout page and its deck.

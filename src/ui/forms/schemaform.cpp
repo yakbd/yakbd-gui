@@ -172,8 +172,10 @@ void SchemaForm::refresh()
         for (const QVariant &f : m_schema->fields(sp))
             if (!m_omit.contains(f.toMap().value(QStringLiteral("name")).toString()))
                 fields << f;
-    if (fields != m_fields)
+    if (fields != m_fields) {
         rebuild(fields);
+        emit fieldsChanged();
+    }
     for (const Row &r : m_rows) {
         if (r.label) {
             QFont f = r.label->font();

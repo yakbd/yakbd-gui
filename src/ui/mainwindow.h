@@ -49,7 +49,7 @@ public:
     // False when it could not (the reason is in the status bar and an error dialog).
     bool openPath(const QString &path);
     // Shows a page by its key (keyboard, touch, deadkeys, metadata, settings, windows, macos, xkb, android, ios,
-    // chromeosKeyman, targets, json); false for an unknown key.
+    // chromeosKeyman, qmkKanata, targets, json); false for an unknown key.
     bool showPage(const QString &key);
     // Shows the part of the document a JSON pointer names, on the page that owns it.
     void navigate(const QString &pointer);
@@ -120,6 +120,10 @@ private:
     void syncLayout();
     void build();
     void buildInstaller();
+    // File › Export: the layout in another format (Cli::exportFormats), through a Save dialog.
+    void exportAs(const QString &format);
+    // A QMK keymap.json needs the board (and the host table) to be read: two Open dialogs, then the import.
+    void importKeymap(const QString &path);
     void validateSoon();
 
     KblDocument *m_doc;
@@ -143,6 +147,7 @@ private:
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_layoutMenu = nullptr;
+    QMenu *m_exportMenu = nullptr; // its actions: export_<format>
     QMenu *m_targetMenu = nullptr;
     QActionGroup *m_targetGroup = nullptr;
     QTimer *m_validateSoon = nullptr;

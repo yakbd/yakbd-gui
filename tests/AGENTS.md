@@ -9,7 +9,10 @@ differ):
   `tst_icon` (the Windows page's taskbar icon: Choose with the real `yakbd icon`, the 0.4 → 0.5 raise and its undo,
   warnings, refused types, preview frames against the measured rows, placement, Save, Remove; the CLI cases skip with
   a yakbd before 0.8.0), `tst_forms` (generated forms, the JSON page: addresses, drawn indentation, Enter's comma, copy/paste, pending changes and their speed; Dead Keys), `tst_keyboard` (Keyboard page, key panel, scrolling, the layer tabs against the scroll buttons; its gap case shows only under `-style winui3`),
-  `tst_problems` (Problems panel, Layout menu, builds, the import note's Fix with `-langid auto`), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
+  `tst_problems` (Problems panel, Layout menu, builds, the import note's Fix with `-langid auto`), `tst_formats`
+  (format 0.8: the QMK, Kanata page's fills and their raise to 0.8, qmk and kanata builds, File › Export, opening a
+  keymap.json, .dof and akl.gg .jsonc, the key panel's finger; its CLI cases skip with a yakbd without the qmk target;
+  `YAKBD_SHOTS=<folder>` also saves two window shots), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
   `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_wheel` (own scroll area: the wheel scrolls past dropdowns, spin
   boxes, sliders and tab bars; an open dropdown list still scrolls), `tst_charpicker` (the Unicode names, their

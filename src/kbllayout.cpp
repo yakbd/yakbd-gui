@@ -351,6 +351,7 @@ QVariantMap KblDocument::positionInfo(const QString &position) const
     m[QStringLiteral("scanCode")] = str("scanCode");
     m[QStringLiteral("name")] = str("name");
     m[QStringLiteral("description")] = str("description");
+    m[QStringLiteral("finger")] = str("finger");
     JPtr nl = p ? p->member(QStringLiteral("numLock")) : JPtr();
     m[QStringLiteral("numLock")] = nl && nl->type == JNode::Bool && nl->boolean;
     bool modifier = modifierPositions().contains(position);

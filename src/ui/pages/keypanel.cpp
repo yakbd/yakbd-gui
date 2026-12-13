@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QVersionNumber>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -185,6 +186,31 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
             m_doc->removeAt(p, tr("No Num Lock on %1").arg(m_position));
     });
     form->addRow(QString(), m_numLock);
+    // positions.<p>.finger (format 0.8): shown for a 0.8 file, or a position that has one.
+    m_finger = new QComboBox(content);
+    m_finger->setObjectName(QStringLiteral("finger"));
+    m_finger->setAccessibleName(tr("Finger"));
+    m_finger->addItem(tr("Not set"), QString());
+    const std::pair<const char *, const char *> fingers[] = {
+        {"LP", QT_TR_NOOP("left pinky")},  {"LR", QT_TR_NOOP("left ring")},   {"LM", QT_TR_NOOP("left middle")},
+        {"LI", QT_TR_NOOP("left index")},  {"LT", QT_TR_NOOP("left thumb")},  {"RT", QT_TR_NOOP("right thumb")},
+        {"RI", QT_TR_NOOP("right index")}, {"RM", QT_TR_NOOP("right middle")}, {"RR", QT_TR_NOOP("right ring")},
+        {"RP", QT_TR_NOOP("right pinky")}};
+    for (const auto &[value, label] : fingers)
+        m_finger->addItem(QStringLiteral("%1 — %2").arg(QLatin1String(value), tr(label)), QLatin1String(value));
+    connect(m_finger, &QComboBox::activated, this, [this](int i) {
+        const QString value = m_finger->itemData(i).toString();
+        if (m_position.isEmpty() || value == str(m_pos, "finger"))
+            return;
+        const QString p = str(m_pos, "pointer") + QStringLiteral("/finger");
+        if (value.isEmpty())
+            m_doc->removeAt(p, tr("Clear finger of %1").arg(m_position));
+        else
+            m_doc->setValueAt(p, value, tr("Set finger of %1").arg(m_position));
+    });
+    m_fingerLabel = new QLabel(tr("Finger"), content);
+    m_fingerLabel->setBuddy(m_finger);
+    form->addRow(m_fingerLabel, m_finger);
     v->addLayout(form);
 
     v->addWidget(heading(tr("All layers"), content));
@@ -316,10 +342,15 @@ void KeyPanel::refresh()
     setCodePointsBad(false);
 
     {
-        const QSignalBlocker b(m_scan), n(m_name), l(m_numLock);
+        const QSignalBlocker b(m_scan), n(m_name), l(m_numLock), f(m_finger);
         m_scan->setText(str(m_pos, "scanCode"));
         m_name->setText(str(m_pos, "name"));
         m_numLock->setChecked(m_pos.value(QStringLiteral("numLock")).toBool());
+        const QString finger = str(m_pos, "finger");
+        const bool fingers = !finger.isEmpty() || QVersionNumber::fromString(m_doc->formatVersion()) >= QVersionNumber(0, 8);
+        m_finger->setVisible(fingers);
+        m_fingerLabel->setVisible(fingers);
+        m_finger->setCurrentIndex(qMax(0, m_finger->findData(finger)));
     }
 
     m_all->clear();

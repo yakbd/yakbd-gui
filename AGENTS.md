@@ -62,7 +62,7 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
   `--build` or `--no-settings`.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1 only; an import's
   entries are kept, marked, through later reports until the file is saved or another opened);
-  `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/0.4/` and `0.5/`; the model follows the open
+  `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/0.4/` to `0.8/`; the model follows the open
   file's `kbl`, `setVersion` from `MainWindow`; schema pointers run through `$ref`s) and the spec's known values
   beside each (keyed by where a field is written, `canonical`).
   Targets (`docs/targets.md`): `Cli` asks the CLI which ones it has, their commands, output kind (folder or one
@@ -73,7 +73,7 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
   (`--self-test`, `--build`, `--grab`, ...). `resources/`: schemas, New template, icon (`:/yakbd/...`, in `kblcore`),
   Fluent icons (in `kblui`). `tests/`: own AGENTS.md. `packaging/`, `.github/workflows/`: packages and the release
   (own AGENTS.md). `tools/`: Qt/CLI pins and fetchers, platform checks, `make-icons/`, `genucdnames/`.
-- `docs/`: `targets.md`, `touch.md` (the Touch Layout page), `json-page.md` (the JSON page), `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,
+- `docs/`: `targets.md` (also the QMK, Kanata page, File › Export and the formats Open converts), `touch.md` (the Touch Layout page), `json-page.md` (the JSON page), `building.md`, `code-signing-policy.md`, `images/`; `VERIFIED.md`: what was checked where,
   with run ids; keep it current when a platform check runs.
 
 ## Documentation
@@ -102,9 +102,14 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.
-- Formats 0.4 to 0.7 (SPEC §1.1): one bundled schema each. The editor changes `kbl` or `$schema` only when the
-  taskbar icon (the one 0.5 member) is set on a 0.4 file: both go to 0.5 in that undo step; removing it keeps 0.5. An
-  older file opens and saves as it is and gets the CLI's error. Opening and saving never change bytes.
+- Formats 0.4 to 0.8 (SPEC §1.1): one bundled schema each. The editor changes `kbl` or `$schema` only when it writes a
+  member of a later format, in that undo step: the taskbar icon (the one 0.5 member) set on a 0.4 file raises both to
+  0.5 (removing it keeps 0.5); a pin or a fill whose output holds a 0.8 member raises them to 0.8
+  (`KblDocument::planRaise`). An older file opens and saves as it is and gets the CLI's error. Opening and saving
+  never change bytes.
+- QMK, Kanata, VIA, Vial, dof and akl.gg facts stay in the CLI: the editor reads no `info.json`, keymap or layout file
+  itself (the one exception: a keymap.json's `layout` member, passed as `-board-layout` on its import); fills run
+  `yakbd pin` and take back only the filled members (`Cli::fill`), exports run `yakbd convert -to`.
 - Nothing platform-specific in the editor's core: target facts stay in the CLI and the schema (the touch page holds
   only the format's rules).
 - No CLAUDE.md: this file and the nested AGENTS.md files are the only agent instructions.

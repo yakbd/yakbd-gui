@@ -35,6 +35,11 @@ public:
     bool reveal(const QString &pointer, QWidget **editor = nullptr);
     // The editor widget of the field at a document pointer (also in nested forms), or null.
     QWidget *editorFor(const QString &pointer) const;
+    // Whether the schema of the file's version has fields here (a 0.8 member in an older file has none).
+    bool hasFields() const { return !m_fields.isEmpty(); }
+
+signals:
+    void fieldsChanged();
 
 private:
     struct Row {

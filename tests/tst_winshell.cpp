@@ -250,7 +250,7 @@ private slots:
             QVERIFY2(!win.findChild<QAction *>(QLatin1String(name))->icon().isNull(), name);
         auto *nav = win.findChild<QListWidget *>(QStringLiteral("sidebar"));
         QVERIFY(nav);
-        QCOMPARE(nav->count(), 13);
+        QCOMPARE(nav->count(), 14);
         for (int i = 0; i < nav->count(); ++i)
             QVERIFY2(!nav->item(i)->icon().pixmap(QSize(20, 20)).isNull(), qPrintable(nav->item(i)->text()));
     }

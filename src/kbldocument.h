@@ -151,10 +151,16 @@ public:
     Q_INVOKABLE QString addTouchLayer(int set, const QString &id);
 
     // Merges values that another version of the document has and this one lacks (the CLI's "pin" output) as
-    // one undo step; returns the number of values added.
+    // one undo step; returns the number of values added. When other's `kbl` is newer (a member of a later format
+    // was pinned), `kbl` and a `$schema` naming the file's own version are raised to it in the same step.
     int mergeMissing(const JPtr &other, const QString &label);
+    // Sets each pointer of replace to other's value there (replacing what the document has; a pointer other lacks
+    // is left alone) and adds the members of other's object at addMissing that the document lacks, with `kbl` raised
+    // as in mergeMissing, as one undo step (a fill from the CLI's output); returns the number of values set.
+    int takeFrom(const JPtr &other, const QStringList &replace, const QString &addMissing, const QString &label);
 
-    // The file's `kbl` value (the editor never changes it by itself).
+    // The file's `kbl` value (the editor changes it only with a member of a later format it writes: the taskbar
+    // icon, a pin or fill that writes a 0.8 member).
     Q_INVOKABLE QString formatVersion() const;
 
 signals:
@@ -181,6 +187,9 @@ private:
     bool keyEdits(const QString &id, const std::function<void(const JPtr &)> &change, std::vector<Edit> &edits) const;
     bool changeKey(const QString &id, const std::function<void(const JPtr &)> &change, const QString &label);
     void applyPlanned(std::vector<Edit> &edits);
+    // Plans (and applies) raising `kbl` to version, and a `$schema` that names the file's own version's schema to
+    // version's, when the file is older; nothing for an equal or older version.
+    void planRaise(const QString &version, std::vector<Edit> &edits);
     void rollBackPlanned(std::vector<Edit> &edits);
     bool planPatch(const QString &detail, std::vector<Edit> &edits, QString *label);
     void defineCharacterKey(const QString &id, std::vector<Edit> &edits);

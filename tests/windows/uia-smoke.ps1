@@ -80,7 +80,7 @@ try {
 
   Step 'navigation' {
     $want = 'Keyboard', 'Touch Layout', 'Dead Keys', 'Metadata', 'Behaviour', 'Windows Target', 'macOS Target', 'Linux Target',
-            'Android Target', 'iOS Target', 'ChromeOS, Keyman', 'Other Targets', 'JSON'
+            'Android Target', 'iOS Target', 'ChromeOS, Keyman', 'QMK, Kanata', 'Other Targets', 'JSON'
     $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Sections')
     $list = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
     if (-not $list) {

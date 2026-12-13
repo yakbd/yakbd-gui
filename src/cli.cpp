@@ -3,6 +3,7 @@
 #include "appsettings.h"
 #include "kbldocument.h"
 #include "reportmodel.h"
+#include "schemamodel.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -14,6 +15,8 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+
+#include <algorithm>
 
 namespace kbl {
 
@@ -104,6 +107,21 @@ const TargetWords kTargets[] = {
     {"ios", QT_TRANSLATE_NOOP("Cli", "iOS"), QT_TRANSLATE_NOOP("Cli", "Files")},
     {"chromeos", QT_TRANSLATE_NOOP("Cli", "ChromeOS"), QT_TRANSLATE_NOOP("Cli", "Zip archives")},
     {"keyman", QT_TRANSLATE_NOOP("Cli", "Keyman"), QT_TRANSLATE_NOOP("Cli", "Keyman packages")},
+    {"qmk", QT_TRANSLATE_NOOP("Cli", "QMK"), QT_TRANSLATE_NOOP("Cli", "QMK keymaps")},
+    {"kanata", QT_TRANSLATE_NOOP("Cli", "Kanata"), QT_TRANSLATE_NOOP("Cli", "Kanata configurations")},
+};
+// The formats File › Export writes (yakbd convert -to; yakbd-cli docs/via.md, docs/dof-akl.md).
+struct ExportWords {
+    const char *format;
+    const char *label;
+    const char *suffix;
+    const char *filter;
+};
+const ExportWords kExports[] = {
+    {"via", QT_TRANSLATE_NOOP("Cli", "VIA Layout"), ".layout.json", QT_TRANSLATE_NOOP("Cli", "VIA layouts")},
+    {"vial", QT_TRANSLATE_NOOP("Cli", "Vial Layout"), ".vil", QT_TRANSLATE_NOOP("Cli", "Vial layouts")},
+    {"dof", QT_TRANSLATE_NOOP("Cli", "dof Layout"), ".dof", QT_TRANSLATE_NOOP("Cli", "dof layouts")},
+    {"akl", QT_TRANSLATE_NOOP("Cli", "akl.gg Layout"), ".jsonc", QT_TRANSLATE_NOOP("Cli", "akl.gg layouts")},
 };
 // The targets whose pin can derive a touch layout from the hardware layers (rule touchFromHardware), in the order
 // the editor asks them.
@@ -221,6 +239,25 @@ QVariantMap Cli::targetInfo() const
     return {};
 }
 
+bool Cli::hasTarget(const QString &name) const
+{
+    for (const QVariant &t : m_targets)
+        if (t.toMap().value(QStringLiteral("name")).toString() == name)
+            return true;
+    return false;
+}
+
+QVariantList Cli::exportFormats()
+{
+    QVariantList out;
+    for (const auto &e : kExports)
+        out << QVariantMap{{QStringLiteral("format"), QLatin1String(e.format)},
+                           {QStringLiteral("label"), QCoreApplication::translate("Cli", e.label)},
+                           {QStringLiteral("suffix"), QLatin1String(e.suffix)},
+                           {QStringLiteral("filter"), QCoreApplication::translate("Cli", e.filter)}};
+    return out;
+}
+
 QString Cli::deriveTarget() const
 {
     for (const char *d : kDeriveTargets)
@@ -252,7 +289,14 @@ void Cli::locate()
 bool Cli::needsImport(const QString &path)
 {
     const QString p = path.toLower();
-    return p.endsWith(QLatin1String(".klc")) || p.endsWith(QLatin1String(".xml")) || p.endsWith(QLatin1String(".dll"));
+    return p.endsWith(QLatin1String(".klc")) || p.endsWith(QLatin1String(".xml")) || p.endsWith(QLatin1String(".dll"))
+           || p.endsWith(QLatin1String(".dof")) || p.endsWith(QLatin1String(".jsonc")) || isQmkKeymap(path);
+}
+
+bool Cli::isQmkKeymap(const QString &path)
+{
+    const QString name = QFileInfo(path).fileName().toLower();
+    return name == QLatin1String("keymap.json") || name.endsWith(QLatin1String(".keymap.json"));
 }
 
 void Cli::appendLog(const QString &text)
@@ -340,7 +384,7 @@ bool Cli::validate()
                  true);
 }
 
-bool Cli::importLayout(const QString &path, bool langIdAuto)
+bool Cli::importLayout(const QString &path, bool langIdAuto, const QStringList &extra)
 {
     if (busy())
         return false;
@@ -353,7 +397,7 @@ bool Cli::importLayout(const QString &path, bool langIdAuto)
     QStringList args{QStringLiteral("convert"), QStringLiteral("-report"), m_reportFile};
     if (langIdAuto)
         args << QStringLiteral("-langid") << QStringLiteral("auto");
-    return start(QStringLiteral("import"), args + QStringList{m_importSource, m_docFile}, false);
+    return start(QStringLiteral("import"), args + extra + QStringList{m_importSource, m_docFile}, false);
 }
 
 bool Cli::pinDefaults()
@@ -423,6 +467,77 @@ bool Cli::deriveTouch()
                  true);
 }
 
+bool Cli::exportLayout(const QString &format, const QString &outputFile)
+{
+    if (!m_doc->loaded() || busy())
+        return false;
+    m_tmp = newTemp();
+    m_docFile = m_tmp->filePath(m_doc->fileNameForCli());
+    m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
+    m_runTarget = target();
+    m_outPath = QFileInfo(outputFile).absoluteFilePath();
+    return start(QStringLiteral("export"),
+                 {QStringLiteral("convert"), QStringLiteral("-to"), format, QStringLiteral("-report"), m_reportFile, m_docFile, m_outPath},
+                 true);
+}
+
+bool Cli::fill(const QString &what, const QString &file, const QString &layoutMacro, const QString &keyboard)
+{
+    const bool board = what == QLatin1String("board");
+    if (!m_doc->loaded() || busy() || (!board && what != QLatin1String("host")))
+        return false;
+    if (!available()) {
+        emit finished(QStringLiteral("fill"), false, m_problem.isEmpty() ? tr("The yakbd tool is not available") : m_problem);
+        return false;
+    }
+    // pin reads the file and the picked file and writes the filled file; it writes nothing while the file has an
+    // error for the target. The copy it reads is format 0.8 (the members it fills are 0.8's) and accepts the
+    // target's losses (targets.<target>.onLoss): a fill needs what the tool reads from the picked file, not a build
+    // that passes. Only the filled members come back into the document.
+    const QString target = board ? QStringLiteral("qmk") : QStringLiteral("kanata");
+    QJsonObject root = QJsonDocument::fromJson(m_doc->bytes()).object();
+    if (root.isEmpty()) {
+        emit finished(QStringLiteral("fill"), false, tr("The layout is not valid JSON; fix it on the JSON page first"));
+        return false;
+    }
+    const QString version = root.value(QStringLiteral("kbl")).toString();
+    if (SchemaModel::versions().indexOf(version) < SchemaModel::versions().indexOf(QStringLiteral("0.8"))) {
+        if (root.value(QStringLiteral("$schema")).toString() == SchemaModel::schemaIdOf(version))
+            root[QStringLiteral("$schema")] = SchemaModel::schemaIdOf(QStringLiteral("0.8"));
+        root[QStringLiteral("kbl")] = QStringLiteral("0.8");
+    }
+    QJsonObject targets = root.value(QStringLiteral("targets")).toObject();
+    QJsonObject t = targets.value(target).toObject();
+    t[QStringLiteral("onLoss")] = QJsonObject{{QStringLiteral("default"), QStringLiteral("accept")}};
+    // A board without its QMK keyboard name is not read (qmk.boardMissing); the name is not filled from the board
+    // (info.json does not hold it), so the copy gets a stand-in that does not come back.
+    const bool standIn = board && keyboard.isEmpty() && t.value(QStringLiteral("keyboard")).toString().isEmpty();
+    targets[target] = t;
+    root[QStringLiteral("targets")] = targets;
+
+    m_tmp = newTemp();
+    m_docFile = m_tmp->filePath(m_doc->fileNameForCli());
+    m_pinOut = m_tmp->filePath(QStringLiteral("filled.kbl.json"));
+    m_reportFile = m_tmp->filePath(QStringLiteral("report.json"));
+    QFile f(m_docFile);
+    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(root).toJson()) < 0) {
+        emit finished(QStringLiteral("fill"), false, tr("Cannot write a temporary copy of the layout"));
+        return false;
+    }
+    f.close();
+    m_runTarget = target;
+    m_fill = what;
+    m_fillSource = QFileInfo(file).absoluteFilePath();
+    m_fillKeyboard = board && !keyboard.isEmpty();
+    QStringList args{QStringLiteral("pin"), QStringLiteral("-target"), target, board ? QStringLiteral("-board") : QStringLiteral("-host"),
+                     m_fillSource};
+    if (board && !layoutMacro.isEmpty())
+        args << QStringLiteral("-board-layout") << layoutMacro;
+    if (standIn || m_fillKeyboard)
+        args << QStringLiteral("-keyboard") << (standIn ? QStringLiteral("board") : keyboard);
+    return start(QStringLiteral("fill"), args + QStringList{QStringLiteral("-report"), m_reportFile, m_docFile, m_pinOut}, false);
+}
+
 void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
 {
     if (!m_proc)
@@ -471,6 +586,38 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
         const int n = pinned ? m_doc->mergeMissing(pinned, windows ? tr("Pin defaults") : tr("Pin %1 defaults").arg(label)) : 0;
         message = n ? tr("Pinned %n default choice(s) into the file", nullptr, n) : tr("Nothing to pin: every choice is in the file");
     }
+    if (op == QLatin1String("fill") && ok) {
+        QFile f(m_pinOut);
+        ParseError e;
+        JPtr filled = f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
+        const QString from = QFileInfo(m_fillSource).fileName();
+        int n = 0;
+        if (filled && m_fill == QLatin1String("board")) {
+            // The keys as the board gives them: the keycodes pin chose by rule stay out of the file.
+            if (JPtr keys = resolve(filled, QStringLiteral("/targets/qmk/keys")); keys && keys->type == JNode::Array)
+                for (const JPtr &k : keys->items)
+                    if (k->type == JNode::Object)
+                        k->members.erase(std::remove_if(k->members.begin(), k->members.end(),
+                                                        [](const JMember &m) { return m.key == QLatin1String("keycode"); }),
+                                         k->members.end());
+            QStringList members{QStringLiteral("/targets/qmk/layout"), QStringLiteral("/targets/qmk/keys"),
+                                QStringLiteral("/targets/qmk/via/vendorId"), QStringLiteral("/targets/qmk/via/productId")};
+            if (m_fillKeyboard)
+                members.prepend(QStringLiteral("/targets/qmk/keyboard"));
+            n = m_doc->takeFrom(filled, members, QStringLiteral("/positions"), tr("Fill board from %1").arg(from));
+            message = n ? tr("Filled %1 and %n key(s) from %2", nullptr, m_doc->countAt(QStringLiteral("/targets/qmk/keys")))
+                              .arg(m_doc->valueAt(QStringLiteral("/targets/qmk/layout")).toString(), from)
+                        : tr("The file has the board of %1 already").arg(from);
+        } else if (filled) {
+            n = m_doc->takeFrom(filled, {QStringLiteral("/targets/hostLayout")}, {}, tr("Fill host table from %1").arg(from));
+            message = n ? tr("Filled the host table: %n character(s) from %1", nullptr,
+                             m_doc->countAt(QStringLiteral("/targets/hostLayout/characters")))
+                              .arg(from)
+                        : tr("The file has the host table of %1 already").arg(from);
+        }
+    }
+    if (op == QLatin1String("export") && ok)
+        message = tr("Exported %1").arg(QDir::toNativeSeparators(m_outPath));
     if (op == QLatin1String("derive") && ok) {
         QFile f(m_pinOut);
         ParseError e;
@@ -488,7 +635,8 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
     // A command that fails without a report error says why on its last "yakbd <command>: " line (no kmc).
     QString reason;
     if (!ok) {
-        const QString prefix = QStringLiteral("yakbd %1: ").arg(op);
+        const QString prefix = QStringLiteral("yakbd %1: ")
+                                   .arg(op == QLatin1String("fill") ? QStringLiteral("pin") : op == QLatin1String("export") ? QStringLiteral("convert") : op);
         const QStringList lines = output.split(QLatin1Char('\n'));
         for (auto it = lines.crbegin(); it != lines.crend() && reason.isEmpty(); ++it)
             if (it->startsWith(prefix))
@@ -496,6 +644,15 @@ void Cli::onFinished(int exitCode, QProcess::ExitStatus status)
     }
     // From yakbd 0.10.0 that reason is also the report's one error (build.failed, cli.failed): say it, not "1 error(s)".
     int errors = m_report->errorCount();
+    // A fill or export that fails says its first error (the picked file, a board layout to name, a fatal loss).
+    if (!ok && (op == QLatin1String("fill") || op == QLatin1String("export")))
+        for (const ReportEntry &e : m_report->entries())
+            if (e.severity == QLatin1String("error") && !e.fromImport) {
+                message = (op == QLatin1String("fill") ? tr("Nothing filled: %1") : tr("Not exported: %1")).arg(e.message);
+                break;
+            }
+    if (!ok && message.isEmpty() && !reason.isEmpty() && (op == QLatin1String("fill") || op == QLatin1String("export")))
+        message = (op == QLatin1String("fill") ? tr("Nothing filled: %1") : tr("Not exported: %1")).arg(reason);
     if (!ok && errors == 1 && (op == QLatin1String("compile") || op == QLatin1String("installer")))
         for (const ReportEntry &e : m_report->entries())
             if (e.severity == QLatin1String("error") && !e.fromImport

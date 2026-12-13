@@ -65,7 +65,8 @@ private:
     bool m_modifierOnly = false; // a modifier position without bindings: no binding editor (SPEC §19)
     QLabel *m_kindLabel, *m_modifierNote;
     QLabel *m_title, *m_notDeclared, *m_layerHeading, *m_jsonNote, *m_textLabel, *m_cpLabel, *m_refLabel, *m_refNote;
-    QComboBox *m_kind, *m_ref;
+    QComboBox *m_kind, *m_ref, *m_finger;
+    QLabel *m_fingerLabel;
     QPushButton *m_showJson, *m_openDeadKey;
     QLineEdit *m_text, *m_cp, *m_scan, *m_name;
     QAction *m_cpWarning;

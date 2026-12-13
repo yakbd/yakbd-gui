@@ -25,12 +25,12 @@ public:
              const QString &basePointer, const QStringList &sections = {}, const QStringList &omit = {},
              QWidget *parent = nullptr);
     // The form pages by navigation key (metadata, settings, windows, macos, xkb, android, ios, chromeosKeyman,
-    // targets): their heading, note and part of the file.
+    // qmkKanata, targets): their heading, note and part of the file.
     static FormPage *create(const QString &key, KblDocument *doc, SchemaModel *schema);
 
-    // Adds a section of the page's own below the generated fields; select() of pointer or below it focuses the
-    // section's first field.
-    void addSection(QWidget *section, const QString &pointer);
+    // Adds a section of the page's own below the generated fields (atTop: above them, under the note); select() of
+    // pointer or below it focuses the section's first field.
+    void addSection(QWidget *section, const QString &pointer, bool atTop = false);
     void select(const QString &pointer) override;
     QString selected() const { return m_selected; }
 

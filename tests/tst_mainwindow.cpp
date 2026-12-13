@@ -326,7 +326,11 @@ private slots:
         QTest::newRow("ios") << "/targets/ios/x" << false << "ios";
         QTest::newRow("chromeos") << "/targets/chromeos/x" << false << "chromeosKeyman";
         QTest::newRow("keyman") << "/targets/keyman/x" << false << "chromeosKeyman";
+        QTest::newRow("qmk") << "/targets/qmk/keys/0" << false << "qmkKanata";
+        QTest::newRow("kanata") << "/targets/kanata/keys" << false << "qmkKanata";
+        QTest::newRow("hostLayout") << "/targets/hostLayout/characters" << false << "qmkKanata";
         QTest::newRow("klc") << "/targets/klc/x" << false << "targets";
+        QTest::newRow("dof") << "/targets/dof/board" << false << "targets";
         QTest::newRow("other") << "/kbl" << false << "json";
     }
     // The router: each part of the document has one page.
@@ -357,10 +361,10 @@ private slots:
         QCOMPARE(stack->currentWidget(), win->pageIfCreated(QStringLiteral("deadkeys")));
         // Clicking a navigation item shows its page.
         auto *nav = win->findChild<QListWidget *>(QStringLiteral("sidebar"));
-        QCOMPARE(nav->count(), 13);
-        nav->setCurrentRow(12);
+        QCOMPARE(nav->count(), 14);
+        nav->setCurrentRow(13);
         QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
-        QCOMPARE(nav->item(12)->text(), QStringLiteral("JSON"));
+        QCOMPARE(nav->item(13)->text(), QStringLiteral("JSON"));
     }
 
     // View › Problems Panel shows and hides the panel.

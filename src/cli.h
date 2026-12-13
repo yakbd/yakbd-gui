@@ -62,7 +62,8 @@ public:
 
     Q_INVOKABLE bool validate();
     // langIdAuto: `-langid auto` (DLL input on Windows: the CLI picks among the registry's languages for the DLL).
-    Q_INVOKABLE bool importLayout(const QString &path, bool langIdAuto = false);
+    // extra: flags before the input (a QMK keymap's -board, -board-layout and -host).
+    Q_INVOKABLE bool importLayout(const QString &path, bool langIdAuto = false, const QStringList &extra = {});
     // Whether the last import ran with `-langid auto`.
     bool importedWithLangIdAuto() const { return m_importAuto; }
     Q_INVOKABLE bool pinDefaults();
@@ -71,11 +72,25 @@ public:
     // Asks `pin` of deriveTarget for the touch layout it derives from the hardware layers and adds only that (the
     // touch sets and their keys) to the document, as one undo step.
     Q_INVOKABLE bool deriveTouch();
+    // Writes the layout in another file format with `yakbd convert -to <format>` (exportFormats()).
+    Q_INVOKABLE bool exportLayout(const QString &format, const QString &outputFile);
+    // Fills part of the file from a file the person picks, with `yakbd pin`: what "board" takes targets.qmk's
+    // layout, keys (position and matrix place) and USB ids from a QMK info.json (-board), "host" targets.hostLayout
+    // from the host's layout file (-host); the positions the board adds come along, as one undo step (op "fill").
+    // A board's layoutMacro and keyboard (when not empty) go to the tool as -board-layout and -keyboard; the keyboard
+    // name then comes back too.
+    Q_INVOKABLE bool fill(const QString &what, const QString &file, const QString &layoutMacro = {}, const QString &keyboard = {});
+    // Whether this CLI lists the target (qmk: format 0.8, its keymap.json, VIA, Vial, .dof and akl.gg files).
+    Q_INVOKABLE bool hasTarget(const QString &name) const;
+    // The formats exportLayout writes: [{format, label, suffix, filter}].
+    static QVariantList exportFormats();
     Q_INVOKABLE void clearLog();
     Q_INVOKABLE void cancel();
 
     // Formats the CLI can read and what the GUI opens through `convert`.
     Q_INVOKABLE static bool needsImport(const QString &path);
+    // A QMK keymap.json (by its name, as the CLI tells it: keymap.json, <name>.keymap.json): its import needs a board.
+    static bool isQmkKeymap(const QString &path);
 
     // For tests: wait until the running command ends.
     bool waitForFinished(int msecs = 60000);
@@ -88,7 +103,7 @@ signals:
     void logChanged();
     void targetChanged();
     void reportTargetChanged();
-    // op: validate, import, pin, derive, compile, installer. ok: exit code 0. message: one line for the status bar.
+    // op: validate, import, pin, derive, compile, installer, export, fill. ok: exit code 0. message: one line for the status bar.
     void finished(const QString &op, bool ok, const QString &message);
     void imported(const QString &sourcePath);
 
@@ -111,6 +126,9 @@ private:
     QString m_importSource;
     bool m_importAuto = false;
     QString m_pinOut;
+    QString m_fill;       // "board" or "host" while a fill runs
+    QString m_fillSource; // the file a fill reads
+    bool m_fillKeyboard = false; // the fill was given the keyboard name
     QVariantList m_targets;
     QString m_runTarget;
     QString m_reportTarget;

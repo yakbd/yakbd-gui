@@ -15,7 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ $# -gt 0 ] || set -- "$here/../tests/data/macos-option-deadkeys.kbl.json" "$here/../tests/data/xkb-caps-deadkeys.kbl.json" \
   "$here/../tests/data/minimal-qwerty.kbl.json" "$here/../tests/data/touch-onscreen-targets.kbl.json" \
   "$here/../tests/data/touch-qwerty.kbl.json"
-targets=${TARGETS:-windows macos xkb android androidime ios chromeos keyman}
+targets=${TARGETS:-windows macos xkb android androidime ios chromeos keyman qmk kanata}
 mkdir -p "$out"
 summary="$out/summary.txt"
 : > "$summary"

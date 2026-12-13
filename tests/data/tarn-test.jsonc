@@ -1,0 +1,17 @@
+{
+  // a made-up layout of three rows
+  "fingermap": [
+    "0 1 2 3 3 6 6 7 8 9",
+    "0 1 2 3 3 6 6 7 8 9",
+    "0 1 2 3 3 6 6 7 8 9"
+  ],
+  "layers": null,
+  "layout": {
+    "fingers": [
+      "q w f p b j l u y ;",
+      "a r s t g m n e i o",
+      "z x c d v k h , . /"
+    ],
+    "thumbs": ["", ""]
+  }
+}

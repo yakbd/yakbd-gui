@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QVersionNumber>
 
 #include <algorithm>
 
@@ -318,8 +319,9 @@ bool KblDocument::apply(const Edit &e, bool forward)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Format version (SPEC §1.1): the editor reads and writes what the file says and never changes `kbl` or `$schema` by
-// itself; a file of a version the CLI does not read gets the CLI's error in Problems.
+// Format version (SPEC §1.1): the editor reads and writes what the file says and changes `kbl` or `$schema` only in
+// the undo step that writes a member of a later format (planRaise); a file of a version the CLI does not read gets
+// the CLI's error in Problems.
 
 QString KblDocument::formatVersion() const
 {
@@ -653,11 +655,69 @@ int KblDocument::mergeMissing(const JPtr &other, const QString &label)
     walk(other, QString());
     if (edits.empty())
         return 0;
+    if (const JPtr k = other->member(QStringLiteral("kbl")); k && k->type == JNode::String)
+        planRaise(k->str, edits);
     // Roll back, then push as one command (push re-applies).
     for (auto it = edits.rbegin(); it != edits.rend(); ++it)
         apply(*it, false);
     applyEdits(edits, label);
     return added;
+}
+
+
+void KblDocument::planRaise(const QString &version, std::vector<Edit> &edits)
+{
+    const QString current = formatVersion();
+    const QVersionNumber from = QVersionNumber::fromString(current), to = QVersionNumber::fromString(version);
+    if (current.isEmpty() || to.isNull() || QVersionNumber::compare(to, from) <= 0 || !SchemaModel::versions().contains(version))
+        return;
+    Edit e;
+    if (planSet(QStringLiteral("/kbl"), JNode::makeString(version), &e)) {
+        apply(e, true);
+        edits.push_back(e);
+    }
+    const JPtr schema = node(QStringLiteral("/$schema"));
+    if (schema && schema->type == JNode::String && schema->str == SchemaModel::schemaIdOf(current)
+        && planSet(QStringLiteral("/$schema"), JNode::makeString(SchemaModel::schemaIdOf(version)), &e)) {
+        apply(e, true);
+        edits.push_back(e);
+    }
+}
+
+int KblDocument::takeFrom(const JPtr &other, const QStringList &replace, const QString &addMissing, const QString &label)
+{
+    if (!loaded() || !other)
+        return 0;
+    std::vector<Edit> edits;
+    int set = 0;
+    auto put = [&](const QString &pointer, const JPtr &value) {
+        Edit e;
+        if (planSet(pointer, value->deepCopy(), &e)) {
+            apply(e, true); // applied now so that later values see their parents
+            edits.push_back(e);
+            ++set;
+        }
+    };
+    for (const QString &p : replace) {
+        const JPtr v = resolve(other, p);
+        const JPtr mine = node(p);
+        if (v && !(mine && serializeValue(*mine) == serializeValue(*v)))
+            put(p, v);
+    }
+    if (const JPtr o = addMissing.isEmpty() ? JPtr() : resolve(other, addMissing); o && o->type == JNode::Object)
+        for (const auto &m : o->members) {
+            const QString child = addMissing + QLatin1Char('/') + escapePointerToken(m.key);
+            if (!node(child))
+                put(child, m.value);
+        }
+    if (edits.empty())
+        return 0;
+    if (const JPtr k = other->member(QStringLiteral("kbl")); k && k->type == JNode::String)
+        planRaise(k->str, edits);
+    for (auto it = edits.rbegin(); it != edits.rend(); ++it)
+        apply(*it, false);
+    applyEdits(edits, label);
+    return set;
 }
 
 } // namespace kbl

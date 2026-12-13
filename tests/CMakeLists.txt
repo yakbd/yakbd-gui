@@ -45,6 +45,11 @@ target_link_libraries(tst_problems PRIVATE kblui Qt6::Test)
 add_test(NAME tst_problems COMMAND tst_problems)
 set_tests_properties(tst_problems PROPERTIES ENVIRONMENT "${test_env}")
 
+qt_add_executable(tst_formats tst_formats.cpp)
+target_link_libraries(tst_formats PRIVATE kblui Qt6::Test)
+add_test(NAME tst_formats COMMAND tst_formats)
+set_tests_properties(tst_formats PROPERTIES ENVIRONMENT "${test_env}")
+
 qt_add_executable(tst_wheel tst_wheel.cpp)
 target_link_libraries(tst_wheel PRIVATE kblui Qt6::Test)
 add_test(NAME tst_wheel COMMAND tst_wheel)

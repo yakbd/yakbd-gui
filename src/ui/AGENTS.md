@@ -1,7 +1,9 @@
 # src/ui/: the editor's widgets (Qt Widgets)
 
 Static library `kblui`, linked into the app and the widget tests. `MainWindow` owns every action (defined once:
-menus, buttons and shortcuts use the same QAction), the menus, the navigation list and the page stack
+menus, buttons and shortcuts use the same QAction), the menus (File › Export: one `export_<format>` action per
+`Cli::exportFormats` entry, off while the CLI has no qmk target; opening a QMK keymap.json asks for its board and
+host first, `importKeymap`), the navigation list and the page stack
 (`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
 the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
 in `MainWindow`; Message wraps, Kind/Location/From sized to their text, every cell's tooltip its whole text; its
@@ -17,7 +19,9 @@ field that had the focus last, through the field's own commit (`editingFinished`
 `pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` (its editor `JsonEdit`, below) and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`; members a page shows in a section of
 its own are left out of its generated fields and the section is added with `addSection`: the Windows page's
-`IndicatorIconSection`, `iconsection.*`, the taskbar icon); `forms/schemaform.*` builds forms
+`IndicatorIconSection`, `iconsection.*`, the taskbar icon; the QMK, Kanata page's `BoardSection`, `boardsection.*`,
+the fills from files, at the top; a section heading hides while its form has no fields, as `targets.qmk` in a file
+before 0.8); `forms/schemaform.*` builds forms
 from the bundled schemas; `views/`: `KeyDeck` (painted keys, selection, arrow keys, accessibility) with
 `KeyDeckView` (hardware) and `TouchDeckView` (touch rows). `platform*.cpp`: the style per OS, and on Windows the
 QWindowKit title bar (`titlebar.*`) with Mica; `icons.*`: Fluent System Icons tinted with the palette; `ui.h`: the
@@ -67,7 +71,7 @@ font roles and small shared widgets.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/<version>/kbl.schema.json` (0.4 to 0.7: the bytes yakbd-cli embeds) and `kbl.known-values.json`
+- `resources/schema/<version>/kbl.schema.json` (0.4 to 0.8: the bytes yakbd-cli embeds) and `kbl.known-values.json`
   are copies of the spec's files at each version's reference in `tools/spec-pins.cmake` (0.5: a kbl-spec main commit
   until its release tag) (ctest `spec-copies` checks their SHA-256;
   `cmake -DFETCH=ON -P tools/spec-copies.cmake` compares them with the spec); replace them from `yakbd/kbl-spec`

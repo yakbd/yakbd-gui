@@ -513,7 +513,8 @@ private slots:
 
     // Generic edits never change `kbl` or `$schema`: edits that add or remove targets, loss kinds or touch members
     // keep them, in a 0.4 and a 0.5 file and in a file of an older version (whose error comes from the CLI). Only the
-    // taskbar icon (a 0.5 member, set in its own section) raises a 0.4 file to 0.5 (tst_icon).
+    // taskbar icon (a 0.5 member, set in its own section) raises a 0.4 file to 0.5 (tst_icon); a pin or fill of 0.8
+    // members raises the file to 0.8 (pinRaisesTheVersion).
     void editsKeepTheVersion()
     {
         QFile f(data("minimal-qwerty.kbl.json"));
@@ -556,6 +557,47 @@ private slots:
                 doc.undo();
             QCOMPARE(doc.bytes(), bytes);
         }
+    }
+
+    // A pin (mergeMissing) or fill (takeFrom) whose output is a later format raises `kbl` and a `$schema` naming the
+    // file's own version in the same undo step; takeFrom replaces what the file has and adds missing positions only.
+    void pinRaisesTheVersion()
+    {
+        QFile f(data("minimal-qwerty.kbl.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray bytes = f.readAll();
+        KblDocument doc;
+        QVERIFY(doc.loadBytes(bytes, QStringLiteral("x.kbl.json"), true));
+        ParseError e;
+        JPtr pinned = parseValue(R"({"kbl": "0.8", "targets": {"kanata": {"layers": []}}})", &e);
+        QCOMPARE(doc.mergeMissing(pinned, QStringLiteral("Pin Kanata defaults")), 1);
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.8"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.8")));
+        doc.undo();
+        QCOMPARE(doc.bytes(), bytes);
+        // Nothing pinned: nothing raised.
+        QCOMPARE(doc.mergeMissing(parseValue(R"({"kbl": "0.8"})", &e), QStringLiteral("Pin")), 0);
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.4"));
+
+        JPtr filled = parseValue(R"({"kbl": "0.8", "positions": {"KeyQ": {"scanCode": "99"}, "Extra1": {}},
+            "targets": {"qmk": {"layout": "LAYOUT_x", "keys": [{"position": "Extra1"}], "keymap": "pinned"}}})", &e);
+        QCOMPARE(doc.takeFrom(filled, {QStringLiteral("/targets/qmk/layout"), QStringLiteral("/targets/qmk/keys"),
+                                       QStringLiteral("/targets/qmk/via/vendorId")},
+                              QStringLiteral("/positions"), QStringLiteral("Fill board")),
+                 3);
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.8"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/targets/qmk/layout")).toString(), QStringLiteral("LAYOUT_x"));
+        QVERIFY(!doc.exists(QStringLiteral("/targets/qmk/keymap")) && !doc.exists(QStringLiteral("/targets/qmk/via")));
+        QVERIFY(doc.exists(QStringLiteral("/positions/Extra1")));
+        QCOMPARE(doc.valueAt(QStringLiteral("/positions/KeyQ/scanCode")).toString(), QStringLiteral("10")); // kept
+        // The same fill again changes nothing; another layout replaces the one there.
+        QCOMPARE(doc.takeFrom(filled, {QStringLiteral("/targets/qmk/layout")}, {}, QStringLiteral("Fill board")), 0);
+        JPtr other = parseValue(R"({"kbl": "0.8", "targets": {"qmk": {"layout": "LAYOUT_y"}}})", &e);
+        QCOMPARE(doc.takeFrom(other, {QStringLiteral("/targets/qmk/layout")}, {}, QStringLiteral("Fill board")), 1);
+        QCOMPARE(doc.valueAt(QStringLiteral("/targets/qmk/layout")).toString(), QStringLiteral("LAYOUT_y"));
+        doc.undo();
+        doc.undo();
+        QCOMPARE(doc.bytes(), bytes);
     }
 
     // Every test file is format 0.4 or 0.5 (indicator-icon) and opens and serialises byte for byte.
