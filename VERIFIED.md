@@ -176,7 +176,7 @@ Opening a `keymap.json` leaves the board's layout macro to yakbd, which takes th
 | build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64) and macOS; packages self-tested; a rehearsal first | Packages runs [49094393955](https://github.com/yakbd/yakbd-gui/actions/runs/49094393955) (rehearsal) and [49095330558](https://github.com/yakbd/yakbd-gui/actions/runs/49095330558) | pass |
 | the draft's files: `SHA256SUMS`, `release.json` (version 0.11.0), a build provenance attestation for every file; the AppImage carries yakbd 0.11.0 | the draft release, checked after download | pass |
 | the released setup installs editor and CLI 0.11.0; `--build` of a layout imported from a `.dof` file (with the `onLoss` lines and LANGID of yakbd's dof-akl.md §3): validate, layout DLLs, installer, save unchanged; the editor's installer installs and 10 keys type as the file says | Windows 11 guest | pass |
-| after opening `C:\\Windows\\System32\\kbdus.dll`, the Problems note offers Fix: Pick the Language from the Layout | Windows 11 guest (UI Automation) | not confirmed: the note was not found in the UI Automation tree |
+| after opening `C:\Windows\System32\kbdus.dll`, the Problems note offers Fix: Pick the Language from the Layout | Windows 11 guest (UI Automation) | not confirmed: the note was not found in the UI Automation tree |
 
 ## Release 0.10.1 (2026-12-09)
 
