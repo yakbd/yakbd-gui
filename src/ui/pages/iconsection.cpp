@@ -4,7 +4,6 @@
 #include "cli.h"
 #include "kbldocument.h"
 #include "reportmodel.h"
-#include "schemamodel.h"
 #include "ui/asker.h"
 #include "ui/ui.h"
 
@@ -288,7 +287,6 @@ void IndicatorIconSection::reset()
     ++m_generation;
     m_madeIco.clear();
     m_warnings.clear();
-    m_raised = false;
     m_note.clear();
     sync();
 }
@@ -303,8 +301,6 @@ void IndicatorIconSection::showMessage()
     QStringList lines;
     const bool made = !m_madeIco.isEmpty() && currentIco() == m_madeIco;
     if (made) {
-        if (m_raised && m_doc->formatVersion() == QLatin1String("0.5"))
-            lines << tr("The file is now format 0.5 (\"kbl\" and \"$schema\"): the taskbar icon is new in 0.5.");
         for (const QString &w : m_warnings)
             lines << tr("Warning: %1").arg(w);
     }
@@ -449,25 +445,14 @@ void IndicatorIconSection::onFinished()
         return;
     }
 
-    // One undo step: the icon (an existing placement stays), and "kbl" and a 0.4 "$schema" raised to 0.5.
+    // One undo step: the icon (an existing placement stays).
     std::vector<Edit> edits;
     Edit e;
     if (currentIco() != ico && m_doc->planSet(kIco, JNode::makeString(ico), &e))
         edits.push_back(e);
-    bool raised = false;
-    if (!edits.empty() && m_doc->formatVersion() == QLatin1String("0.4")) {
-        if (m_doc->planSet(QStringLiteral("/kbl"), JNode::makeString(QStringLiteral("0.5")), &e))
-            edits.push_back(e);
-        const QString schema = m_doc->valueAt(QStringLiteral("/$schema")).toString();
-        if (!schema.isEmpty() && schema == SchemaModel::schemaIdOf(QStringLiteral("0.4"))
-            && m_doc->planSet(QStringLiteral("/$schema"), JNode::makeString(SchemaModel::schemaIdOf(QStringLiteral("0.5"))), &e))
-            edits.push_back(e);
-        raised = true;
-    }
     m_madeIco = ico;
     m_warnings = warnings;
     m_kinds = kinds;
-    m_raised = raised || (m_raised && currentIco() == ico);
     if (!edits.empty())
         m_doc->applyEdits(edits, tr("Set taskbar icon"));
     sync();

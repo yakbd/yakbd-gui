@@ -84,6 +84,16 @@ public:
     Q_INVOKABLE void removeAt(const QString &pointer, const QString &label = {});
     Q_INVOKABLE void navigate(const QString &pointer) { emit navigateRequested(pointer); }
 
+    // Outputs (SPEC §16): an output is added when its member of `targets` exists (`{}`: its default rules). The
+    // members present, in file order; adding writes `{}` (and `targets` when absent), removing deletes the member
+    // (and an emptied `targets`); each is one undo step. Clearing fields never removes an added output.
+    Q_INVOKABLE QStringList addedTargets() const { return keysAt(QStringLiteral("/targets")); }
+    Q_INVOKABLE bool hasTarget(const QString &member) const { return addedTargets().contains(member); }
+    Q_INVOKABLE bool addTarget(const QString &member, const QString &label = {});
+    Q_INVOKABLE bool removeTarget(const QString &member, const QString &label = {});
+    // Whether a pointer names an output's own member (/targets/<member>).
+    static bool isTargetPointer(const QString &pointer);
+
     // The schema the generic edits follow (null: none). With one, a set that creates an object also creates the
     // object's other required members (SchemaModel::defaultFor), and clearing the last member of an optional object,
     // or a required member of one, removes the whole object: an edit never leaves a partial object behind.
@@ -151,16 +161,15 @@ public:
     Q_INVOKABLE QString addTouchLayer(int set, const QString &id);
 
     // Merges values that another version of the document has and this one lacks (the CLI's "pin" output) as
-    // one undo step; returns the number of values added. When other's `kbl` is newer (a member of a later format
-    // was pinned), `kbl` and a `$schema` naming the file's own version are raised to it in the same step.
+    // one undo step; returns the number of values added. An output the document has not added (a member of
+    // `targets` it lacks) is never added this way.
     int mergeMissing(const JPtr &other, const QString &label);
     // Sets each pointer of replace to other's value there (replacing what the document has; a pointer other lacks
-    // is left alone) and adds the members of other's object at addMissing that the document lacks, with `kbl` raised
-    // as in mergeMissing, as one undo step (a fill from the CLI's output); returns the number of values set.
+    // is left alone) and adds the members of other's object at addMissing that the document lacks, as one undo step
+    // (a fill from the CLI's output); returns the number of values set.
     int takeFrom(const JPtr &other, const QStringList &replace, const QString &addMissing, const QString &label);
 
-    // The file's `kbl` value (the editor changes it only with a member of a later format it writes: the taskbar
-    // icon, a pin or fill that writes a 0.8 member).
+    // The file's `kbl` value (the editor reads 0.12 files only and never changes it).
     Q_INVOKABLE QString formatVersion() const;
 
 signals:
@@ -187,9 +196,6 @@ private:
     bool keyEdits(const QString &id, const std::function<void(const JPtr &)> &change, std::vector<Edit> &edits) const;
     bool changeKey(const QString &id, const std::function<void(const JPtr &)> &change, const QString &label);
     void applyPlanned(std::vector<Edit> &edits);
-    // Plans (and applies) raising `kbl` to version, and a `$schema` that names the file's own version's schema to
-    // version's, when the file is older; nothing for an equal or older version.
-    void planRaise(const QString &version, std::vector<Edit> &edits);
     void rollBackPlanned(std::vector<Edit> &edits);
     bool planPatch(const QString &detail, std::vector<Edit> &edits, QString *label);
     void defineCharacterKey(const QString &id, std::vector<Edit> &edits);

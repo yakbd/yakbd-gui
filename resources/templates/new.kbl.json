@@ -1,6 +1,6 @@
 {
-  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json",
-  "kbl": "0.4",
+  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json",
+  "kbl": "0.12",
   "metadata": {
     "id": "und-t-k0-newlayout",
     "name": "New layout",
@@ -8,8 +8,7 @@
   },
   "positions": {
     "Escape": {
-      "scanCode": "01",
-      "name": "Esc"
+      "scanCode": "01"
     },
     "Digit1": {
       "scanCode": "02"
@@ -42,12 +41,10 @@
       "scanCode": "0B"
     },
     "Backspace": {
-      "scanCode": "0E",
-      "name": "Backspace"
+      "scanCode": "0E"
     },
     "Tab": {
-      "scanCode": "0F",
-      "name": "Tab"
+      "scanCode": "0F"
     },
     "KeyQ": {
       "scanCode": "10"
@@ -80,8 +77,7 @@
       "scanCode": "19"
     },
     "Enter": {
-      "scanCode": "1C",
-      "name": "Enter"
+      "scanCode": "1C"
     },
     "KeyA": {
       "scanCode": "1E"
@@ -132,8 +128,7 @@
       "scanCode": "32"
     },
     "Space": {
-      "scanCode": "39",
-      "name": "Space"
+      "scanCode": "39"
     }
   },
   "hardware": {
@@ -312,12 +307,5 @@
         }
       }
     ]
-  },
-  "targets": {
-    "windows": {
-      "registration": {
-        "langId": "0409"
-      }
-    }
   }
 }

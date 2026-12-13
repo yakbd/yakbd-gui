@@ -349,7 +349,12 @@ QVariantMap KblDocument::positionInfo(const QString &position) const
         return v && v->type == JNode::String ? v->str : QString();
     };
     m[QStringLiteral("scanCode")] = str("scanCode");
-    m[QStringLiteral("name")] = str("name");
+    // The key name of Windows' key-name lists lives in the Windows output (targets.windows.keys.<position>.name).
+    const QString namePtr = QStringLiteral("/targets/windows/keys/") + escapePointerToken(position) + QStringLiteral("/name");
+    const JPtr name = node(namePtr);
+    m[QStringLiteral("name")] = name && name->type == JNode::String ? name->str : QString();
+    m[QStringLiteral("namePointer")] = namePtr;
+    m[QStringLiteral("windows")] = exists(QStringLiteral("/targets/windows"));
     m[QStringLiteral("description")] = str("description");
     m[QStringLiteral("finger")] = str("finger");
     JPtr nl = p ? p->member(QStringLiteral("numLock")) : JPtr();

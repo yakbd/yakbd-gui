@@ -15,19 +15,25 @@
 
 namespace kbl {
 
-BoardSection::BoardSection(KblDocument *doc, Cli *cli, AppSettings *settings, std::function<Asker &()> asker, QWidget *parent)
-    : QGroupBox(tr("Fill from files"), parent), m_doc(doc), m_cli(cli), m_settings(settings), m_asker(std::move(asker))
+BoardSection::BoardSection(const QString &what, KblDocument *doc, Cli *cli, AppSettings *settings,
+                           std::function<Asker &()> asker, QWidget *parent)
+    : QGroupBox(tr("Fill from a file"), parent), m_what(what), m_doc(doc), m_cli(cli), m_settings(settings),
+      m_asker(std::move(asker))
 {
-    setObjectName(QStringLiteral("boardSection"));
+    const bool board = what == QLatin1String("board");
+    setObjectName(board ? QStringLiteral("boardSection") : QStringLiteral("hostSection"));
     auto *v = new QVBoxLayout(this);
-    auto *note = new QLabel(tr("The board's keys come from its QMK info.json (or keyboard.json): those of the "
-                               "layout macro named here (needed when the board has several), each key's position by "
-                               "its row and place; the QMK keyboard name (its folder under keyboards/) is not in an "
-                               "info.json and is taken from here. The host table comes from the layout file of the computer the keyboard is "
-                               "plugged into (.klc, .dll, .keylayout, .kbl.json or an XKB symbols file). yakbd reads "
-                               "both files; what it fills replaces what the file has, as one undo step."),
+    auto *note = new QLabel(board ? tr("The board's keys come from its QMK info.json (or keyboard.json): those of the "
+                                       "layout macro named here (needed when the board has several), each key's "
+                                       "position by its row and place; the QMK keyboard name (its folder under "
+                                       "keyboards/) is not in an info.json and is taken from here. With VIA added, its "
+                                       "USB IDs come from the board too. yakbd reads the file; what it fills replaces "
+                                       "what the layout has, as one undo step.")
+                                  : tr("The host table comes from the layout file of the computer the keyboard is "
+                                       "plugged into (.klc, .dll, .keylayout, .kbl.json or an XKB symbols file). yakbd "
+                                       "reads the file; what it fills replaces what the layout has, as one undo step."),
                             this);
-    note->setObjectName(QStringLiteral("boardSectionNote"));
+    note->setObjectName(board ? QStringLiteral("boardSectionNote") : QStringLiteral("hostSectionNote"));
     note->setWordWrap(true);
     note->setForegroundRole(QPalette::PlaceholderText);
     v->addWidget(note);
@@ -50,29 +56,33 @@ BoardSection::BoardSection(KblDocument *doc, Cli *cli, AppSettings *settings, st
         l->setBuddy(button);
         form->addRow(l, box);
     };
-    row(tr("Board"), m_board, m_fillBoard, QStringLiteral("board"), tr("Fill from info.json…"));
-    m_fillBoard->setAccessibleName(tr("Fill board from info.json"));
-    auto line = [this, form](const QString &label, const QString &name, const QString &placeholder) {
-        auto *e = new QLineEdit(this);
-        e->setObjectName(name);
-        e->setAccessibleName(label);
-        e->setPlaceholderText(placeholder);
-        form->addRow(label, e);
-        return e;
-    };
-    m_layoutMacro = line(tr("Layout macro"), QStringLiteral("boardLayoutMacro"), tr("the board's only one"));
-    m_keyboard = line(tr("QMK keyboard name"), QStringLiteral("boardKeyboard"), tr("not set"));
-    row(tr("Host layout"), m_host, m_fillHost, QStringLiteral("host"), tr("Fill from a layout file…"));
-    m_fillHost->setAccessibleName(tr("Fill host table from a layout file"));
+    if (board) {
+        row(tr("Board"), m_board, m_fillBoard, QStringLiteral("board"), tr("Fill from info.json…"));
+        m_fillBoard->setAccessibleName(tr("Fill board from info.json"));
+        auto line = [this, form](const QString &label, const QString &name, const QString &placeholder) {
+            auto *e = new QLineEdit(this);
+            e->setObjectName(name);
+            e->setAccessibleName(label);
+            e->setPlaceholderText(placeholder);
+            form->addRow(label, e);
+            return e;
+        };
+        m_layoutMacro = line(tr("Layout macro"), QStringLiteral("boardLayoutMacro"), tr("the board's only one"));
+        m_keyboard = line(tr("QMK keyboard name"), QStringLiteral("boardKeyboard"), tr("not set"));
+        connect(m_fillBoard, &QPushButton::clicked, this, [this] { pick(QStringLiteral("board")); });
+    } else {
+        row(tr("Host layout"), m_host, m_fillHost, QStringLiteral("host"), tr("Fill from a layout file…"));
+        m_fillHost->setAccessibleName(tr("Fill host table from a layout file"));
+        connect(m_fillHost, &QPushButton::clicked, this, [this] { pick(QStringLiteral("host")); });
+    }
     v->addLayout(form);
 
-    connect(m_fillBoard, &QPushButton::clicked, this, [this] { pick(QStringLiteral("board")); });
-    connect(m_fillHost, &QPushButton::clicked, this, [this] { pick(QStringLiteral("host")); });
     connect(doc, &KblDocument::changed, this, &BoardSection::sync);
     // A filled board, or another document: the fields follow the file again.
     auto follow = [this] {
-        m_layoutMacro->setModified(false);
-        m_keyboard->setModified(false);
+        for (QLineEdit *e : {m_layoutMacro, m_keyboard})
+            if (e)
+                e->setModified(false);
         sync();
     };
     connect(doc, &KblDocument::loadedChanged, this, follow);
@@ -97,8 +107,8 @@ QString BoardSection::boardText() const
 
 QString BoardSection::hostText() const
 {
-    const int chars = m_doc->countAt(QStringLiteral("/targets/hostLayout/characters"));
-    const QString name = m_doc->valueAt(QStringLiteral("/targets/hostLayout/name")).toString();
+    const int chars = m_doc->countAt(QStringLiteral("/hostLayout/characters"));
+    const QString name = m_doc->valueAt(QStringLiteral("/hostLayout/name")).toString();
     if (chars <= 0)
         return tr("not set");
     return name.isEmpty() ? tr("%n character(s)", nullptr, chars) : tr("%1, %n character(s)", nullptr, chars).arg(name);
@@ -106,21 +116,24 @@ QString BoardSection::hostText() const
 
 void BoardSection::sync()
 {
-    m_board->setText(boardText());
-    m_host->setText(hostText());
+    if (m_board)
+        m_board->setText(boardText());
+    if (m_host)
+        m_host->setText(hostText());
     // The fields show the file's values unless typed into; what they hold goes to the next board fill.
     for (const auto &[edit, pointer] : {std::pair{m_layoutMacro, "/targets/qmk/layout"}, std::pair{m_keyboard, "/targets/qmk/keyboard"}})
-        if (!edit->isModified())
+        if (edit && !edit->isModified())
             edit->setText(m_doc->valueAt(QLatin1String(pointer)).toString());
-    // The fill runs yakbd pin with -board or -host: a yakbd that has the qmk target (format 0.8).
-    const bool can = m_doc->loaded() && m_cli->available() && !m_cli->busy() && m_cli->hasTarget(QStringLiteral("qmk"));
-    const QString why = !m_cli->available() || m_cli->hasTarget(QStringLiteral("qmk"))
-                            ? QString()
-                            : tr("The yakbd tool next to the editor has no QMK target (yakbd 0.11.0 or later has it)");
-    for (QPushButton *b : {m_fillBoard, m_fillHost}) {
-        b->setEnabled(can);
-        b->setToolTip(why);
-    }
+    // The fill runs yakbd pin with -board (target qmk) or -host (target kanata).
+    const QString needs = m_fillBoard ? QStringLiteral("qmk") : QStringLiteral("kanata");
+    const bool can = m_doc->loaded() && m_cli->available() && !m_cli->busy() && m_cli->hasTarget(needs);
+    for (QPushButton *b : {m_fillBoard, m_fillHost})
+        if (b) {
+            b->setEnabled(can);
+            b->setToolTip(!m_cli->available() || m_cli->hasTarget(needs)
+                              ? QString()
+                              : tr("The yakbd tool next to the editor has no %1 target").arg(m_cli->targetLabel(needs)));
+        }
 }
 
 void BoardSection::pick(const QString &what)

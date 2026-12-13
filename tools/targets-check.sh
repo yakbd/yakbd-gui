@@ -1,6 +1,6 @@
 #!/bin/sh
-# The target picker, end to end: for each layout and each target, the editor opens the layout, picks the target,
-# validates, builds, builds the installer or archive and saves the unedited layout (--build), and the self-test edits,
+# The target picker, end to end: for each layout and each target, the editor opens a copy of the layout that adds the
+# target ({}: its default rules; the layout as it is when it adds it already), picks the target, validates, builds, builds the installer or archive and saves the unedited layout (--build), and the self-test edits,
 # saves and validates for that target (--self-test --target). Each result is compared with what the yakbd tool itself
 # says about the layout, so a layout that does not build for a target is a pass when the editor shows that too.
 # Writes <out>/summary.txt, one line per case: PASS or FAIL, the case, the reason.
@@ -20,8 +20,21 @@ mkdir -p "$out"
 summary="$out/summary.txt"
 : > "$summary"
 cli=${YAKBD_CLI:-}
-[ -n "$cli" ] || cli=$("$gui" --self-test --target windows "$1" 2>/dev/null | sed -n 's/^ok   yakbd [^ ]* (\(.*\)) validates.*/\1/p')
+[ -n "$cli" ] || cli=$("$gui" --self-test "$1" 2>/dev/null | sed -n 's/^ok   yakbd [^ ]* (\(.*\)) validates.*/\1/p')
 say() { echo "$1 $2: $3" | tee -a "$summary"; }
+# with_target LAYOUT TARGET COPY: COPY is LAYOUT with "targets": {"TARGET": {}} added. The layouts are written the
+# canonical way (two spaces per level), so the members of targets are the lines indented by four spaces.
+with_target() {
+  if grep -q "^    \"$2\": " "$1"; then
+    cp "$1" "$3"
+  elif grep -q '^  "targets": {$' "$1"; then
+    awk -v t="$2" '{ print } /^  "targets": \{$/ && !done { print "    \"" t "\": {},"; done = 1 }' "$1" > "$3"
+  else
+    awk -v t="$2" '{ line[NR] = $0 }
+      END { for (i = 1; i < NR - 1; i++) print line[i]; print line[NR - 1] ","
+            print "  \"targets\": {"; print "    \"" t "\": {}"; print "  }"; print line[NR] }' "$1" > "$3"
+  fi
+}
 
 echo "editor: $gui" > "$out/about.txt"
 echo "yakbd: $cli ($("$cli" version 2>&1))" >> "$out/about.txt"
@@ -31,9 +44,12 @@ for layout in "$@"; do
   for t in $targets; do
     id="$name/$t"
     log="$out/$name-$t"
+    mkdir -p "$log.layout"
+    layout_t="$log.layout/$name.kbl.json"
+    with_target "$layout" "$t" "$layout_t"
     pick="-target $t"
     # What the tool says: exit code and the summary line "E error(s), W warning(s), ...; L loss(es), D default(s) used".
-    "$cli" validate $pick "$layout" > "$log.cli.txt" 2>&1
+    "$cli" validate $pick "$layout_t" > "$log.cli.txt" 2>&1
     want=$?
     if [ $want -eq 2 ]; then
       say FAIL "$id target" "yakbd has no target $t ($(head -1 "$log.cli.txt"))"
@@ -43,7 +59,7 @@ for layout in "$@"; do
 
     # 1. The window: pick, validate, build, archive, save unchanged.
     rm -rf "$log.build"
-    "$gui" --no-settings --target "$t" --build "$log.build" "$layout" > "$log.gui.txt" 2>&1
+    "$gui" --no-settings --target "$t" --build "$log.build" "$layout_t" > "$log.gui.txt" 2>&1
     step() { grep "^check $1 $t " "$log.gui.txt" | head -1; }
     v=$(step validate)
     case "$v" in
@@ -70,10 +86,11 @@ for layout in "$@"; do
         say PASS "$id $s" "${r#check $s $t PASS }"
       elif [ $want -ne 0 ] && echo "$r" | grep -q " FAIL "; then
         say PASS "$id $s" "refused, as yakbd refuses the layout"
-      elif [ $s = archive ] && echo "$r" | grep -q " FAIL " && \
-           { [ "$t" = windows ] && ipick= || ipick="-target $t"; "$cli" installer $ipick -o "$log.installer" "$layout" > "$log.installer.txt" 2>&1; [ $? -eq 1 ]; }; then
-        # yakbd's own installer fails too (Keyman's needs kmc on PATH): the editor shows what the tool says
-        say PASS "$id $s" "refused, as yakbd installer refuses it: $(tail -1 "$log.installer.txt")"
+      elif echo "$r" | grep -q " FAIL " && { [ $s = archive ] && cmd=installer || cmd=compile; } && \
+           { "$cli" $cmd -target "$t" -o "$log.$cmd" "$layout_t" > "$log.$cmd.txt" 2>&1; [ $? -eq 1 ]; }; then
+        # yakbd's own command fails too (Keyman's installer needs kmc on PATH, Windows DLLs a language): the
+        # editor shows what the tool says
+        say PASS "$id $s" "refused, as yakbd $cmd refuses it: $(tail -1 "$log.$cmd.txt")"
       else
         say FAIL "$id $s" "$r (yakbd validate exits $want)"
       fi
@@ -87,7 +104,7 @@ for layout in "$@"; do
     # 2. Without a window: open, save unchanged, edit, save, reopen, validate for the target.
     if [ $want -ne 0 ]; then
       say PASS "$id self-test" "not run: the layout does not build for $t"
-    elif "$gui" --self-test --target "$t" "$layout" > "$log.self.txt" 2>&1; then
+    elif "$gui" --self-test --target "$t" "$layout_t" > "$log.self.txt" 2>&1; then
       say PASS "$id self-test" "$(grep -c '^ok' "$log.self.txt") steps"
     else
       say FAIL "$id self-test" "$(grep FAIL "$log.self.txt" | head -1)"

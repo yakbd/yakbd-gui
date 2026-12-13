@@ -16,6 +16,7 @@ which the editor runs. This file records what the editor's authors read.
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `v0.8.0` | `docs/commands.md` (`yakbd icon`, its `-json` output and diagnostics), `docs/installer.md` §2.6 (the two placements, for the wording of their help lines only); the command run as a black box |
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `main` (`19b0884`) | `docs/commands.md` and `docs/dll-import.md` §2 (`convert -langid auto`: what it takes and when, for the note's Fix and its wording), `docs/report-file.md` (`detail.registry` of `dll.registrationMissing` and `dll.registration`, `auto`); the command run as a black box |
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `main` (`da541de`), [`yakbd/kbl-spec`](https://github.com/yakbd/kbl-spec) at `d282f45` | `docs/qmk.md`, `docs/kanata.md`, `docs/via.md`, `docs/dof-akl.md`, `targets -json` and the flags of `pin`/`convert` (the fills, exports and imports of format 0.8); `schema/0.8` (bundled); the commands run as a black box |
+| [`yakbd/kbl-spec`](https://github.com/yakbd/kbl-spec) at `19175e4` (format 0.12), [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `main` (before its 0.12 release) | SPEC.md §1.1 and §16 (format 0.12 only; an output is built only when the file adds its member of `targets`; the 17 members; what moved: `hostLayout`, `targets.via`, `targets.windows.keys.<p>.name`, `targets.dof.year`/`link`), `schema/0.12/kbl.schema.json` and `kbl.known-values.json` (copied unchanged to `resources/schema/0.12/`), `examples/*.kbl.json` (copied to `tests/data/`); the CLI's `targets -json` (format 2), `convert -from <format>`, the folder of `<layout>.kbl.json` files a source of several layouts gives, the `target.notAdded` refusal and the `kbl.version` message at `/kbl`, all run as a black box |
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `main` (after its 0.2 release) | `docs/commands.md`, `docs/android.md`, `docs/ios.md`, `docs/chromeos.md`, `docs/keyman.md` (what each target's build writes, wording of the pages and menus only), the commands' `-h` output (read at run time for a build's output kind and file suffix), `model/version.go` (to check that the editor's version rule matches the tool's) |
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `main` (before its 0.2 release) | `docs/targets.md` (the `-target` flag, and the exit code 2 for an unknown target or a command a target lacks, which the editor uses to ask which targets the tool has), `docs/macos.md`, the commands' `-h` output (the installer's default file name, read for its suffix) |
 | [`yakbd/yakbd-cli`](https://github.com/yakbd/yakbd-cli) at `v0.1.0-preview.1` and `v0.1.0-preview.2` | README, `docs/report-file.md` (the report contract), `docs/installer-cli.md` §12 (the bundled installer), the commands' `-h` output, and the released binaries run as black boxes |
@@ -62,13 +63,13 @@ which the editor runs. This file records what the editor's authors read.
   points at the field; the candidates it lists are the ones in the CLI's report.
 - For the new targets it holds only words (names, the file types of the Save dialog) and which of them can derive a
   touch layout; a build's output kind, suffix and runtime come from the tool's help.
-- The taskbar icon (Windows Target › Taskbar icon) is the one place the editor holds a Windows fact, for its preview
+- The taskbar icon (Windows › Taskbar icon) is the one place the editor holds a Windows fact, for its preview
   only: the frame Windows draws at 100, 125, 150 and 200 % (the spec's guest measurements, `targets/windows.md`
   §2.2) and the size of the taskbar button around it. Making the `.ico`, checking it and every build and install
   decision stay with `yakbd icon` and the other commands; the preview's light and dark taskbar colours are its own.
-- QMK, Kanata, VIA, Vial, dof and akl.gg (format 0.8): the editor holds the targets' and formats' words (names,
-  file types, suffixes of File › Export) and the finger names of the schema's `positions.<id>.finger` enum. It reads
+- QMK, Kanata, VIA, Vial, dof and akl.gg: the editor holds the targets' and formats' words (names, file types,
+  suffixes of File › Export, the one line of what each output needs in Add Build Target) and the finger names of the schema's `positions.<id>.finger` enum. It reads
   no QMK, Kanata, VIA, Vial, dof or akl.gg file and no QMK source: the fills run `yakbd pin -board`/`-host` and copy
   back only the filled members (a copy of the file with the target's losses accepted, so that the tool reads the
-  picked file); exports run `yakbd convert -to`; opening a `keymap.json` passes its `layout` member to the tool. The test board
+  picked file); exports run `yakbd convert -to`; importing a `keymap.json` passes its `layout` member to the tool. The test board
   `qmk-board.info.json` and the `tarn-test` .dof and .jsonc files are made up for the tests.

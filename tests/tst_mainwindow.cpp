@@ -31,6 +31,7 @@
 #include <QStyle>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 
 using namespace kbl;
 
@@ -322,15 +323,17 @@ private slots:
         QTest::newRow("macos") << "/targets/macos" << false << "macos";
         QTest::newRow("xkb") << "/targets/xkb/name" << false << "xkb";
         QTest::newRow("android") << "/targets/android/x" << false << "android";
-        QTest::newRow("androidime") << "/targets/androidime/x" << false << "android";
+        QTest::newRow("androidime") << "/targets/androidime/x" << false << "androidime";
         QTest::newRow("ios") << "/targets/ios/x" << false << "ios";
-        QTest::newRow("chromeos") << "/targets/chromeos/x" << false << "chromeosKeyman";
-        QTest::newRow("keyman") << "/targets/keyman/x" << false << "chromeosKeyman";
-        QTest::newRow("qmk") << "/targets/qmk/keys/0" << false << "qmkKanata";
-        QTest::newRow("kanata") << "/targets/kanata/keys" << false << "qmkKanata";
-        QTest::newRow("hostLayout") << "/targets/hostLayout/characters" << false << "qmkKanata";
-        QTest::newRow("klc") << "/targets/klc/x" << false << "targets";
-        QTest::newRow("dof") << "/targets/dof/board" << false << "targets";
+        QTest::newRow("chromeos") << "/targets/chromeos/x" << false << "chromeos";
+        QTest::newRow("keyman") << "/targets/keyman/x" << false << "keyman";
+        QTest::newRow("qmk") << "/targets/qmk/keys/0" << false << "qmk";
+        QTest::newRow("kanata") << "/targets/kanata/keys" << false << "kanata";
+        QTest::newRow("hostLayout") << "/hostLayout/characters" << false << "hostLayout";
+        QTest::newRow("via") << "/targets/via/vendorId" << false << "via";
+        QTest::newRow("unknown output") << "/targets/other/x" << false << "json";
+        QTest::newRow("klc") << "/targets/klc/x" << false << "klc";
+        QTest::newRow("dof") << "/targets/dof/board" << false << "dof";
         QTest::newRow("other") << "/kbl" << false << "json";
     }
     // The router: each part of the document has one page.
@@ -346,9 +349,11 @@ private slots:
     void navigateCreatesPagesLazily()
     {
         QVERIFY(win->openPath(data("latin-altgr-deadkeys.kbl.json")));
+        QVERIFY(!win->pageIfCreated(QStringLiteral("windows")));
+        QVERIFY(win->showPage(QStringLiteral("windows")));
+        QVERIFY(win->pageIfCreated(QStringLiteral("windows")));
+        QVERIFY(!win->showPage(QStringLiteral("ios"))); // the file does not add iOS: no page
         QVERIFY(!win->pageIfCreated(QStringLiteral("ios")));
-        QVERIFY(win->showPage(QStringLiteral("ios")));
-        QVERIFY(win->pageIfCreated(QStringLiteral("ios")));
         QVERIFY(!win->showPage(QStringLiteral("nosuchpage")));
         const bool deadKeysExisted = win->pageIfCreated(QStringLiteral("deadkeys"));
         doc->navigate(QStringLiteral("/deadKeys/acute"));
@@ -361,10 +366,45 @@ private slots:
         QCOMPARE(stack->currentWidget(), win->pageIfCreated(QStringLiteral("deadkeys")));
         // Clicking a navigation item shows its page.
         auto *nav = win->findChild<QListWidget *>(QStringLiteral("sidebar"));
-        QCOMPARE(nav->count(), 14);
-        nav->setCurrentRow(13);
+        QCOMPARE(nav->count(), 6 + int(Cli::outputs().size()) + 1); // core pages, Host Layout, the outputs, JSON
+        nav->setCurrentRow(nav->count() - 1);
         QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
-        QCOMPARE(nav->item(13)->text(), QStringLiteral("JSON"));
+        QCOMPARE(nav->item(nav->count() - 1)->text(), QStringLiteral("JSON"));
+        QVERIFY(nav->isRowHidden(nav->count() - 3)); // akl: not added
+        QVERIFY(!nav->isRowHidden(nav->count() - 1));
+    }
+
+    // File › New: the core only. The sidebar shows the core pages and JSON, no output and no Host Layout; Add Build
+    // Target… sits under the list; Build, Pin and Export have nothing to act on.
+    void newHasNoTargetPages()
+    {
+        asker->unsavedAnswer = Asker::Unsaved::Discard;
+        action("newAction")->trigger();
+        QVERIFY(doc->loaded());
+        QVERIFY(doc->addedTargets().isEmpty());
+        auto *nav = win->findChild<QListWidget *>(QStringLiteral("sidebar"));
+        QStringList shown;
+        for (int i = 0; i < nav->count(); ++i)
+            if (!nav->isRowHidden(i))
+                shown << nav->item(i)->text();
+        QCOMPARE(shown, (QStringList{QStringLiteral("Keyboard"), QStringLiteral("Touch Layout"), QStringLiteral("Dead Keys"),
+                                     QStringLiteral("Metadata"), QStringLiteral("Behaviour"), QStringLiteral("JSON")}));
+        for (const QVariant &o : Cli::outputs())
+            QVERIFY(!win->showPage(o.toMap().value(QStringLiteral("member")).toString()));
+        QVERIFY(!win->showPage(QStringLiteral("hostLayout")));
+        auto *add = win->findChild<QToolButton *>(QStringLiteral("addTargetButton"));
+        QVERIFY(add && add->isVisible() && add->isEnabled());
+        QVERIFY(add->text().remove(QLatin1Char('&')).startsWith(QLatin1String("Add Build Target")));
+        for (const char *a : {"compileAction", "pinAction", "installerAction", "removeTargetAction"})
+            QVERIFY2(!action(a)->isEnabled(), a);
+        QVERIFY(!win->findChild<QMenu *>(QStringLiteral("exportMenu"))->isEnabled());
+        QVERIFY(!win->findChild<QMenu *>(QStringLiteral("targetMenu"))->isEnabled());
+        // Added (here on the document itself), the page shows; undone, it hides again.
+        QVERIFY(doc->addTarget(QStringLiteral("xkb")));
+        QVERIFY(win->showPage(QStringLiteral("xkb")));
+        doc->undo();
+        QVERIFY(!win->showPage(QStringLiteral("xkb")));
+        QVERIFY(win->currentPageKey() != QLatin1String("xkb"));
     }
 
     // View › Problems Panel shows and hides the panel.

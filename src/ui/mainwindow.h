@@ -45,15 +45,25 @@ public:
                QWidget *parent = nullptr);
     ~MainWindow() override;
 
-    // Opens a layout: a .kbl.json file directly, the formats yakbd converts (.klc, CLDR .xml, .dll) through it.
-    // False when it could not (the reason is in the status bar and an error dialog).
+    // Opens a .kbl.json file of format 0.12; any other file is refused (File › Import reads the other formats, and a
+    // file of an earlier format gets yakbd's message). False when it could not (the reason is in the status bar and
+    // an error dialog).
     bool openPath(const QString &path);
-    // Shows a page by its key (keyboard, touch, deadkeys, metadata, settings, windows, macos, xkb, android, ios,
-    // chromeosKeyman, qmkKanata, targets, json); false for an unknown key.
+    // File › Import: a file of another format (Cli::importFormats) becomes an unsaved document with that format's
+    // output added (and no other), through yakbd convert. An empty path asks for the file.
+    void importFile(const QString &format, const QString &path = {});
+    // Adds an output (Layout › Add Build Target…: one undo step) and shows its page; a build target becomes the
+    // picked one, so the next check lists what it loses.
+    void addTarget(const QString &member);
+    // Removes an output after asking (one undo step).
+    void removeTarget(const QString &member);
+    // Shows a page by its key (keyboard, touch, deadkeys, metadata, settings, hostLayout, an output's member of
+    // `targets` (windows, macos, qmk, ...), json); false for an unknown key or a page the file does not show (an
+    // output it does not add).
     bool showPage(const QString &key);
     // Shows the part of the document a JSON pointer names, on the page that owns it.
     void navigate(const QString &pointer);
-    // The page key that owns a pointer (navigate() shows that page).
+    // The page key that owns a pointer (navigate() shows that page, or the JSON page when the file does not show it).
     static QString pageKeyFor(const QStringList &tokens, bool hasTouch);
     // Build and Build Installer/Archive for the picked target (the dialogs call these; so does --build).
     void buildLayout(const QString &folder);
@@ -97,6 +107,15 @@ private:
     };
 
     void createActions();
+    // Shows the rows of the pages the file has: the core's, Host Layout while the file has one or adds an output that
+    // reads it, and the added outputs.
+    void syncPages();
+    bool pageShown(const QString &key) const;
+    void showAddTarget();
+    void rebuildImportMenu();
+    void rebuildExportMenu();
+    // The refusal of a file that is not format 0.12 (empty: it is): yakbd's own message when it gives one.
+    QString formatRefusal(const QString &path) const;
     void createMenus();
     void createStatusBar();
     QWidget *createEmptyState();
@@ -142,12 +161,13 @@ private:
             *m_paste = nullptr, *m_selectAll = nullptr, *m_prefs = nullptr, *m_validate = nullptr,
             *m_problems = nullptr, *m_about = nullptr, *m_spec = nullptr, *m_cliHelp = nullptr,
             *m_clearRecent = nullptr, *m_pin = nullptr, *m_derive = nullptr, *m_compile = nullptr, *m_installer = nullptr,
-            *m_checkUpdates = nullptr, *m_langIdAuto = nullptr;
+            *m_checkUpdates = nullptr, *m_langIdAuto = nullptr, *m_addTarget = nullptr, *m_removeTarget = nullptr;
     QActionGroup *m_appearance = nullptr;
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_layoutMenu = nullptr;
-    QMenu *m_exportMenu = nullptr; // its actions: export_<format>
+    QMenu *m_importMenu = nullptr; // its actions: import_<format>
+    QMenu *m_exportMenu = nullptr; // its actions: export_<format>, the added formats only
     QMenu *m_targetMenu = nullptr;
     QActionGroup *m_targetGroup = nullptr;
     QTimer *m_validateSoon = nullptr;
@@ -161,6 +181,7 @@ private:
     QLabel *m_layoutName = nullptr;
     QLabel *m_converted = nullptr;
     QListWidget *m_nav = nullptr;
+    QToolButton *m_addTargetButton = nullptr; // under the navigation list: Add Build Target…
     QStackedWidget *m_stack = nullptr;
     QSplitter *m_split = nullptr;
     ProblemsPanel *m_problemsPanel = nullptr;

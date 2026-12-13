@@ -28,7 +28,9 @@
 #include <QCloseEvent>
 #include <QCommandLinkButton>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -131,11 +133,24 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
             syncLayout();
         }
     });
+    // An import is a new, unsaved document (Open Recent lists .kbl.json files only).
     connect(cli, &Cli::imported, this, [this](const QString &source) {
         m_importedFrom = source;
-        m_settings->addRecent(source);
         m_settings->setLastFolder(m_settings->folderOf(source));
         syncDocument();
+        showPage(QStringLiteral("keyboard"));
+    });
+    // A .kps or kbdgen bundle of several layouts: the person picks one.
+    connect(cli, &Cli::importChoice, this, [this](const QString &source, const QStringList &layouts) {
+        QList<Asker::Choice> items;
+        for (const QString &l : layouts)
+            items << Asker::Choice{l, l, {}};
+        m_asker->choose(this, tr("Import from %1").arg(m_settings->fileName(source)),
+                        tr("%1 holds several layouts. Pick the one to import.").arg(m_settings->fileName(source)), items,
+                        tr("Import"), [this](const QString &layout) {
+                            if (!layout.isEmpty())
+                                m_cli->takeImported(layout);
+                        });
     });
     // The report goes stale with every change to the document or the target; a new check follows shortly.
     connect(doc, &KblDocument::changed, this, [this] {
@@ -147,10 +162,16 @@ MainWindow::MainWindow(KblDocument *doc, ReportModel *report, SchemaModel *schem
     connect(cli, &Cli::targetChanged, this, [this] {
         if (m_report->total() > 0)
             m_report->setStale(true);
-        m_validateSoon->start();
+        if (m_doc->loaded()) // closing the file changes the target too: nothing to check then
+            m_validateSoon->start();
         syncLayout();
     });
     connect(cli, &Cli::programChanged, this, &MainWindow::rebuildTargetMenu);
+    connect(cli, &Cli::programChanged, this, &MainWindow::rebuildImportMenu);
+    connect(cli, &Cli::programChanged, this, &MainWindow::rebuildExportMenu);
+    // Adding or removing an output (also by Undo, the JSON page or another file) changes what the menus offer.
+    connect(cli, &Cli::addedTargetsChanged, this, &MainWindow::rebuildTargetMenu);
+    connect(cli, &Cli::addedTargetsChanged, this, &MainWindow::rebuildExportMenu);
     // A check that starts makes a pending one unnecessary.
     connect(cli, &Cli::busyChanged, this, [this] {
         if (m_cli->busy() && m_cli->operation() == QLatin1String("validate"))
@@ -181,24 +202,36 @@ void MainWindow::registerPages()
     addPage(QStringLiteral("deadkeys"), tr("Dead Keys"), [this] { return new DeadKeysPage(m_doc); });
     addPage(QStringLiteral("metadata"), tr("Metadata"), [this] { return FormPage::create(QStringLiteral("metadata"), m_doc, m_schema); });
     addPage(QStringLiteral("settings"), tr("Behaviour"), [this] { return FormPage::create(QStringLiteral("settings"), m_doc, m_schema); });
-    addPage(QStringLiteral("windows"), tr("Windows Target"), [this] {
-        FormPage *p = FormPage::create(QStringLiteral("windows"), m_doc, m_schema);
-        p->addSection(new IndicatorIconSection(m_doc, m_cli, m_report, m_settings, [this]() -> Asker & { return *m_asker; }),
-                      QLatin1String(IndicatorIconSection::pointer));
+    addPage(QStringLiteral("hostLayout"), tr("Host Layout"), [this] {
+        FormPage *p = FormPage::create(QStringLiteral("hostLayout"), m_doc, m_schema);
+        p->addSection(new BoardSection(QStringLiteral("host"), m_doc, m_cli, m_settings, [this]() -> Asker & { return *m_asker; }),
+                      QLatin1String(BoardSection::hostPointer), true);
         return p;
     });
-    addPage(QStringLiteral("macos"), tr("macOS Target"), [this] { return FormPage::create(QStringLiteral("macos"), m_doc, m_schema); });
-    addPage(QStringLiteral("xkb"), tr("Linux Target"), [this] { return FormPage::create(QStringLiteral("xkb"), m_doc, m_schema); });
-    addPage(QStringLiteral("android"), tr("Android Target"), [this] { return FormPage::create(QStringLiteral("android"), m_doc, m_schema); });
-    addPage(QStringLiteral("ios"), tr("iOS Target"), [this] { return FormPage::create(QStringLiteral("ios"), m_doc, m_schema); });
-    addPage(QStringLiteral("chromeosKeyman"), tr("ChromeOS, Keyman"), [this] { return FormPage::create(QStringLiteral("chromeosKeyman"), m_doc, m_schema); });
-    addPage(QStringLiteral("qmkKanata"), tr("QMK, Kanata"), [this] {
-        FormPage *p = FormPage::create(QStringLiteral("qmkKanata"), m_doc, m_schema);
-        p->addSection(new BoardSection(m_doc, m_cli, m_settings, [this]() -> Asker & { return *m_asker; }),
-                      QLatin1String(BoardSection::pointer), true);
-        return p;
-    });
-    addPage(QStringLiteral("targets"), tr("Other Targets"), [this] { return FormPage::create(QStringLiteral("targets"), m_doc, m_schema); });
+    // One page per output (SPEC §16), shown while the file adds it; each ends with its Remove button.
+    for (const QVariant &v : Cli::outputs()) {
+        const QString member = v.toMap().value(QStringLiteral("member")).toString();
+        addPage(member, v.toMap().value(QStringLiteral("label")).toString(), [this, member] {
+            FormPage *p = FormPage::create(member, m_doc, m_schema);
+            if (member == QLatin1String("windows"))
+                p->addSection(new IndicatorIconSection(m_doc, m_cli, m_report, m_settings, [this]() -> Asker & { return *m_asker; }),
+                              QLatin1String(IndicatorIconSection::pointer));
+            if (member == QLatin1String("qmk"))
+                p->addSection(new BoardSection(QStringLiteral("board"), m_doc, m_cli, m_settings, [this]() -> Asker & { return *m_asker; }),
+                              QLatin1String(BoardSection::pointer), true);
+            auto *remove = new QPushButton(tr("Remove Target…"));
+            remove->setAccessibleName(tr("Remove %1").arg(m_cli->targetLabel(member)));
+            remove->setObjectName(QStringLiteral("removeTarget"));
+            connect(remove, &QPushButton::clicked, this, [this, member] { removeTarget(member); });
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 12, 0, 0);
+            h->addWidget(remove);
+            h->addStretch(1);
+            p->addFooter(row);
+            return p;
+        });
+    }
     addPage(QStringLiteral("json"), tr("JSON"), [this] { return new JsonPage(m_doc, m_schema); });
 }
 
@@ -229,7 +262,8 @@ void MainWindow::orderTabs()
 {
     QList<QWidget *> order;
     for (QWidget *root : {static_cast<QWidget *>(m_updateBar), m_empty, static_cast<QWidget *>(m_nav),
-                          static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_problemsPanel)}) {
+                          static_cast<QWidget *>(m_addTargetButton), static_cast<QWidget *>(m_stack),
+                          static_cast<QWidget *>(m_problemsPanel)}) {
         if (!root)
             continue;
         if ((root->focusPolicy() & Qt::TabFocus) && !order.contains(root))
@@ -253,7 +287,7 @@ Page *MainWindow::pageIfCreated(const QString &key) const
 
 QString MainWindow::currentPageKey() const
 {
-    const int row = m_nav->currentRow();
+    const int row = m_nav ? m_nav->currentRow() : -1; // no list yet while the menus are made
     return row >= 0 && row < int(m_pages.size()) ? m_pages[size_t(row)].key : QString();
 }
 
@@ -261,6 +295,8 @@ bool MainWindow::showPage(const QString &key)
 {
     for (int i = 0; i < int(m_pages.size()); ++i)
         if (m_pages[size_t(i)].key == key) {
+            if (m_nav->isRowHidden(i))
+                return false;
             m_nav->setCurrentRow(i);
             return true;
         }
@@ -278,18 +314,12 @@ QString MainWindow::pageKeyFor(const QStringList &t, bool hasTouch)
         return QStringLiteral("deadkeys");
     if (first == QLatin1String("metadata") || first == QLatin1String("settings"))
         return first;
-    if (first == QLatin1String("targets")) {
-        if (second == QLatin1String("windows") || second == QLatin1String("macos") || second == QLatin1String("xkb")
-            || second == QLatin1String("ios"))
-            return second;
-        if (second == QLatin1String("android") || second == QLatin1String("androidime"))
-            return QStringLiteral("android");
-        if (second == QLatin1String("chromeos") || second == QLatin1String("keyman"))
-            return QStringLiteral("chromeosKeyman");
-        if (second == QLatin1String("qmk") || second == QLatin1String("kanata") || second == QLatin1String("hostLayout"))
-            return QStringLiteral("qmkKanata");
-        return QStringLiteral("targets");
-    }
+    if (first == QLatin1String("hostLayout"))
+        return first;
+    if (first == QLatin1String("targets"))
+        for (const QVariant &v : Cli::outputs())
+            if (v.toMap().value(QStringLiteral("member")).toString() == second)
+                return second;
     return QStringLiteral("json");
 }
 
@@ -298,7 +328,9 @@ void MainWindow::navigate(const QString &pointer)
     const QStringList tokens = m_doc->splitPointer(pointer);
     if (tokens.isEmpty())
         return;
-    const QString key = pageKeyFor(tokens, m_doc->exists(QStringLiteral("/touch")));
+    QString key = pageKeyFor(tokens, m_doc->exists(QStringLiteral("/touch")));
+    if (!pageShown(key))
+        key = QStringLiteral("json"); // an output the file does not add: the JSON page shows what is there
     showPage(key);
     if (Page *p = pageIfCreated(key))
         p->select(pointer);
@@ -382,6 +414,12 @@ void MainWindow::createActions()
         m_cli->validate();
     });
     m_validate->setShortcut(QKeySequence(Qt::Key_F7));
+    m_addTarget = make(tr("&Add Build Target…"), QStringLiteral("addTargetAction"), [this] { showAddTarget(); });
+    m_removeTarget = make(tr("&Remove Target…"), QStringLiteral("removeTargetAction"), [this] {
+        const QString key = currentPageKey();
+        if (m_doc->hasTarget(key))
+            removeTarget(key);
+    });
 
     m_spec = make(tr("Format &Specification"), QStringLiteral("specAction"), [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/yakbd/kbl-spec/blob/main/SPEC.md")));
@@ -407,15 +445,12 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(m_save);
     file->addAction(m_saveAs);
+    m_importMenu = file->addMenu(tr("&Import"));
+    m_importMenu->setObjectName(QStringLiteral("importMenu"));
     m_exportMenu = file->addMenu(tr("&Export"));
     m_exportMenu->setObjectName(QStringLiteral("exportMenu"));
-    for (const QVariant &v : Cli::exportFormats()) {
-        const QVariantMap e = v.toMap();
-        const QString format = e.value(QStringLiteral("format")).toString();
-        auto *a = m_exportMenu->addAction(tr("%1 (%2)…").arg(e.value(QStringLiteral("label")).toString(), e.value(QStringLiteral("suffix")).toString()));
-        a->setObjectName(QStringLiteral("export_") + format);
-        connect(a, &QAction::triggered, this, [this, format] { exportAs(format); });
-    }
+    rebuildImportMenu();
+    rebuildExportMenu();
     file->addSeparator();
     file->addAction(m_close);
     file->addSeparator();
@@ -445,6 +480,8 @@ void MainWindow::createMenus()
     m_layoutMenu->setObjectName(QStringLiteral("layoutMenu"));
     m_targetMenu = m_layoutMenu->addMenu(tr("&Target"));
     m_targetMenu->setObjectName(QStringLiteral("targetMenu"));
+    m_layoutMenu->addAction(m_addTarget);
+    m_layoutMenu->addAction(m_removeTarget);
     m_layoutMenu->addSeparator();
     m_layoutMenu->addAction(m_validate);
     m_layoutMenu->addAction(m_pin);
@@ -463,6 +500,43 @@ void MainWindow::createMenus()
     help->addAction(m_about);
     if (!ui::installWindowChrome(this, m_menuBar))
         setMenuBar(m_menuBar);
+}
+
+void MainWindow::rebuildImportMenu()
+{
+    // The formats this yakbd reads, each through its own dialog (a kbdgen bundle is a folder, an XKB symbols file has
+    // no suffix).
+    m_importMenu->clear();
+    for (const QVariant &v : m_cli->importFormats()) {
+        const QVariantMap f = v.toMap();
+        const QString format = f.value(QStringLiteral("format")).toString();
+        const QString suffix = f.value(QStringLiteral("suffix")).toString();
+        const QString label = f.value(QStringLiteral("label")).toString();
+        auto *a = m_importMenu->addAction(format == QLatin1String("qmk") || suffix.isEmpty() ? tr("%1…").arg(label)
+                                                                                                 : tr("%1 (%2)…").arg(label, suffix));
+        a->setObjectName(QStringLiteral("import_") + format);
+        connect(a, &QAction::triggered, this, [this, format] { guard([this, format] { importFile(format); }); });
+    }
+    m_importMenu->setEnabled(!m_importMenu->isEmpty());
+}
+
+void MainWindow::rebuildExportMenu()
+{
+    // The formats the file adds (Layout › Add Build Target…), that this yakbd writes.
+    m_exportMenu->clear();
+    for (const QVariant &v : m_cli->exportFormats()) {
+        const QVariantMap e = v.toMap();
+        if (!e.value(QStringLiteral("added")).toBool())
+            continue;
+        const QString format = e.value(QStringLiteral("format")).toString();
+        const QString suffix = e.value(QStringLiteral("suffix")).toString();
+        auto *a = m_exportMenu->addAction(e.value(QStringLiteral("folder")).toBool() || suffix.isEmpty()
+                                              ? tr("%1…").arg(e.value(QStringLiteral("label")).toString())
+                                              : tr("%1 (%2)…").arg(e.value(QStringLiteral("label")).toString(), suffix));
+        a->setObjectName(QStringLiteral("export_") + format);
+        connect(a, &QAction::triggered, this, [this, format] { exportAs(format); });
+    }
+    syncLayout();
 }
 
 void MainWindow::rebuildRecentMenu()
@@ -519,9 +593,10 @@ QWidget *MainWindow::createEmptyState()
     auto *title = new QLabel(tr("No layout open"), column);
     title->setFont(ui::font(ui::Title));
     v->addWidget(title);
-    auto *text = new QLabel(tr("Open a .kbl.json layout, or an MSKLC .klc file, a CLDR keyboard, a Windows layout DLL, "
-                               "a QMK keymap.json, a .dof or an akl.gg .jsonc file to convert it. New starts from a "
-                               "small QWERTY template."), column);
+    auto *text = new QLabel(tr("Open a .kbl.json layout, or start a new one from a small QWERTY template. File › Import "
+                               "converts a layout of another format. A layout holds the keys, layers and behaviour; "
+                               "the targets it builds for are added to it one by one (Layout › Add Build Target…)."),
+                            column);
     text->setWordWrap(true);
     v->addWidget(text);
     auto *buttons = new QHBoxLayout;
@@ -626,6 +701,15 @@ QWidget *MainWindow::createEditor()
     for (const PageEntry &e : m_pages)
         m_nav->addItem(new QListWidgetItem(ui::icon(ui::pageIconName(e.key)), e.title));
     sv->addWidget(m_nav, 1);
+    // Below the pages: the way to add an output, always in view.
+    m_addTargetButton = new QToolButton(side);
+    m_addTargetButton->setObjectName(QStringLiteral("addTargetButton"));
+    m_addTargetButton->setDefaultAction(m_addTarget);
+    m_addTargetButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_addTargetButton->setAutoRaise(true);
+    m_addTargetButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_addTargetButton->setFocusPolicy(Qt::StrongFocus);
+    sv->addWidget(m_addTargetButton);
     side->setMinimumWidth(156);
     side->setMaximumWidth(260);
 
@@ -678,6 +762,7 @@ QWidget *MainWindow::createEditor()
             m_stack->setCurrentWidget(p);
             orderTabs();
         }
+        syncLayout(); // Remove Target follows the page shown
     });
     m_nav->setCurrentRow(0);
     return editor;
@@ -709,7 +794,47 @@ void MainWindow::syncDocument()
     }
     for (QAction *a : {m_save, m_saveAs, m_close})
         a->setEnabled(loaded);
+    syncPages();
     syncLayout();
+}
+
+bool MainWindow::pageShown(const QString &key) const
+{
+    if (key == QLatin1String("hostLayout")) {
+        if (m_doc->exists(QStringLiteral("/hostLayout")))
+            return true;
+        for (const char *m : {"qmk", "via", "vial", "kanata"})
+            if (m_doc->hasTarget(QLatin1String(m)))
+                return true;
+        return false;
+    }
+    for (const QVariant &v : Cli::outputs())
+        if (v.toMap().value(QStringLiteral("member")).toString() == key)
+            return m_doc->hasTarget(key);
+    return true; // a page of the core
+}
+
+void MainWindow::syncPages()
+{
+    if (!m_nav)
+        return;
+    bool changed = false;
+    for (int i = 0; i < int(m_pages.size()); ++i) {
+        const bool hide = !pageShown(m_pages[size_t(i)].key);
+        if (m_nav->isRowHidden(i) != hide) {
+            m_nav->setRowHidden(i, hide);
+            changed = true;
+        }
+    }
+    // The page shown went (its output removed, another file): the nearest shown page above it.
+    int row = m_nav->currentRow();
+    if (row >= 0 && m_nav->isRowHidden(row)) {
+        while (row > 0 && m_nav->isRowHidden(row))
+            --row;
+        m_nav->setCurrentRow(row);
+    }
+    if (changed)
+        orderTabs();
 }
 
 void MainWindow::syncUndo()
@@ -787,20 +912,17 @@ void MainWindow::noteUnknownLanguage()
 
 bool MainWindow::openPath(const QString &path)
 {
-    if (Cli::needsImport(path)) {
-        if (!m_cli->available()) {
-            const QString why = tr("Opening %1 needs the yakbd tool: %2").arg(m_settings->fileName(path), m_cli->problem());
-            status(why);
-            m_asker->error(this, why);
-            return false;
-        }
-        if (Cli::isQmkKeymap(path)) {
-            importKeymap(path);
-            return true;
-        }
-        m_report->clear();
-        status(tr("Converting %1…").arg(m_settings->fileName(path)));
-        return m_cli->importLayout(path);
+    const QString name = m_settings->fileName(path);
+    QString why;
+    if (!Cli::isKblFile(path))
+        why = tr("%1 is not a .kbl.json file. Open reads .kbl.json files; File › Import converts a layout of another "
+                 "format.").arg(name);
+    else if (QFileInfo(path).isFile())
+        why = formatRefusal(path);
+    if (!why.isEmpty()) {
+        status(why);
+        m_asker->error(this, why);
+        return false;
     }
     if (!m_doc->open(path)) {
         status(m_doc->lastError());
@@ -817,6 +939,115 @@ bool MainWindow::openPath(const QString &path)
     return true;
 }
 
+QString MainWindow::formatRefusal(const QString &path) const
+{
+    // The editor reads format 0.12 only (SPEC §1.1). A file of another `kbl` gets the message yakbd gives for it (the
+    // report's error at /kbl), else the editor's own.
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return {}; // KblDocument::open says why
+    const QJsonValue kbl = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("kbl"));
+    if (!kbl.isString() || SchemaModel::versions().contains(kbl.toString()))
+        return {}; // not JSON or no version: the document and the checks say what is wrong
+    const QString cli = m_cli->formatMessage(path);
+    return cli.isEmpty() ? tr("%1 is format %2. This editor reads format %3 only.")
+                               .arg(m_settings->fileName(path), kbl.toString(), SchemaModel::versions().join(QStringLiteral(", ")))
+                         : tr("%1: %2").arg(m_settings->fileName(path), cli);
+}
+
+void MainWindow::importFile(const QString &format, const QString &path)
+{
+    if (!m_cli->available()) {
+        const QString why = tr("Importing needs the yakbd tool: %1").arg(m_cli->problem());
+        status(why);
+        m_asker->error(this, why);
+        return;
+    }
+    const QVariantMap f = m_cli->format(format);
+    if (path.isEmpty()) {
+        QString label;
+        for (const QVariant &v : m_cli->importFormats())
+            if (v.toMap().value(QStringLiteral("format")).toString() == format)
+                label = v.toMap().value(QStringLiteral("label")).toString();
+        auto then = [this, format](const QString &picked) {
+            if (!picked.isEmpty())
+                importFile(format, picked);
+        };
+        const QString title = tr("Import %1").arg(label);
+        const QString start = m_settings->startFolder(QStringLiteral("open"));
+        if (f.value(QStringLiteral("folder")).toBool()) {
+            m_asker->folder(this, title, start, then);
+            return;
+        }
+        const QString suffix = f.value(QStringLiteral("suffix")).toString();
+        QStringList filters;
+        if (format == QLatin1String("qmk"))
+            filters << tr("QMK keymaps (keymap.json *.keymap.json)");
+        else if (!suffix.isEmpty())
+            filters << QStringLiteral("%1 (*%2)").arg(label, suffix);
+        filters << tr("All files (*)");
+        m_asker->openFile(this, title, start, filters, then);
+        return;
+    }
+    m_settings->setLastFolder(m_settings->folderOf(path));
+    if (format == QLatin1String("qmk")) {
+        importKeymap(path);
+        return;
+    }
+    m_report->clear();
+    status(tr("Converting %1…").arg(m_settings->fileName(path)));
+    m_cli->importLayout(path, false, {}, format);
+}
+
+void MainWindow::showAddTarget()
+{
+    if (!m_doc->loaded())
+        return;
+    QList<Asker::Choice> items;
+    for (const QVariant &v : Cli::outputs()) {
+        const QVariantMap o = v.toMap();
+        const QString member = o.value(QStringLiteral("member")).toString();
+        if (!m_doc->hasTarget(member))
+            items << Asker::Choice{member, o.value(QStringLiteral("label")).toString(), o.value(QStringLiteral("needs")).toString()};
+    }
+    if (items.isEmpty()) {
+        status(tr("The layout adds every output already"));
+        return;
+    }
+    m_asker->choose(this, tr("Add Build Target"),
+                    tr("Each target is a translation of the layout: it loses what the target cannot express (Problems "
+                       "lists it) and has settings of its own."),
+                    items, tr("Add"), [this](const QString &member) {
+                        if (!member.isEmpty())
+                            addTarget(member);
+                    });
+}
+
+void MainWindow::addTarget(const QString &member)
+{
+    const QString label = m_cli->targetLabel(member);
+    if (!m_doc->addTarget(member, tr("Add %1").arg(label)))
+        return;
+    showPage(member);
+    if (Cli::isBuildTarget(member) && m_cli->hasTarget(member))
+        m_cli->setTarget(member); // the next check is for it: Problems lists what it loses
+    status(tr("Added %1; its page holds its settings").arg(label));
+}
+
+void MainWindow::removeTarget(const QString &member)
+{
+    if (!m_doc->hasTarget(member))
+        return;
+    const QString label = m_cli->targetLabel(member);
+    m_asker->confirm(this, tr("Remove Target"),
+                     tr("Remove %1 from the layout? Its settings are deleted from the file (Edit › Undo brings them "
+                        "back).").arg(label),
+                     tr("Remove"), [this, member, label](bool yes) {
+                         if (yes && m_doc->removeTarget(member, tr("Remove %1").arg(label)))
+                             status(tr("Removed %1").arg(label));
+                     });
+}
+
 void MainWindow::openRecent(const QString &path)
 {
     guard([this, path] { openPath(path); });
@@ -824,15 +1055,7 @@ void MainWindow::openRecent(const QString &path)
 
 void MainWindow::showOpenDialog()
 {
-    static const QStringList filters{tr("Keyboard layouts (*.kbl.json *.json *.klc *.xml *.dll *.dof *.jsonc)"),
-                                     tr("YAKBD layouts (*.kbl.json)"),
-                                     tr("MSKLC source files (*.klc)"),
-                                     tr("CLDR keyboards (*.xml)"),
-                                     tr("Windows layout DLLs (*.dll)"),
-                                     tr("QMK keymaps (keymap.json *.keymap.json)"),
-                                     tr("dof layouts (*.dof)"),
-                                     tr("akl.gg layouts (*.jsonc)"),
-                                     tr("All files (*)")};
+    static const QStringList filters{tr("YAKBD layouts (*.kbl.json *.kbl*.json)")};
     m_asker->openFile(this, tr("Open Layout"), m_settings->startFolder(QStringLiteral("open")), filters, [this](const QString &path) {
         if (!path.isEmpty())
             openPath(path);
@@ -853,7 +1076,7 @@ void MainWindow::importKeymap(const QString &path)
                           auto run = [this, path](const QStringList &args) {
                               m_report->clear();
                               status(tr("Converting %1…").arg(m_settings->fileName(path)));
-                              m_cli->importLayout(path, false, args);
+                              m_cli->importLayout(path, false, args, QStringLiteral("qmk"));
                           };
                           if (board.toLower().endsWith(QLatin1String(".kbl.json"))) {
                               run(extra);
@@ -872,12 +1095,24 @@ void MainWindow::importKeymap(const QString &path)
 void MainWindow::exportAs(const QString &format)
 {
     QVariantMap info;
-    for (const QVariant &v : Cli::exportFormats())
+    for (const QVariant &v : m_cli->exportFormats())
         if (v.toMap().value(QStringLiteral("format")).toString() == format)
             info = v.toMap();
     const QString suffix = info.value(QStringLiteral("suffix")).toString();
     QString base = m_doc->fileNameForCli();
     base.chop(int(qstrlen(".kbl.json")));
+    if (info.value(QStringLiteral("folder")).toBool()) {
+        // A kbdgen bundle is a folder: a new one named after the layout, inside the folder picked.
+        m_asker->folder(this, tr("Folder for the %1").arg(info.value(QStringLiteral("label")).toString()),
+                        m_settings->startFolder(QStringLiteral("export")), [this, format, base, suffix](const QString &folder) {
+                            if (folder.isEmpty())
+                                return;
+                            m_settings->setOutputFolder(QStringLiteral("export"), folder);
+                            m_problems->setChecked(true);
+                            m_cli->exportLayout(format, QDir(folder).filePath(base + suffix));
+                        });
+        return;
+    }
     m_asker->saveFile(this, tr("Export %1 As").arg(info.value(QStringLiteral("label")).toString()),
                       m_settings->startFolder(QStringLiteral("export")) + QLatin1Char('/') + base + suffix,
                       {QStringLiteral("%1 (*%2)").arg(info.value(QStringLiteral("filter")).toString(), suffix), tr("All files (*)")},
@@ -896,7 +1131,8 @@ void MainWindow::newLayout()
     m_report->clear();
     m_importedFrom.clear();
     syncDocument();
-    status(tr("New layout from the template; choose Save As to name it"));
+    showPage(QStringLiteral("keyboard"));
+    status(tr("New layout from the template, with no target yet (Layout › Add Build Target…); choose Save As to name it"));
     m_validateSoon->start();
 }
 
@@ -1097,7 +1333,7 @@ void MainWindow::rebuildTargetMenu()
         return;
     m_targetMenu->clear();
     qDeleteAll(m_targetGroup->actions());
-    for (const QVariant &v : m_cli->targets()) {
+    for (const QVariant &v : m_cli->addedTargets()) {
         const QVariantMap t = v.toMap();
         const QString name = t.value(QStringLiteral("name")).toString();
         auto *a = new QAction(t.value(QStringLiteral("label")).toString(), m_targetGroup);
@@ -1115,18 +1351,22 @@ void MainWindow::syncLayout()
 {
     if (!m_pin)
         return;
+    // Build, Pin and Build Installer act on the picked target among the file's added build targets; none: off.
     const QVariantMap info = m_cli->targetInfo();
-    const QString label = info.value(QStringLiteral("label")).toString().isEmpty() ? tr("Windows")
-                                                                                   : info.value(QStringLiteral("label")).toString();
+    const QString label = info.value(QStringLiteral("label")).toString();
+    const bool none = m_cli->target().isEmpty();
     const bool windows = m_cli->target() == QLatin1String("windows");
-    m_pin->setText(tr("&Pin %1 Defaults").arg(label));
-    m_compile->setText(windows ? tr("&Build Layout DLLs…") : tr("&Build %1 Layout…").arg(label));
-    m_installer->setText(windows ? tr("Build &Installer…") : tr("Build %1 &Archive…").arg(label));
+    m_pin->setText(none ? tr("&Pin Defaults") : tr("&Pin %1 Defaults").arg(label));
+    m_compile->setText(none ? tr("&Build Layout…") : windows ? tr("&Build Layout DLLs…") : tr("&Build %1 Layout…").arg(label));
+    m_installer->setText(none ? tr("Build &Installer or Archive…") : windows ? tr("Build &Installer…") : tr("Build %1 &Archive…").arg(label));
+    const QString why = none && m_doc->loaded() ? tr("The layout adds no build target yet: Layout › Add Build Target…") : QString();
+    for (QAction *a : {m_pin, m_compile, m_installer})
+        a->setToolTip(why);
     const bool can = m_doc->loaded() && m_cli->available() && !m_cli->busy();
     m_validate->setEnabled(can);
-    m_compile->setEnabled(can);
-    m_pin->setEnabled(can && info.value(QStringLiteral("pin"), true).toBool());
-    m_installer->setEnabled(can && info.value(QStringLiteral("installer"), true).toBool());
+    m_compile->setEnabled(can && !none);
+    m_pin->setEnabled(can && !none && info.value(QStringLiteral("pin"), true).toBool());
+    m_installer->setEnabled(can && !none && info.value(QStringLiteral("installer"), true).toBool());
     m_derive->setEnabled(can && !m_cli->deriveTarget().isEmpty() && !m_doc->exists(QStringLiteral("/touch"))
                          && m_doc->countAt(QStringLiteral("/hardware/layers")) > 0);
     // Not off while a check runs: the import waits for it.
@@ -1134,9 +1374,17 @@ void MainWindow::syncLayout()
                              && m_report->hasNote());
     for (QAction *a : m_targetGroup->actions())
         a->setChecked(a->data().toString() == m_cli->target());
-    // The export formats came with the qmk target (format 0.8).
+    if (m_targetMenu)
+        m_targetMenu->setEnabled(!m_targetGroup->actions().isEmpty());
+    m_addTarget->setEnabled(m_doc->loaded());
+    const QString page = currentPageKey();
+    const bool removable = m_doc->loaded() && m_doc->hasTarget(page);
+    m_removeTarget->setEnabled(removable);
+    m_removeTarget->setText(removable ? tr("&Remove %1…").arg(m_cli->targetLabel(page)) : tr("&Remove Target…"));
     if (m_exportMenu)
-        m_exportMenu->setEnabled(can && m_cli->hasTarget(QStringLiteral("qmk")));
+        m_exportMenu->setEnabled(can && !m_exportMenu->isEmpty());
+    if (m_importMenu)
+        m_importMenu->setEnabled(m_cli->available() && !m_cli->busy() && !m_importMenu->isEmpty());
 }
 
 void MainWindow::build()

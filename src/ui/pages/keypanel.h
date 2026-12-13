@@ -67,6 +67,7 @@ private:
     QLabel *m_title, *m_notDeclared, *m_layerHeading, *m_jsonNote, *m_textLabel, *m_cpLabel, *m_refLabel, *m_refNote;
     QComboBox *m_kind, *m_ref, *m_finger;
     QLabel *m_fingerLabel;
+    QLabel *m_nameLabel; // the Windows key name: shown while the file adds the Windows output
     QPushButton *m_showJson, *m_openDeadKey;
     QLineEdit *m_text, *m_cp, *m_scan, *m_name;
     QAction *m_cpWarning;

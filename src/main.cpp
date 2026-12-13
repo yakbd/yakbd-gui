@@ -102,15 +102,28 @@ static int selfTest(const QString &file, const QString &target)
     }
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
-    const QStringList pick = target == QLatin1String("windows") ? QStringList{QStringLiteral("-windows")}
-                                                                : QStringList{QStringLiteral("-target"), target};
+    // Without --target: the file's one added build target; a file that adds none is checked for its core.
+    QString checked = target;
+    if (checked.isEmpty()) {
+        QStringList builds;
+        for (const QString &m : again.addedTargets())
+            if (Cli::isBuildTarget(m))
+                builds << m;
+        if (builds.size() > 1) {
+            say(QStringLiteral("FAIL the file adds several build targets (%1): name one with --target").arg(builds.join(QStringLiteral(", "))));
+            return 1;
+        }
+        checked = builds.value(0);
+    }
+    const QStringList pick = checked.isEmpty() ? QStringList() : QStringList{QStringLiteral("-target"), checked};
     p.start(program, QStringList{QStringLiteral("validate")} + pick + QStringList{QStringLiteral("-q"), out});
     p.waitForFinished(60000);
     if (p.exitCode() != 0) {
         say(QStringLiteral("FAIL yakbd validate: ") + QString::fromUtf8(p.readAll()));
         return 1;
     }
-    say(QStringLiteral("ok   yakbd %1 (%2) validates the saved file for %3").arg(version, QDir::toNativeSeparators(program), target));
+    say(QStringLiteral("ok   yakbd %1 (%2) validates the saved file for %3")
+            .arg(version, QDir::toNativeSeparators(program), checked.isEmpty() ? QStringLiteral("its core") : checked));
     say(QStringLiteral("PASS"));
     return 0;
 }
@@ -131,9 +144,10 @@ static bool buildCheck(MainWindow *win, Cli *cli, KblDocument *doc, ReportModel 
                        const QString &file, const QString &requested)
 {
     const QString target = cli->target();
-    if (!requested.isEmpty() && requested != target) {
-        std::printf("check target %s FAIL the yakbd tool (%s) has no target %s\n", qPrintable(requested),
-                    qPrintable(cli->available() ? cli->version() : cli->problem()), qPrintable(requested));
+    if (target.isEmpty() || (!requested.isEmpty() && requested != target)) {
+        std::printf("check target %s FAIL the file does not add it, or the yakbd tool (%s) has no such target\n",
+                    qPrintable(requested.isEmpty() ? QStringLiteral("(none)") : requested),
+                    qPrintable(cli->available() ? cli->version() : cli->problem()));
         return false;
     }
     const QString outDir = QDir(dir).filePath(target);
@@ -199,7 +213,7 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--self-test") == 0) {
             QCoreApplication core(argc, argv);
             const QStringList args = core.arguments();
-            QString file, target = QStringLiteral("windows");
+            QString file, target;
             for (int j = 1; j < args.size(); ++j)
                 if (args[j] == QLatin1String("--target") && j + 1 < args.size())
                     target = args[++j];
@@ -228,14 +242,14 @@ int main(int argc, char *argv[])
     QCommandLineOption grab(QStringLiteral("grab"), QStringLiteral("Save a screenshot of the window to FILE and quit."), QStringLiteral("file"));
     QCommandLineOption grabDelay(QStringLiteral("grab-delay"), QStringLiteral("Milliseconds before --grab (default 1500)."), QStringLiteral("ms"), QStringLiteral("1500"));
     QCommandLineOption appearance(QStringLiteral("appearance"), QStringLiteral("system, light or dark for this run."), QStringLiteral("mode"));
-    QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Page to show: keyboard, deadkeys, metadata, settings, windows, macos, xkb, android, ios, chromeosKeyman, qmkKanata, targets, json, touch."), QStringLiteral("page"));
+    QCommandLineOption page(QStringLiteral("page"), QStringLiteral("Page to show: keyboard, touch, deadkeys, metadata, settings, hostLayout, json, or an output the file adds by its member of targets (windows, macos, xkb, android, androidime, ios, chromeos, keyman, qmk, kanata, klc, cldr, via, vial, dof, akl, kbdgen)."), QStringLiteral("page"));
     QCommandLineOption select(QStringLiteral("select"), QStringLiteral("JSON Pointer to show, as the Problems panel does."), QStringLiteral("pointer"));
     QCommandLineOption size(QStringLiteral("size"), QStringLiteral("Window size WxH."), QStringLiteral("size"));
     QCommandLineOption validate(QStringLiteral("validate"), QStringLiteral("Run yakbd validate after opening."));
     QCommandLineOption selfTestOpt(QStringLiteral("self-test"), QStringLiteral("Open FILE, edit, save, reopen and validate it without a window."));
     QCommandLineOption noSettings(QStringLiteral("no-settings"), QStringLiteral("Do not read or write saved preferences."));
     QCommandLineOption openDialog(QStringLiteral("show-open-dialog"), QStringLiteral("Show the Open dialog after start (for checks of the native dialog)."));
-    QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for: windows, macos, xkb, android, androidime, ios, chromeos, keyman, qmk, kanata (as Layout › Target; with --self-test, the target it validates for)."), QStringLiteral("name"));
+    QCommandLineOption targetOpt(QStringLiteral("target"), QStringLiteral("Target to validate and build for, among those the file adds: windows, macos, xkb, android, androidime, ios, chromeos, keyman, qmk, kanata (as Layout › Target; with --self-test, the target it validates for; without it, the file's one added build target, or its core when it adds none)."), QStringLiteral("name"));
     QCommandLineOption buildOpt(QStringLiteral("build"), QStringLiteral("Validate, build and build the installer or archive for the target into DIR, save the unedited layout there, print one line per step and quit."), QStringLiteral("dir"));
     QCommandLineOption checkUpdates(QStringLiteral("check-updates"), QStringLiteral("Check for updates after start, as Help › Check for Updates… does."));
     QCommandLineOption picker(QStringLiteral("picker"), QStringLiteral("Open the character picker with QUERY for the selected key's Code points (with --grab: also FILE-picker.png)."), QStringLiteral("query"));

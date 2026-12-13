@@ -1,5 +1,5 @@
-// The Windows Target page's "Taskbar icon" section (targets.windows.indicatorIcon, format 0.5): the CLI makes the
-// icon, the section stores it in one undo step (raising a 0.4 file to 0.5), shows the CLI's warnings, a preview from
+// The Windows page's "Taskbar icon" section (targets.windows.indicatorIcon): the CLI makes the
+// icon, the section stores it in one undo step, shows the CLI's warnings, a preview from
 // the frame Windows picks at each scaling, the placement (the default removes the member), Save and Remove.
 #include "appsettings.h"
 #include "cli.h"
@@ -289,7 +289,7 @@ private slots:
         QCOMPARE(combo->currentIndex(), 0);
     }
 
-    // Save icon as writes the .ico the file holds; Remove takes indicatorIcon out and leaves "kbl" as it is.
+    // Save icon as writes the .ico the file holds; Remove takes indicatorIcon out.
     void saveAndRemove()
     {
         QVERIFY(openFile(data("indicator-icon.kbl.json")));
@@ -301,7 +301,6 @@ private slots:
         section()->findChild<QPushButton *>(QStringLiteral("indicatorIconRemove"))->click();
         QVERIFY(!doc->exists(QStringLiteral("/targets/windows/indicatorIcon")));
         QVERIFY(doc->exists(QStringLiteral("/targets/windows/registration")));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.5"));
         QCOMPARE(steps(), before + 1);
     }
 
@@ -331,10 +330,10 @@ private slots:
         QCOMPARE(doc->bytes(), original);
     }
 
-    // A PNG in a 0.4 file: the CLI's icon, "kbl" and "$schema" raised to 0.5, one undo step that undoes to the same
+    // A PNG: the CLI's icon, one undo step that undoes to the same
     // bytes; the CLI's warnings (not square, small) in the section and the Problems panel while the icon is the one
     // they are about, also after a check.
-    void choosePngRaisesTo05()
+    void choosePng()
     {
         if (!cliIcon)
             QSKIP("this yakbd has no `icon` command (yakbd 0.8.0 and later)");
@@ -343,14 +342,11 @@ private slots:
         QVERIFY(runChoose(png("wide.png", 60, 40)));
         QCOMPARE(steps(), 1);
         QCOMPARE(doc->undoText(), QStringLiteral("Set taskbar icon"));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.5"));
-        QCOMPARE(doc->valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.5")));
-        QCOMPARE(schema->version(), QStringLiteral("0.5"));
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
         const QByteArray icon = QByteArray::fromBase64(doc->valueAt(ico).toString().toLatin1());
         QVERIFY(icon.startsWith(QByteArray("\0\0\1\0", 4)));
         QVERIFY(!doc->exists(placement)); // the default
         const QString msg = section()->message();
-        QVERIFY2(msg.contains(QStringLiteral("format 0.5")), qPrintable(msg));
         QVERIFY2(msg.count(QStringLiteral("Warning: ")) == 2, qPrintable(msg));
         std::vector<ReportEntry> entries = iconEntries();
         QCOMPARE(int(entries.size()), 2);
@@ -373,19 +369,16 @@ private slots:
         // Undo: the bytes as opened, no warnings; redo brings both back.
         doc->undo();
         QCOMPARE(doc->bytes(), original);
-        QCOMPARE(schema->version(), QStringLiteral("0.4"));
         QVERIFY(iconEntries().empty());
         QVERIFY(!section()->message().contains(QStringLiteral("Warning")));
         doc->redo();
         QCOMPARE(int(iconEntries().size()), 2);
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.5"));
-        // Remove keeps 0.5 and drops the warnings.
+        // Remove drops the warnings.
         section()->findChild<QPushButton *>(QStringLiteral("indicatorIconRemove"))->click();
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.5"));
         QVERIFY(iconEntries().empty());
     }
 
-    // An .ico is kept byte for byte; a file that already has an icon keeps its placement; a 0.5 file is not raised.
+    // An .ico is kept byte for byte; a file that already has an icon keeps its placement.
     void icoKept()
     {
         if (!cliIcon)
@@ -400,7 +393,6 @@ private slots:
         QCOMPARE(QByteArray::fromBase64(doc->valueAt(ico).toString().toLatin1()), two);
         QCOMPARE(doc->valueAt(placement).toString(), QStringLiteral("file"));
         QCOMPARE(steps(), 1);
-        QVERIFY(!section()->message().contains(QStringLiteral("format 0.5")));
         // The CLI warns about the sizes the .ico lacks.
         bool sizes = false;
         for (const ReportEntry &e : iconEntries())

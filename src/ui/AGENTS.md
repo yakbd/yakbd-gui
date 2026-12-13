@@ -1,10 +1,12 @@
 # src/ui/: the editor's widgets (Qt Widgets)
 
 Static library `kblui`, linked into the app and the widget tests. `MainWindow` owns every action (defined once:
-menus, buttons and shortcuts use the same QAction), the menus (File › Export: one `export_<format>` action per
-`Cli::exportFormats` entry, off while the CLI has no qmk target; opening a QMK keymap.json asks for its board and
-host first, `importKeymap`), the navigation list and the page stack
-(`registerPages()`: one `addPage` line per page, each page created on first show), the `navigate(pointer)` router,
+menus, buttons and shortcuts use the same QAction), the menus (File › Import: one `import_<format>` action per format
+the CLI reads, `importFile`; a QMK keymap.json asks for its board and host first, `importKeymap`; File › Export: one
+`export_<format>` action per added format, `Cli::exportFormats`; Layout › Target: the added build targets;
+`addTargetAction`, also the `addTargetButton` under the list, and `removeTargetAction`, both through the Asker), the
+navigation list and the page stack (`registerPages()`: one `addPage` line per page, each page created on first show;
+one page per output member, its row hidden while the file does not add it, `pageShown`/`syncPages`), the `navigate(pointer)` router,
 the unsaved-changes guard and the status bar; `problemspanel.*` is the Problems panel (the Layout menu's actions live
 in `MainWindow`; Message wraps, Kind/Location/From sized to their text, every cell's tooltip its whole text; its
 height is remembered, `AppSettings::problemsHeight`; on the editor's own note its Fix button triggers the note's
@@ -19,9 +21,8 @@ field that had the focus last, through the field's own commit (`editingFinished`
 `pages/`: `KeyboardPage` (+ `KeyPanel`), `TouchPage` (+ `TouchKeyPanel`), `DeadKeysPage`, `JsonPage` (its editor `JsonEdit`, below) and one
 `FormPage` per form page (headings, notes and pointers in `FormPage::create`; members a page shows in a section of
 its own are left out of its generated fields and the section is added with `addSection`: the Windows page's
-`IndicatorIconSection`, `iconsection.*`, the taskbar icon; the QMK, Kanata page's `BoardSection`, `boardsection.*`,
-the fills from files, at the top; a section heading hides while its form has no fields, as `targets.qmk` in a file
-before 0.8); `forms/schemaform.*` builds forms
+`IndicatorIconSection`, `iconsection.*`, the taskbar icon; the QMK and Host Layout pages' `BoardSection`, `boardsection.*`,
+the fills from files, at the top; `addFooter`: the Remove Target… button of an output's page); `forms/schemaform.*` builds forms
 from the bundled schemas; `views/`: `KeyDeck` (painted keys, selection, arrow keys, accessibility) with
 `KeyDeckView` (hardware) and `TouchDeckView` (touch rows). `platform*.cpp`: the style per OS, and on Windows the
 QWindowKit title bar (`titlebar.*`) with Mica; `icons.*`: Fluent System Icons tinted with the palette; `ui.h`: the
@@ -71,9 +72,9 @@ font roles and small shared widgets.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/<version>/kbl.schema.json` (0.4 to 0.8: the bytes yakbd-cli embeds) and `kbl.known-values.json`
-  are copies of the spec's files at each version's reference in `tools/spec-pins.cmake` (0.5: a kbl-spec main commit
-  until its release tag) (ctest `spec-copies` checks their SHA-256;
+- `resources/schema/0.12/kbl.schema.json` (the bytes yakbd-cli embeds) and `kbl.known-values.json`
+  are copies of the spec's files at the reference in `tools/spec-pins.cmake` (a kbl-spec main commit until the
+  release tag) (ctest `spec-copies` checks their SHA-256;
   `cmake -DFETCH=ON -P tools/spec-copies.cmake` compares them with the spec); replace them from `yakbd/kbl-spec`
   and update the pins, never edit them by hand.
 - A form field the known-values file names a list for is an editable `QComboBox` (objectName = the pointer; its
@@ -84,9 +85,8 @@ font roles and small shared widgets.
   hands the folder to the dialog itself (the native Windows dialog uses only the file name of a selected path).
 - User-visible text names menus and pages as they appear (`Layout › Target`); the site's editor pages and
   `docs/targets.md` quote them, so a rename updates those too.
-- `IndicatorIconSection` (Windows Target › Taskbar icon) converts nothing: it runs `yakbd icon <file> -json` in a
-  QProcess of its own (not `Cli::start`, which a running check would refuse), stores the base64 with the `kbl` /
-  `$schema` raise in one `applyEdits`, and hands the tool's warnings to `ReportModel::setToolEntries` while the file
+- `IndicatorIconSection` (Windows › Taskbar icon) converts nothing: it runs `yakbd icon <file> -json` in a
+  QProcess of its own (not `Cli::start`, which a running check would refuse), stores the base64 in one undo step, and hands the tool's warnings to `ReportModel::setToolEntries` while the file
   holds that icon. Its preview is the second exception to palette-only colours (fixed light and dark taskbar
   swatches, `tst_contrast`) and the one Windows fact the editor holds: `previewFrame`, the frame Windows draws at
   each scaling, from the guest measurements in kbl-spec `targets/windows.md` §2.2 (`tst_icon` has the measured rows).

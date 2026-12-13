@@ -79,8 +79,8 @@ try {
   }
 
   Step 'navigation' {
-    $want = 'Keyboard', 'Touch Layout', 'Dead Keys', 'Metadata', 'Behaviour', 'Windows Target', 'macOS Target', 'Linux Target',
-            'Android Target', 'iOS Target', 'ChromeOS, Keyman', 'QMK, Kanata', 'Other Targets', 'JSON'
+    # The core pages, the outputs the layout adds (windows-features.kbl.json: Windows alone) and JSON.
+    $want = 'Keyboard', 'Touch Layout', 'Dead Keys', 'Metadata', 'Behaviour', 'Windows', 'JSON'
     $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Sections')
     $list = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
     if (-not $list) {
@@ -96,7 +96,7 @@ try {
         $list.SetFocus(); Key 0x24
       }
       $missing = @($want | Where-Object { $seen -notcontains $_ })
-      Check ($prefix -and $missing.Count -eq 0) 'navigation' "$($items.Count) of 13 in view at first, in order: $prefix; missing: $($missing -join ', ')"
+      Check ($prefix -and $missing.Count -eq 0) 'navigation' "$($items.Count) of $($want.Count) in view at first, in order: $prefix; missing: $($missing -join ', ')"
     }
   }
 

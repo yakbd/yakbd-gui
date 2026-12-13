@@ -1,8 +1,8 @@
 # YAKBD Editor
 
 A desktop editor for keyboard layouts in [YAKBD](https://yakbd.github.io/)'s open `.kbl.json` format: see the layout
-as a keyboard, layer by layer, change what each key types, edit dead keys and build choices, and build installable
-layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
+as a keyboard, layer by layer, change what each key types, edit dead keys and the settings of the outputs it adds,
+and build installable layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.png">
@@ -10,9 +10,11 @@ layouts with the bundled [`yakbd`](https://github.com/yakbd/yakbd-cli) tool.
 </picture>
 
 **Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64, ARM64).
-**Builds layouts for** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS, Keyman, QMK (with VIA
-and Vial) and Kanata, from `.kbl.json` files of format versions 0.4 to 0.8; opens and exports `.dof` and akl.gg
-layout files. Status: before 1.0.
+**Reads and writes** `.kbl.json` files of format 0.12: a layout's core (keys, layers, dead keys, touch layers) and
+the outputs it adds. Each output is a translation of the core that loses what its platform or format cannot express
+and has settings of its own. **Build targets:** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS,
+Keyman, QMK and Kanata. **Export:** MSKLC `.klc`, CLDR Keyboard, VIA, Vial, `.dof`, akl.gg and kbdgen. **Import:**
+every format the bundled `yakbd` tool reads. Status: before 1.0.
 
 ## Download
 

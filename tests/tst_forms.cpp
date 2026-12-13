@@ -150,14 +150,17 @@ private slots:
         QCOMPARE(p->findChild<QLineEdit *>(ptr)->text(), before); // the form follows undo
     }
 
-    // The first macOS value typed into a file without targets.macos is one undo step, keeps the file's format version
-    // and keeps the focus in the field.
+    // An output the file does not add has no page: its pointer shows on the JSON page. Added ({}), its page shows; the
+    // first value typed is one undo step and keeps the focus in the field; undoing it leaves the output added.
     void firstValueKeepsFocus()
     {
         QVERIFY(open("minimal-qwerty.kbl.json"));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
         const QString ptr = QStringLiteral("/targets/macos/layoutName");
         QVERIFY(!doc->exists(QStringLiteral("/targets/macos")));
+        doc->navigate(ptr);
+        QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
+        win->addTarget(QStringLiteral("macos"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("macos"));
         doc->navigate(ptr);
         QCOMPARE(win->currentPageKey(), QStringLiteral("macos"));
         QTRY_VERIFY(focused() && focused()->objectName() == ptr);
@@ -165,14 +168,21 @@ private slots:
         const int n = steps();
         QTest::keyClicks(field, QStringLiteral("Demo"));
         QTest::keyClick(field, Qt::Key_Return);
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
         QCOMPARE(doc->valueAt(ptr).toString(), QStringLiteral("Demo"));
         QCOMPARE(steps(), n + 1);
         QTest::qWait(100);
         QVERIFY(field);
         QCOMPARE(focused(), field.data());
+        // Cleared, the field is absent and the output stays added.
+        QTest::keyClick(field, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(field, Qt::Key_Delete);
+        QTest::keyClick(field, Qt::Key_Return);
+        QVERIFY(!doc->exists(ptr));
+        QCOMPARE(doc->jsonAt(QStringLiteral("/targets/macos")), QStringLiteral("{}"));
+        doc->undo();
         doc->undo();
         QVERIFY(!doc->exists(ptr));
+        QVERIFY(doc->exists(QStringLiteral("/targets/macos")));
     }
 
     // An empty field is absent from the file (the default applies), never an empty value; "Not set" in a choice
@@ -675,7 +685,7 @@ private slots:
         QVERIFY(tf.open(QIODevice::ReadOnly));
         QVERIFY(schema->loadKnownValues(tf.readAll()));
         auto restore = qScopeGuard([this] {
-            QFile k(QStringLiteral(":/yakbd/schema/0.4/kbl.known-values.json"));
+            QFile k(QStringLiteral(":/yakbd/schema/0.12/kbl.known-values.json"));
             if (k.open(QIODevice::ReadOnly))
                 schema->loadKnownValues(k.readAll());
         });
@@ -689,6 +699,8 @@ private slots:
         auto *combo = qobject_cast<QComboBox *>(focused());
         QVERIFY(combo && combo->isEditable());
         QLineEdit *edit = combo->lineEdit();
+        // The new list rebuilt the Windows form: its old rows go once deferred deletes run.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         auto *hint = win->findChild<QLabel *>(ptr + QStringLiteral("#knownLabel"));
         QVERIFY(edit && hint);
         QCOMPARE(edit->objectName(), ptr + QStringLiteral("#text"));
@@ -696,7 +708,7 @@ private slots:
         QCOMPARE(combo->itemText(1), QStringLiteral("0A02")); // what the line edit gets
         QCOMPARE(combo->model()->index(1, 0).data().toString(), QStringLiteral("0A02 — Second test language"));
         QVERIFY(edit->text().isEmpty());
-        QVERIFY(hint->isHidden());
+        QVERIFY2(hint->isHidden(), qPrintable(hint->text()));
 
         // A search by label: kept while typed, never committed, and the completer offers the item as its value.
         const int n = steps();

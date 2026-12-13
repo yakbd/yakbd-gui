@@ -1,7 +1,9 @@
-// Format 0.8 in the window: the QMK and Kanata page and its fills (board from an info.json, host table from a layout
-// file, through yakbd pin), builds for the qmk and kanata targets, File › Export (VIA, Vial, dof, akl.gg), opening a
-// QMK keymap.json (board and host asked), a .dof and an akl.gg .jsonc, and the key panel's finger. The CLI cases run
-// the real yakbd and skip when it has no qmk target (before yakbd 0.11.0); dialogs answer from a queue.
+// The outputs in the window: Layout › Add Build Target… adds one (its page shows, Problems lists its losses), Remove
+// takes it away; the QMK page and the Host Layout page with their fills (board from an info.json, host table from a
+// layout file, through yakbd pin); builds for qmk and kanata; File › Export of the added formats (VIA, Vial, dof,
+// akl.gg); File › Import of a QMK keymap.json (board and host asked), a .dof and an akl.gg .jsonc, each adding its
+// source member only; Open of anything but a .kbl.json refused. The CLI cases run the real yakbd and skip when it has
+// no qmk target; dialogs answer from a queue.
 #include "appsettings.h"
 #include "cli.h"
 #include "kbldocument.h"
@@ -22,6 +24,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -29,6 +32,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QToolButton>
 
 using namespace kbl;
 
@@ -55,8 +59,25 @@ public:
         lastFilters = filters;
         done(saveAnswer);
     }
-    void folder(QWidget *, const QString &, const QString &, PathDone done) override { done({}); }
-    void error(QWidget *, const QString &) override {}
+    QString folderAnswer;
+    void folder(QWidget *, const QString &, const QString &, PathDone done) override { done(folderAnswer); }
+    void error(QWidget *, const QString &text) override { errors << text; }
+    QStringList errors;
+    QStringList chooseAnswers; // taken in order; empty: cancelled
+    QString chooseTitle;
+    QList<Choice> chooseItems;
+    bool confirmAnswer = false;
+    void choose(QWidget *, const QString &title, const QString &, const QList<Choice> &items, const QString &,
+                std::function<void(const QString &)> done) override
+    {
+        chooseTitle = title;
+        chooseItems = items;
+        done(chooseAnswers.isEmpty() ? QString() : chooseAnswers.takeFirst());
+    }
+    void confirm(QWidget *, const QString &, const QString &, const QString &, std::function<void(bool)> done) override
+    {
+        done(confirmAnswer);
+    }
 };
 
 class TestFormats : public QObject
@@ -132,39 +153,84 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(win));
     }
 
-    // The bundled 0.8 schema has the new members; the page and the problems' pointers lead to them.
-    void pageAndSchema()
+    // The pages follow the file's outputs: none shows until it is added (Layout › Add Build Target… lists what is not
+    // added, each with what it needs); adding shows its page; Remove Target asks, then deletes it.
+    void addAndRemoveTarget()
     {
-        QVERIFY(SchemaModel::versions().contains(QStringLiteral("0.8")));
-        QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.8")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.8/kbl.schema.json"));
-        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("qmk")}, false), QStringLiteral("qmkKanata"));
-        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("hostLayout")}, false), QStringLiteral("qmkKanata"));
-        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("kanata")}, false), QStringLiteral("qmkKanata"));
-        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("dof")}, false), QStringLiteral("targets"));
-        QVERIFY(Cli::needsImport(QStringLiteral("/x/keymap.json")) && Cli::needsImport(QStringLiteral("/x/mine.keymap.json"))
-                && Cli::needsImport(QStringLiteral("a.dof")) && Cli::needsImport(QStringLiteral("a.jsonc"))
-                && !Cli::needsImport(QStringLiteral("a.kbl.json")) && !Cli::needsImport(QStringLiteral("info.json")));
+        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("qmk")}, false), QStringLiteral("qmk"));
+        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("hostLayout")}, false), QStringLiteral("hostLayout"));
+        QCOMPARE(MainWindow::pageKeyFor({QStringLiteral("targets"), QStringLiteral("dof")}, false), QStringLiteral("dof"));
         QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
         QVERIFY(settled());
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("windows")});
+        // Not added: the pointer shows on the JSON page.
         win->navigate(QStringLiteral("/targets/qmk/keys"));
-        QCOMPARE(win->currentPageKey(), QStringLiteral("qmkKanata"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("json"));
+        auto *button = child<QToolButton>("addTargetButton");
+        QVERIFY(button && button->isVisible() && button->isEnabled());
+        asker->chooseAnswers = {QString()}; // cancelled: nothing changes
+        const QByteArray before = doc->bytes();
+        button->click();
+        QCOMPARE(doc->bytes(), before);
+        QCOMPARE(asker->chooseTitle, QStringLiteral("Add Build Target"));
+        QStringList offered;
+        for (const Asker::Choice &c : asker->chooseItems) {
+            offered << c.key;
+            QVERIFY2(!c.detail.isEmpty(), qPrintable(c.key));
+        }
+        QVERIFY(!offered.contains(QStringLiteral("windows")));
+        QVERIFY(offered.contains(QStringLiteral("qmk")) && offered.contains(QStringLiteral("dof")));
+        QCOMPARE(offered.size(), Cli::outputs().size() - 1);
+
+        asker->chooseAnswers = {QStringLiteral("qmk")};
+        action("addTargetAction")->trigger();
+        QCOMPARE(doc->addedTargets(), (QStringList{QStringLiteral("windows"), QStringLiteral("qmk")}));
+        QCOMPARE(doc->jsonAt(QStringLiteral("/targets/qmk")), QStringLiteral("{}"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("qmk"));
         auto *section = child<BoardSection>("boardSection");
         QVERIFY(section && section->isVisible());
         QCOMPARE(section->boardText(), QStringLiteral("not set"));
-        QCOMPARE(section->hostText(), QStringLiteral("not set"));
-        // Without a qmk target in the CLI the fills are off and say why.
         QCOMPARE(child<QPushButton>("boardFill")->isEnabled(), qmkCli());
+        win->navigate(QStringLiteral("/hostLayout/characters"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("hostLayout"));
+        QCOMPARE(child<BoardSection>("hostSection")->hostText(), QStringLiteral("not set"));
+        if (qmkCli()) {
+            // The check after adding is for it: Problems lists what QMK loses or lacks.
+            QCOMPARE(cli->target(), QStringLiteral("qmk"));
+            QVERIFY(settled());
+            bool boardMissing = false;
+            for (const ReportEntry &e : report->entries())
+                boardMissing |= e.kind == QLatin1String("qmk.boardMissing");
+            QVERIFY(boardMissing);
+            shot("target-added-qmk");
+        }
+        // Remove: cancelled, nothing; confirmed, the member goes, its page hides, Undo brings it back.
+        win->navigate(QStringLiteral("/targets/qmk"));
+        QVERIFY(action("removeTargetAction")->isEnabled());
+        asker->confirmAnswer = false;
+        action("removeTargetAction")->trigger();
+        QVERIFY(doc->hasTarget(QStringLiteral("qmk")));
+        asker->confirmAnswer = true;
+        action("removeTargetAction")->trigger();
+        QVERIFY(!doc->hasTarget(QStringLiteral("qmk")));
+        QVERIFY(win->currentPageKey() != QLatin1String("qmk"));
+        doc->undo();
+        QVERIFY(doc->hasTarget(QStringLiteral("qmk")));
+        doc->undo();
+        QCOMPARE(doc->bytes(), before);
+        QVERIFY(settled());
     }
 
-    // A board of several layout macros needs one named in the section (the file before 0.8 has no layout field): the
-    // tool's message names them and nothing changes; named, with a keyboard name, the fill takes both.
+    // A board of several layout macros needs one named in the section: the tool's message names them and nothing
+    // changes; named, with a keyboard name, the fill takes both.
     void fillNeedsTheLayoutMacro()
     {
         if (!qmkCli())
-            QSKIP("yakbd has no qmk target (before 0.11.0)");
+            QSKIP("yakbd has no qmk target");
         QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
         QVERIFY(settled());
-        win->navigate(QStringLiteral("/targets/qmk/keys"));
+        win->addTarget(QStringLiteral("qmk"));
+        QVERIFY(settled());
         const QByteArray before = doc->bytes();
         asker->openAnswers = {data("qmk-board-two.info.json")};
         QVariantList r = run([&] { child<QPushButton>("boardFill")->click(); });
@@ -188,36 +254,28 @@ private slots:
         QVERIFY(!macro->isModified());
         QCOMPARE(macro->text(), QStringLiteral("LAYOUT_b"));
         QVERIFY(settled());
-        // The qmk fields the raise to 0.8 brought come next in Tab order, before the Problems panel.
-        auto *hostFill = child<QPushButton>("hostFill");
-        hostFill->setFocus();
-        QVERIFY(QTest::qWaitFor([&] { return hostFill->hasFocus(); }, 2000) || !qApp->focusWidget());
-        QWidget *next = hostFill->nextInFocusChain();
-        while (next && !(next->focusPolicy() & Qt::TabFocus))
-            next = next->nextInFocusChain();
-        QVERIFY(next);
-        QVERIFY2(next->objectName().startsWith(QStringLiteral("/targets/")), qPrintable(next->objectName()));
     }
 
-    // Board and host table filled through yakbd pin: only the filled members come back, as one undo step that also
-    // raises the 0.4 file to 0.8; undo takes all of it away.
+    // Board and host table filled through yakbd pin: only the filled members come back, as one undo step; the VIA ids
+    // only when the file adds VIA; undo takes all of it away.
     void fillBoardAndHost()
     {
         if (!qmkCli())
-            QSKIP("yakbd has no qmk target (before 0.11.0)");
+            QSKIP("yakbd has no qmk target");
         QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
         QVERIFY(settled());
-        win->navigate(QStringLiteral("/targets/qmk/keys"));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
+        win->addTarget(QStringLiteral("qmk"));
+        QVERIFY(settled());
+        const QByteArray added = doc->bytes();
         asker->openAnswers = {data("qmk-board.info.json")};
         QVariantList r = run([&] { child<QPushButton>("boardFill")->click(); });
         QCOMPARE(r.value(0).toString(), QStringLiteral("fill"));
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.8"));
-        QCOMPARE(doc->valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.8")));
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
         QCOMPARE(doc->valueAt(QStringLiteral("/targets/qmk/layout")).toString(), QStringLiteral("LAYOUT_test"));
         QCOMPARE(doc->countAt(QStringLiteral("/targets/qmk/keys")), 10);
-        QCOMPARE(doc->valueAt(QStringLiteral("/targets/qmk/via/vendorId")).toString(), QStringLiteral("0xFEED"));
+        QVERIFY(!doc->exists(QStringLiteral("/targets/via"))); // not added: its ids stay out
+        QVERIFY(!doc->exists(QStringLiteral("/targets/kanata")));
         QVERIFY(!doc->exists(QStringLiteral("/targets/qmk/keyboard"))); // not in an info.json: the person types it
         QVERIFY(!doc->exists(QStringLiteral("/targets/qmk/keymap")));  // pin's default choices stay out
         QVERIFY(!doc->exists(QStringLiteral("/targets/qmk/onLoss")));
@@ -227,52 +285,49 @@ private slots:
         QCOMPARE(child<BoardSection>("boardSection")->boardText(), QStringLiteral("LAYOUT_test, 10 key(s)"));
         QVERIFY(doc->undoText().contains(QStringLiteral("qmk-board.info.json")));
         QVERIFY(settled());
-
         doc->undo();
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.4"));
-        QVERIFY(!doc->exists(QStringLiteral("/targets/qmk")));
+        QCOMPARE(doc->bytes(), added);
         QVERIFY(!doc->exists(QStringLiteral("/positions/ShiftLeft")));
-        doc->redo();
-        QCOMPARE(doc->countAt(QStringLiteral("/targets/qmk/keys")), 10);
+        // With VIA added, the fill takes its vendor id too.
+        win->addTarget(QStringLiteral("via"));
+        QVERIFY(settled());
+        asker->openAnswers = {data("qmk-board.info.json")};
+        r = run([&] { child<QPushButton>("boardFill")->click(); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QCOMPARE(doc->valueAt(QStringLiteral("/targets/via/vendorId")).toString(), QStringLiteral("0xFEED"));
         QVERIFY(settled());
 
-        // The host table from a layout file (here a .kbl.json: its layers).
+        // The host table from a layout file (here a .kbl.json: its layers), on the Host Layout page.
+        win->navigate(QStringLiteral("/hostLayout"));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("hostLayout"));
         asker->openAnswers = {data("minimal-qwerty.kbl.json")};
         r = run([&] { child<QPushButton>("hostFill")->click(); });
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-        QVERIFY(doc->countAt(QStringLiteral("/targets/hostLayout/characters")) > 20);
-        QVERIFY(child<BoardSection>("boardSection")->hostText().contains(QStringLiteral("character")));
+        QVERIFY(doc->countAt(QStringLiteral("/hostLayout/characters")) > 20);
+        QVERIFY(child<BoardSection>("hostSection")->hostText().contains(QStringLiteral("character")));
         QVERIFY(!doc->exists(QStringLiteral("/targets/kanata")));
         QVERIFY(settled());
         win->navigate(QStringLiteral("/targets/qmk/keys"));
-        shot("qmk-kanata-filled");
+        shot("qmk-filled");
 
-        // The forms follow the file: 0.8 shows targets.qmk's fields; the keyboard name lifts qmk.boardMissing.
+        // The keyboard name lifts qmk.boardMissing.
         action("target_qmk")->trigger();
         QVERIFY(settled());
-        bool boardMissing = false;
-        for (const ReportEntry &e : report->entries())
-            boardMissing |= e.kind == QLatin1String("qmk.boardMissing");
-        QVERIFY(boardMissing);
-        shot("problems-qmk-kinds");
-        auto *keyboard = win->findChild<QLineEdit *>(QStringLiteral("/targets/qmk/keyboard"));
-        if (!keyboard)
-            for (QLineEdit *e : win->findChildren<QLineEdit *>())
-                if (e->objectName().contains(QLatin1String("/targets/qmk/keyboard")))
-                    keyboard = e;
-        QVERIFY(keyboard);
         doc->setValueAt(QStringLiteral("/targets/qmk/keyboard"), QStringLiteral("test/board"), QStringLiteral("Set keyboard"));
         QVERIFY(settled());
         r = run([&] { cli->validate(); });
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
     }
 
-    // keymap.json and .kbd through Layout › Build; VIA, Vial, dof and akl.gg through File › Export.
+    // keymap.json and .kbd through Layout › Build; File › Export lists the added formats only.
     void buildAndExport()
     {
         if (!qmkCli())
-            QSKIP("yakbd has no qmk target (before 0.11.0)");
+            QSKIP("yakbd has no qmk target");
         QVERIFY(doc->exists(QStringLiteral("/targets/qmk/keyboard")));
+        QVERIFY(!action("target_kanata")); // not added: not in Layout › Target
+        win->addTarget(QStringLiteral("kanata"));
+        QVERIFY(settled());
         action("target_qmk")->trigger();
         QVERIFY(settled());
         asker->saveAnswer = tmp.filePath(QStringLiteral("test.keymap.json"));
@@ -294,55 +349,127 @@ private slots:
         QVERIFY(settled());
 
         auto *menu = child<QMenu>("exportMenu");
-        QVERIFY(menu && menu->isEnabled());
-        for (const QVariant &v : Cli::exportFormats()) {
+        QVERIFY(menu);
+        QStringList listed;
+        for (QAction *a : menu->actions())
+            listed << a->objectName();
+        QCOMPARE(listed, QStringList{QStringLiteral("export_via")});
+        for (const char *m : {"vial", "dof", "akl", "klc", "cldr", "kbdgen"})
+            win->addTarget(QLatin1String(m));
+        QVERIFY(settled());
+        QVERIFY(menu->isEnabled());
+        int exported = 0;
+        for (const QVariant &v : cli->exportFormats()) {
             const QVariantMap e = v.toMap();
             const QString format = e.value(QStringLiteral("format")).toString();
+            QCOMPARE(action(qPrintable(QStringLiteral("export_") + format)) != nullptr, e.value(QStringLiteral("added")).toBool());
+            if (!e.value(QStringLiteral("added")).toBool())
+                continue;
+            if (e.value(QStringLiteral("folder")).toBool()) { // a kbdgen bundle: made inside the folder picked
+                asker->folderAnswer = tmp.filePath(QStringLiteral("bundles"));
+                QDir().mkpath(asker->folderAnswer);
+                r = run([&] { action(qPrintable(QStringLiteral("export_") + format))->trigger(); });
+                asker->folderAnswer.clear();
+                QVERIFY2(r.value(1).toBool(), qPrintable(format + QLatin1Char(' ') + r.value(2).toString()));
+                QVERIFY2(!QDir(tmp.filePath(QStringLiteral("bundles"))).isEmpty(), qPrintable(format));
+                ++exported;
+                QVERIFY(settled());
+                continue;
+            }
             asker->saveAnswer = tmp.filePath(QStringLiteral("export") + e.value(QStringLiteral("suffix")).toString());
             r = run([&] { action(qPrintable(QStringLiteral("export_") + format))->trigger(); });
             QCOMPARE(r.value(0).toString(), QStringLiteral("export"));
             QVERIFY2(r.value(1).toBool(), qPrintable(format + QLatin1Char(' ') + r.value(2).toString()));
             QVERIFY2(QFileInfo(asker->saveAnswer).size() > 0, qPrintable(format));
             QVERIFY(asker->lastFilters.first().contains(e.value(QStringLiteral("suffix")).toString()));
+            ++exported;
         }
+        QCOMPARE(exported, 7); // VIA, Vial, dof, akl.gg, .klc, CLDR, kbdgen
         QVERIFY(readJson(tmp.filePath(QStringLiteral("export.layout.json"))).contains(QStringLiteral("vendorProductId")));
         QVERIFY(settled());
     }
 
-    // A keymap.json opens after two questions (the board, the host); the converted file holds its bindings.
-    void openKeymap()
+    // Open reads .kbl.json only: a keymap.json, a .dof, an .xml are refused with a pointer to File › Import.
+    void openRefusesOtherFormats()
+    {
+        QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
+        QVERIFY(settled());
+        const QByteArray before = doc->bytes();
+        for (const char *name : {"tarn-test.dof", "tarn-test.jsonc", "qmk-board.info.json"}) {
+            asker->errors.clear();
+            QVERIFY(!win->openPath(data(name)));
+            QCOMPARE(asker->errors.size(), 1);
+            QVERIFY2(asker->errors.first().contains(QStringLiteral("File › Import")), qPrintable(asker->errors.first()));
+            QCOMPARE(doc->bytes(), before);
+        }
+        // A .kbl.json of another format version: yakbd's message, which names 0.12.
+        {
+            QFile f(data("minimal-qwerty.kbl.json"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QByteArray old = f.readAll();
+            old.replace("\"kbl\": \"0.12\"", "\"kbl\": \"0.8\"").replace("/schema/0.12/", "/schema/0.8/");
+            QFile o(tmp.filePath(QStringLiteral("old.kbl.json")));
+            QVERIFY(o.open(QIODevice::WriteOnly) && o.write(old) == old.size());
+            o.close();
+            asker->errors.clear();
+            QVERIFY(!win->openPath(o.fileName()));
+            QCOMPARE(asker->errors.size(), 1);
+            QVERIFY2(asker->errors.first().contains(QStringLiteral("0.12")), qPrintable(asker->errors.first()));
+            QCOMPARE(doc->bytes(), before);
+        }
+        QVERIFY(!Cli::isKblFile(QStringLiteral("/x/keymap.json")) && !Cli::isKblFile(QStringLiteral("a.dof"))
+                && Cli::isKblFile(QStringLiteral("a.kbl.json")) && Cli::isKblFile(QStringLiteral("A.KBL.JSON")));
+        QStringList filters;
+        asker->openAnswers.clear();
+        action("openAction")->trigger();
+        QCOMPARE(asker->lastFilters, QStringList{QStringLiteral("YAKBD layouts (*.kbl.json *.kbl*.json)")});
+        QVERIFY(Cli::isKblFile(QStringLiteral("x.kbl (1).json")) && !Cli::isKblFile(QStringLiteral("x.json")));
+    }
+
+    // File › Import › QMK keymap: two questions (the board, the host); the new document adds QMK only.
+    void importKeymap()
     {
         if (!qmkCli())
-            QSKIP("yakbd has no qmk target (before 0.11.0)");
+            QSKIP("yakbd has no qmk target");
         const QString keymap = tmp.filePath(QStringLiteral("test.keymap.json"));
         QVERIFY(QFileInfo::exists(keymap));
+        QVERIFY(action("import_qmk"));
         asker->openTitles.clear();
-        asker->openAnswers = {data("qmk-board.info.json"), data("minimal-qwerty.kbl.json")};
-        QVariantList r = run([&] { win->openPath(keymap); });
+        asker->openAnswers = {keymap, data("qmk-board.info.json"), data("minimal-qwerty.kbl.json")};
+        QVariantList r = run([&] { action("import_qmk")->trigger(); });
         QCOMPARE(r.value(0).toString(), QStringLiteral("import"));
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
-        QCOMPARE(asker->openTitles.size(), 2);
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.8"));
+        QCOMPARE(asker->openTitles.size(), 3);
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("qmk")});
+        QVERIFY(doc->filePath().isEmpty() && doc->dirty());
         QCOMPARE(doc->valueAt(QStringLiteral("/targets/qmk/layout")).toString(), QStringLiteral("LAYOUT_test"));
         QVERIFY(doc->exists(QStringLiteral("/hardware/layers/0/bindings/KeyA")));
+        QVERIFY(!settings->recentFiles().contains(keymap)); // Open Recent lists .kbl.json files only
         QVERIFY(settled());
         // Cancelled at the board: nothing runs.
-        asker->openAnswers.clear();
+        asker->openAnswers = {keymap};
         QSignalSpy started(cli, &Cli::busyChanged);
-        QVERIFY(win->openPath(keymap));
+        action("import_qmk")->trigger();
         QCOMPARE(started.size(), 0);
     }
 
-    // .dof and akl.gg .jsonc open through convert; the finger of a position shows and is edited in the key panel.
-    void openDofAklAndFinger()
+    // .dof and akl.gg .jsonc import through convert, each adding its own member only; the finger of a position shows
+    // and is edited in the key panel.
+    void importDofAklAndFinger()
     {
         if (!qmkCli())
-            QSKIP("yakbd has no qmk target (before 0.11.0)");
-        QVERIFY(openSettled(data("tarn-test.dof")));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.8"));
+            QSKIP("yakbd has no qmk target");
+        win->importFile(QStringLiteral("dof"), data("tarn-test.dof"));
+        QVERIFY(QTest::qWaitFor([&] { return doc->loaded() && doc->filePath().isEmpty() && !cli->busy(); }, 30000) && settled());
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("dof")});
         QCOMPARE(doc->valueAt(QStringLiteral("/metadata/name")).toString(), QStringLiteral("Tarn Test"));
-        QVERIFY(openSettled(data("tarn-test.jsonc")));
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.8"));
+        // Its pages: the core ones and .dof; Windows is not added.
+        QVERIFY(!win->showPage(QStringLiteral("windows")));
+        QVERIFY(win->showPage(QStringLiteral("dof")));
+        win->importFile(QStringLiteral("akl"), data("tarn-test.jsonc"));
+        QVERIFY(QTest::qWaitFor([&] { return doc->addedTargets() == QStringList{QStringLiteral("akl")} && !cli->busy(); }, 30000) && settled());
         QCOMPARE(doc->valueAt(QStringLiteral("/positions/KeyQ/finger")).toString(), QStringLiteral("LP"));
         win->navigate(QStringLiteral("/hardware/layers/0/bindings/KeyQ"));
         auto *finger = child<QComboBox>("finger");
@@ -356,17 +483,6 @@ private slots:
         doc->undo();
         QCOMPARE(doc->valueAt(QStringLiteral("/positions/KeyQ/finger")).toString(), QStringLiteral("LP"));
         QVERIFY(settled());
-    }
-
-    // A file before 0.8 has no finger member: the field is not offered.
-    void noFingerBefore08()
-    {
-        QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
-        QVERIFY(settled());
-        win->navigate(QStringLiteral("/hardware/layers/0/bindings/KeyQ"));
-        auto *finger = child<QComboBox>("finger");
-        QVERIFY(finger);
-        QVERIFY(!finger->isVisible());
     }
 
     void cleanupTestCase()

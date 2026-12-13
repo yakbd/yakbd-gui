@@ -1,6 +1,6 @@
 {
-  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json",
-  "kbl": "0.4",
+  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json",
+  "kbl": "0.12",
   "metadata": {
     "id": "en-t-k0-kblmin",
     "name": "Minimal QWERTY (example)",
@@ -48,8 +48,7 @@
       "scanCode": "2B"
     },
     "Backspace": {
-      "scanCode": "0E",
-      "name": "Backspace"
+      "scanCode": "0E"
     },
     "BracketLeft": {
       "scanCode": "1A"
@@ -133,15 +132,13 @@
       "scanCode": "E04F"
     },
     "Enter": {
-      "scanCode": "1C",
-      "name": "Enter"
+      "scanCode": "1C"
     },
     "Equal": {
       "scanCode": "0D"
     },
     "Escape": {
-      "scanCode": "01",
-      "name": "Esc"
+      "scanCode": "01"
     },
     "F1": {
       "scanCode": "3B"
@@ -414,15 +411,13 @@
       "scanCode": "E05F"
     },
     "Space": {
-      "scanCode": "39",
-      "name": "Space"
+      "scanCode": "39"
     },
     "SysRq": {
       "scanCode": "54"
     },
     "Tab": {
-      "scanCode": "0F",
-      "name": "Tab"
+      "scanCode": "0F"
     }
   },
   "hardware": {
@@ -719,7 +714,8 @@
         "Backspace": {
           "vk": "BACK",
           "scanCodeFlags": [],
-          "attributes": []
+          "attributes": [],
+          "name": "Backspace"
         },
         "BracketLeft": {
           "vk": "OEM_4",
@@ -883,7 +879,8 @@
         "Enter": {
           "vk": "RETURN",
           "scanCodeFlags": [],
-          "attributes": []
+          "attributes": [],
+          "name": "Enter"
         },
         "Equal": {
           "vk": "OEM_PLUS",
@@ -893,7 +890,8 @@
         "Escape": {
           "vk": "ESCAPE",
           "scanCodeFlags": [],
-          "attributes": []
+          "attributes": [],
+          "name": "Esc"
         },
         "F1": {
           "vk": "F1",
@@ -1472,7 +1470,8 @@
         "Space": {
           "vk": "SPACE",
           "scanCodeFlags": [],
-          "attributes": []
+          "attributes": [],
+          "name": "Space"
         },
         "SysRq": {
           "vk": "SNAPSHOT",
@@ -1482,7 +1481,8 @@
         "Tab": {
           "vk": "TAB",
           "scanCodeFlags": [],
-          "attributes": []
+          "attributes": [],
+          "name": "Tab"
         }
       },
       "scanCodeTableSize": 127,

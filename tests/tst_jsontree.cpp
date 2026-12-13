@@ -108,10 +108,18 @@ private slots:
         QCOMPARE(doc.bytes(), before);
 
         // A value under a path that does not exist yet is written as new objects in the 2-space style.
-        doc.setValueAt(QStringLiteral("/targets/klc/msklcEditorCompatible"), true);
+        doc.setValueAt(QStringLiteral("/targets/windows/install/enableForUser"), true);
         diff = changedLines(before, doc.bytes());
-        QVERIFY2(diff.join(QLatin1Char('\n')).contains(QStringLiteral("+    \"klc\": {\n+      \"msklcEditorCompatible\": true")),
+        QVERIFY2(diff.join(QLatin1Char('\n')).contains(QStringLiteral("+      \"install\": {\n+        \"enableForUser\": true")),
                  qPrintable(diff.join(QLatin1Char('\n'))));
+        doc.undo();
+        QCOMPARE(doc.bytes(), before);
+        // Inside an output the file does not add, nothing is written: only adding the output adds it.
+        doc.setValueAt(QStringLiteral("/targets/klc/msklcEditorCompatible"), true);
+        QCOMPARE(doc.bytes(), before);
+        QVERIFY(doc.addTarget(QStringLiteral("klc")));
+        diff = changedLines(before, doc.bytes());
+        QVERIFY2(diff.join(QLatin1Char('\n')).contains(QStringLiteral("+    \"klc\": {}")), qPrintable(diff.join(QLatin1Char('\n'))));
         doc.undo();
         QCOMPARE(doc.bytes(), before);
     }

@@ -1,6 +1,6 @@
-// The Windows Target page's "Taskbar icon" section: targets.windows.indicatorIcon (format 0.5). The editor converts
-// nothing itself: a chosen .png or .ico goes through `yakbd icon <file> -json`, and the .ico it returns is stored as
-// base64 in one undo step (a "0.4" file becomes "0.5" in the same step). The section shows the CLI's warnings (also in
+// The Windows page's "Taskbar icon" section: targets.windows.indicatorIcon. The editor converts nothing itself: a
+// chosen .png or .ico goes through `yakbd icon <file> -json`, and the .ico it returns is stored as base64 in one undo
+// step. The section shows the CLI's warnings (also in
 // the Problems panel while the stored icon is the one they are about), a preview, the placement and Save/Remove.
 #pragma once
 
@@ -86,7 +86,6 @@ private:
     QString m_madeIco;       // the ico the last run made (its warnings belong to it)
     QStringList m_warnings;  // the last run's warnings
     QStringList m_kinds;     // and their kinds
-    bool m_raised = false;   // the last run raised the file to format 0.5
     QString m_note;          // a refusal or an error, until the next action or another document
     QString m_shownIco;      // the ico the preview shows
 };

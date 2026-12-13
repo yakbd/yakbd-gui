@@ -246,11 +246,11 @@ private slots:
         Cli cli(&doc, &report, &settings);
         MainWindow win(&doc, &report, &schema, &cli, &settings);
         for (const char *name : {"newAction", "openAction", "saveAction", "undoAction", "redoAction", "preferencesAction",
-                                 "validateAction", "aboutAction"})
+                                 "validateAction", "aboutAction", "addTargetAction"})
             QVERIFY2(!win.findChild<QAction *>(QLatin1String(name))->icon().isNull(), name);
         auto *nav = win.findChild<QListWidget *>(QStringLiteral("sidebar"));
         QVERIFY(nav);
-        QCOMPARE(nav->count(), 14);
+        QCOMPARE(nav->count(), 6 + int(Cli::outputs().size()) + 1);
         for (int i = 0; i < nav->count(); ++i)
             QVERIFY2(!nav->item(i)->icon().pixmap(QSize(20, 20)).isNull(), qPrintable(nav->item(i)->text()));
     }

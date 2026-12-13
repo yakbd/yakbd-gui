@@ -362,6 +362,7 @@ ProblemsPanel::ProblemsPanel(ReportModel *report, Cli *cli, KblDocument *doc, QA
     connect(cli, &Cli::busyChanged, this, &ProblemsPanel::syncState);
     connect(cli, &Cli::programChanged, this, [this] { syncTargets(); syncState(); syncEmpty(); });
     connect(cli, &Cli::targetChanged, this, &ProblemsPanel::syncTargets);
+    connect(cli, &Cli::addedTargetsChanged, this, &ProblemsPanel::syncTargets);
     connect(cli, &Cli::reportTargetChanged, this, &ProblemsPanel::syncEmpty);
     connect(cli, &Cli::logChanged, this, [this] {
         m_output->setPlainText(m_cli->log());
@@ -407,7 +408,7 @@ void ProblemsPanel::syncState()
 
 void ProblemsPanel::syncTargets()
 {
-    const QVariantList targets = m_cli->targets();
+    const QVariantList targets = m_cli->addedTargets(); // the build targets the file adds
     m_picker->clear();
     for (const QVariant &v : targets) {
         const QVariantMap t = v.toMap();
@@ -425,8 +426,9 @@ void ProblemsPanel::syncEmpty()
     else if (m_report->total() == 0)
         text = tr("Not checked yet. Validate (F7) runs yakbd on the open layout.");
     else if (m_report->filter() == QLatin1String("problems"))
-        text = tr("No problems. The layout builds for %1.")
-                   .arg(m_cli->targetLabel(m_cli->reportTarget().isEmpty() ? QStringLiteral("windows") : m_cli->reportTarget()));
+        text = m_cli->reportTarget().isEmpty()
+                   ? tr("No problems in the core. Layout › Add Build Target… adds a target to check it for.")
+                   : tr("No problems. The layout builds for %1.").arg(m_cli->targetLabel(m_cli->reportTarget()));
     else if (m_report->filter() == QLatin1String("losses"))
         text = tr("Nothing is lost.");
     else

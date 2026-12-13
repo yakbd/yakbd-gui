@@ -7,7 +7,6 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QVersionNumber>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -172,10 +171,12 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
     form->addRow(tr("Scan code"), m_scan);
     m_name = new QLineEdit(content);
     m_name->setObjectName(QStringLiteral("positionName"));
-    m_name->setAccessibleName(tr("Name"));
-    m_name->setPlaceholderText(tr("shown by key-name lists"));
+    m_name->setAccessibleName(tr("Windows key name"));
+    m_name->setPlaceholderText(tr("shown by Windows' key-name lists"));
     connect(m_name, &QLineEdit::editingFinished, this, &KeyPanel::commitName);
-    form->addRow(tr("Name"), m_name);
+    m_nameLabel = new QLabel(tr("Windows name"), content);
+    m_nameLabel->setBuddy(m_name);
+    form->addRow(m_nameLabel, m_name);
     m_numLock = new QCheckBox(tr("Number-pad key (Num Lock)"), content);
     m_numLock->setObjectName(QStringLiteral("numLock"));
     connect(m_numLock, &QCheckBox::clicked, this, [this](bool on) {
@@ -186,7 +187,7 @@ KeyPanel::KeyPanel(KblDocument *doc, QWidget *parent) : QWidget(parent), m_doc(d
             m_doc->removeAt(p, tr("No Num Lock on %1").arg(m_position));
     });
     form->addRow(QString(), m_numLock);
-    // positions.<p>.finger (format 0.8): shown for a 0.8 file, or a position that has one.
+    // positions.<p>.finger.
     m_finger = new QComboBox(content);
     m_finger->setObjectName(QStringLiteral("finger"));
     m_finger->setAccessibleName(tr("Finger"));
@@ -345,11 +346,11 @@ void KeyPanel::refresh()
         const QSignalBlocker b(m_scan), n(m_name), l(m_numLock), f(m_finger);
         m_scan->setText(str(m_pos, "scanCode"));
         m_name->setText(str(m_pos, "name"));
+        const bool windows = m_pos.value(QStringLiteral("windows")).toBool();
+        m_name->setVisible(windows);
+        m_nameLabel->setVisible(windows);
         m_numLock->setChecked(m_pos.value(QStringLiteral("numLock")).toBool());
         const QString finger = str(m_pos, "finger");
-        const bool fingers = !finger.isEmpty() || QVersionNumber::fromString(m_doc->formatVersion()) >= QVersionNumber(0, 8);
-        m_finger->setVisible(fingers);
-        m_fingerLabel->setVisible(fingers);
         m_finger->setCurrentIndex(qMax(0, m_finger->findData(finger)));
     }
 
@@ -492,11 +493,23 @@ void KeyPanel::commitName()
     const QString text = m_name->text();
     if (m_position.isEmpty() || text == str(m_pos, "name"))
         return;
-    const QString p = str(m_pos, "pointer") + QStringLiteral("/name");
-    if (text.isEmpty())
-        m_doc->removeAt(p, tr("Clear name of %1").arg(m_position));
-    else
+    // targets.windows.keys.<position>.name; clearing the last member of the entry removes the entry, and the last
+    // entry `keys` (the Windows output stays added).
+    const QString p = str(m_pos, "namePointer");
+    if (text.isEmpty()) {
+        QStringList t = m_doc->splitPointer(p);
+        t.removeLast();
+        QString remove = p;
+        if (m_doc->keysAt(m_doc->pointerFor(t)) == QStringList{QStringLiteral("name")}) {
+            remove = m_doc->pointerFor(t);
+            t.removeLast();
+            if (m_doc->countAt(m_doc->pointerFor(t)) == 1)
+                remove = m_doc->pointerFor(t);
+        }
+        m_doc->removeAt(remove, tr("Clear name of %1").arg(m_position));
+    } else {
         m_doc->setValueAt(p, text, tr("Rename %1").arg(m_position));
+    }
 }
 
 void KeyPanel::commitRef(const QString &id)

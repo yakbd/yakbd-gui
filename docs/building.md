@@ -6,7 +6,9 @@ account, no installer, no Python). `tools/update-qt-pins.cmake` regenerates the 
 later and a C++17 compiler are needed.
 
 The tests run the released `yakbd` tool: on Linux (x86-64 and ARM64) the configure step fetches the release pinned in
-`tools/cli-pins.cmake` (checked against its `SHA256SUMS`); elsewhere pass `-DYAKBD_CLI=/path/to/yakbd`.
+`tools/cli-pins.cmake` (checked against its `SHA256SUMS`); elsewhere pass `-DYAKBD_CLI=/path/to/yakbd`. While the
+editor needs a CLI that is not released yet, `YAKBD_CLI_COMMIT` in that file names a yakbd-cli commit: the Linux
+workflow builds `yakbd` from it into `build/cli/`, and a local build passes `-DYAKBD_CLI=` with a `yakbd` built from it.
 
 ## Linux
 

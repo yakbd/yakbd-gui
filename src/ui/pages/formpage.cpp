@@ -1,5 +1,6 @@
 #include "formpage.h"
 
+#include "cli.h"
 #include "kbldocument.h"
 #include "schemamodel.h"
 #include "ui/forms/schemaform.h"
@@ -21,62 +22,94 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
         const char *heading;
         const char *note;
         const char *base;
-        QStringList sections;
         QStringList omit; // members shown by a section of their own (addSection)
     };
+    // The core's pages, then one page per output (SPEC §16), shown while the file adds it (MainWindow). An output
+    // page's note says what the output writes; outputNote() adds what an empty field does.
     static const Spec specs[] = {
         {"metadata", QT_TR_NOOP("Metadata"),
-         QT_TR_NOOP("Who made the layout and what it is called. The name is the default display name everywhere."),
+         QT_TR_NOOP("Who made the layout and what it is called. Outputs that show a name take it from here unless "
+                    "their own settings name one."),
          "/metadata", {}},
         {"settings", QT_TR_NOOP("Behaviour"),
-         QT_TR_NOOP("How Caps Lock, Shift and normalisation behave on every target (SPEC §5)."), "/settings", {}},
-        {"windows", QT_TR_NOOP("Windows Target"),
-         QT_TR_NOOP("Choices for the Windows build. Empty fields use the default rules; with Windows as the target "
-                    "(Layout › Target), Layout › Pin Windows Defaults writes the chosen values into the file. The "
-                    "Defaults tab of the Problems panel lists every choice taken from a rule."),
-         "/targets/windows", {}, {QStringLiteral("indicatorIcon")}},
-        {"macos", QT_TR_NOOP("macOS Target"),
-         QT_TR_NOOP("Choices for the macOS build: a .keylayout file in a layout bundle. Empty fields use the default "
-                    "rules; with macOS as the target (Layout › Target), Layout › Pin macOS Defaults writes the chosen "
-                    "values into the file."),
+         QT_TR_NOOP("How Caps Lock, Shift and normalisation behave (SPEC §5). An output that cannot express a "
+                    "choice lists it under Losses in the Problems panel."),
+         "/settings", {}},
+        {"hostLayout", QT_TR_NOOP("Host Layout"),
+         QT_TR_NOOP("The layout selected on the computer a programmable keyboard is plugged into: QMK, VIA, Vial "
+                    "and Kanata send each character as the key press that types it under this layout."),
+         "/hostLayout", {}},
+        {"windows", QT_TR_NOOP("Windows"), QT_TR_NOOP("Settings of the Windows build: layout DLLs and an installer."),
+         "/targets/windows", {QStringLiteral("indicatorIcon")}},
+        {"klc", QT_TR_NOOP("MSKLC .klc"),
+         QT_TR_NOOP("Settings of the MSKLC source file (File › Export). Every other .klc value comes from the "
+                    "Windows settings when Windows is added."),
+         "/targets/klc", {}},
+        {"cldr", QT_TR_NOOP("CLDR Keyboard"), QT_TR_NOOP("Settings of the CLDR Keyboard 3.0 file (File › Export)."),
+         "/targets/cldr", {}},
+        {"macos", QT_TR_NOOP("macOS"), QT_TR_NOOP("Settings of the macOS build: a .keylayout file in a layout bundle."),
          "/targets/macos", {}},
-        {"xkb", QT_TR_NOOP("Linux Target (XKB)"),
-         QT_TR_NOOP("Choices for the Linux build: XKB symbols and Compose files for Wayland and X11. Empty fields use "
-                    "the default rules; with Linux (XKB) as the target (Layout › Target), Layout › Pin Linux (XKB) "
-                    "Defaults writes the chosen values into the file."),
-         "/targets/xkb", {}},
-        {"android", QT_TR_NOOP("Android Target"),
-         QT_TR_NOOP("Choices for the two Android builds, each a folder of sources for your own Android app: a "
-                    "physical-keyboard layout (a key character map) and an on-screen keyboard (an input method). "
-                    "Empty fields use the default rules; Layout › Pin … Defaults writes the chosen values into the "
-                    "file."),
-         "/targets", {QStringLiteral("android"), QStringLiteral("androidime")}},
-        {"ios", QT_TR_NOOP("iOS Target"),
-         QT_TR_NOOP("Choices for the iOS build: the sources of one keyboard extension to add to your own app. Empty "
-                    "fields use the default rules; with iOS as the target (Layout › Target), "
-                    "Layout › Pin iOS Defaults writes the chosen values into the file."),
+        {"xkb", QT_TR_NOOP("Linux (XKB)"),
+         QT_TR_NOOP("Settings of the Linux build: XKB symbols and Compose files for Wayland and X11."), "/targets/xkb", {}},
+        {"android", QT_TR_NOOP("Android (physical)"),
+         QT_TR_NOOP("Settings of the physical-keyboard build: a folder with a key character map, its resources and "
+                    "the manifest receiver of an Android app."),
+         "/targets/android", {}},
+        {"androidime", QT_TR_NOOP("Android (on-screen)"),
+         QT_TR_NOOP("Settings of the on-screen keyboard build: the sources of an Android input method. It builds the "
+                    "touch layers (Touch Layout)."),
+         "/targets/androidime", {}},
+        {"ios", QT_TR_NOOP("iOS"),
+         QT_TR_NOOP("Settings of the iOS build: the sources of one keyboard extension. It builds the touch layers "
+                    "(Touch Layout)."),
          "/targets/ios", {}},
-        {"chromeosKeyman", QT_TR_NOOP("ChromeOS and Keyman Targets"),
-         QT_TR_NOOP("Choices for the ChromeOS input-method extension and the Keyman keyboard package. Empty fields use "
-                    "the default rules."),
-         "/targets", {QStringLiteral("chromeos"), QStringLiteral("keyman")}},
-        {"qmkKanata", QT_TR_NOOP("QMK and Kanata Targets"),
-         QT_TR_NOOP("Choices for the keymap of a programmable keyboard that runs QMK (keymap.json, and the VIA and Vial "
-                    "files of File › Export) and for a Kanata configuration (.kbd). The keyboard sends key presses: each "
-                    "character is sent as the press that types it under the host layout, the layout selected on the "
-                    "computer it is plugged into (hostLayout). Empty fields use the default rules; Layout › Pin … "
-                    "Defaults writes the chosen values into the file. The fields are format 0.8's: a fill raises an older file to "
-                    "0.8."),
-         "/targets", {QStringLiteral("qmk"), QStringLiteral("kanata"), QStringLiteral("hostLayout")}},
-        {"targets", QT_TR_NOOP("Other Targets"),
-         QT_TR_NOOP("Choices for writing MSKLC .klc files, CLDR keyboards, and dof and akl.gg layout files (File › "
-                    "Export)."),
-         "/targets", {QStringLiteral("klc"), QStringLiteral("cldr"), QStringLiteral("dof"), QStringLiteral("akl")}},
+        {"chromeos", QT_TR_NOOP("ChromeOS"), QT_TR_NOOP("Settings of the ChromeOS input-method extension."),
+         "/targets/chromeos", {}},
+        {"keyman", QT_TR_NOOP("Keyman"), QT_TR_NOOP("Settings of the Keyman keyboard package."), "/targets/keyman", {}},
+        {"qmk", QT_TR_NOOP("QMK"),
+         QT_TR_NOOP("Settings of the keymap of a programmable keyboard that runs QMK (keymap.json): the board, its "
+                    "matrix and the layers. VIA and Vial read them too. Characters come from the Host Layout."),
+         "/targets/qmk", {}},
+        {"via", QT_TR_NOOP("VIA"),
+         QT_TR_NOOP("Settings of the VIA layout file (File › Export): the board's USB IDs and the file's name. The board "
+                    "and layers come from QMK."),
+         "/targets/via", {}},
+        {"vial", QT_TR_NOOP("Vial"),
+         QT_TR_NOOP("Settings of the Vial layout file (File › Export). The board and layers come from QMK."),
+         "/targets/vial", {}},
+        {"kanata", QT_TR_NOOP("Kanata"),
+         QT_TR_NOOP("Settings of the Kanata configuration (.kbd). Characters come from the Host Layout."),
+         "/targets/kanata", {}},
+        {"dof", QT_TR_NOOP("dof"), QT_TR_NOOP("Settings of the .dof layout file (File › Export)."), "/targets/dof", {}},
+        {"akl", QT_TR_NOOP("akl.gg"), QT_TR_NOOP("Settings of the akl.gg layout file (File › Export)."), "/targets/akl", {}},
+        {"kbdgen", QT_TR_NOOP("kbdgen"),
+         QT_TR_NOOP("Settings of the kbdgen bundle (File › Export): the bundle data of its Android and macOS builds."),
+         "/targets/kbdgen", {}},
     };
     for (const Spec &s : specs)
-        if (key == QLatin1String(s.key))
-            return new FormPage(doc, schema, tr(s.heading), tr(s.note), QLatin1String(s.base), s.sections, s.omit);
+        if (key == QLatin1String(s.key)) {
+            QString note = tr(s.note);
+            if (QLatin1String(s.base).startsWith(QLatin1String("/targets/")))
+                note += QLatin1Char(' ') + outputNote(Cli::isBuildTarget(QLatin1String(s.key)));
+            return new FormPage(doc, schema, tr(s.heading), note, QLatin1String(s.base), {}, s.omit);
+        }
     return nullptr;
+}
+
+QString FormPage::outputNote(bool build)
+{
+    if (build)
+        return tr("A field left empty takes the value of this output's default rule: the Defaults tab of the Problems "
+                  "panel lists each value taken that way, and Layout › Pin … Defaults writes them into the file. What "
+                  "the build cannot express is listed under Losses.");
+    return tr("A field left empty takes the value of this output's default rule. What the file cannot express is "
+              "listed under Losses after File › Export.");
+}
+
+void FormPage::addFooter(QWidget *widget)
+{
+    widget->setParent(m_scroll->widget());
+    m_content->insertWidget(m_content->count() - 1, widget); // above the stretch
 }
 
 FormPage::FormPage(KblDocument *doc, SchemaModel *schema, const QString &heading, const QString &note,

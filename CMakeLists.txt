@@ -38,23 +38,15 @@ add_library(kblcore STATIC
 target_include_directories(kblcore PUBLIC src)
 target_link_libraries(kblcore PUBLIC Qt6::Core Qt6::Gui)
 target_compile_definitions(kblcore PUBLIC YAKBD_GUI_VERSION="${YAKBD_GUI_VERSION_FULL}")
-# The bundled schemas, one per format version (generated forms), the New template, the app icon and the Unicode
+# The bundled schema of format 0.12 (generated forms), the New template, the app icon and the Unicode
 # character names (the character picker; tools/genucdnames), at :/yakbd/...
 qt_add_resources(kblcore yakbd
   PREFIX /yakbd
   BASE resources
   FILES
     resources/templates/new.kbl.json
-    resources/schema/0.4/kbl.schema.json
-    resources/schema/0.4/kbl.known-values.json
-    resources/schema/0.5/kbl.schema.json
-    resources/schema/0.5/kbl.known-values.json
-    resources/schema/0.6/kbl.schema.json
-    resources/schema/0.6/kbl.known-values.json
-    resources/schema/0.7/kbl.schema.json
-    resources/schema/0.7/kbl.known-values.json
-    resources/schema/0.8/kbl.schema.json
-    resources/schema/0.8/kbl.known-values.json
+    resources/schema/0.12/kbl.schema.json
+    resources/schema/0.12/kbl.known-values.json
     resources/icons/yakbd.svg
     resources/unicode/names.txt
 )

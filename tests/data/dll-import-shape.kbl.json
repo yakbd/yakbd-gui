@@ -1,6 +1,6 @@
 {
-  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.4/kbl.schema.json",
-  "kbl": "0.4",
+  "$schema": "https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json",
+  "kbl": "0.12",
   "metadata": {
     "id": "und",
     "name": "DLL import shape (example)",
@@ -14,7 +14,7 @@
   },
   "positions": {
     "ShiftLeft": { "scanCode": "2A" },
-    "KeyA": { "scanCode": "1E", "name": "A" },
+    "KeyA": { "scanCode": "1E" },
     "KeyB": { "scanCode": "30" },
     "sc59": { "scanCode": "59" },
     "sc5A": { "scanCode": "5A" },
@@ -51,7 +51,7 @@
       },
       "keys": {
         "ShiftLeft": { "vk": "LSHIFT", "scanCodeFlags": [] },
-        "KeyA": { "vk": "A", "scanCodeFlags": [], "attributes": ["CAPLOK"] },
+        "KeyA": { "vk": "A", "scanCodeFlags": [], "attributes": ["CAPLOK"], "name": "A" },
         "KeyB": { "vk": "B", "scanCodeFlags": [], "attributes": ["KANALOK"] },
         "sc59": { "vk": "_none_", "scanCodeFlags": ["ext"] },
         "sc5A": { "vk": "OEM_8", "scanCodeFlags": [] },

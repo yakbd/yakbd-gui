@@ -70,9 +70,9 @@ repository contains none of its code.
 
 kbl specification and test data
 -------------------------------
-resources/schema/0.4/kbl.schema.json and the example layouts in tests/data/ (except pinned-minimal-qwerty.kbl.json) are
-unchanged copies from https://github.com/yakbd/kbl-spec at tag v0.4.1 (commit 22440319637ad188dc485791a84d89fdfdd5307e)
-(MIT-0). The layout data in tests/data/cldr-pt-abnt2.kbl.json is a conversion of CLDR release-49
+resources/schema/0.12/kbl.schema.json and the example layouts in tests/data/ (except pinned-minimal-qwerty.kbl.json and
+indicator-icon.kbl.json; dll-import-shape.kbl.json keeps its compact layout) are copies from
+https://github.com/yakbd/kbl-spec at the reference in tools/spec-pins.cmake (MIT-0). The layout data in tests/data/cldr-pt-abnt2.kbl.json is a conversion of CLDR release-49
 keyboards/3.0/pt-t-k0-abnt2.xml (https://github.com/unicode-org/cldr) and is under the Unicode License v3
 (third_party/licenses/Unicode-3.0.txt), Copyright (c) Unicode, Inc. tests/data/pinned-minimal-qwerty.kbl.json is
 the output of `yakbd pin` on minimal-qwerty.kbl.json. resources/templates/new.kbl.json is
@@ -107,8 +107,8 @@ you may replace it with your own build. Every release with the Windows packages 
 winui3style-source-<commit>.tar.gz, the source archive of that commit; on request the maintainers provide it as
 for Qt.
 
-Known values (resources/schema/0.4/kbl.known-values.json)
----------------------------------------------------------
+Known values (resources/schema/0.12/kbl.known-values.json)
+----------------------------------------------------------
 An unchanged copy of the file of that name published by the kbl format specification
 (https://github.com/yakbd/kbl-spec, at the reference in tools/spec-pins.cmake): the lists of known values the
 forms offer (Windows language identifiers with English labels, virtual-key names, keyboard types). The spec's

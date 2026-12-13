@@ -24,11 +24,15 @@
 
 using namespace kbl;
 
-static const QStringList kPages = {
-    QStringLiteral("keyboard"), QStringLiteral("touch"),   QStringLiteral("deadkeys"),       QStringLiteral("metadata"),
-    QStringLiteral("settings"), QStringLiteral("windows"), QStringLiteral("macos"),          QStringLiteral("xkb"),
-    QStringLiteral("android"),  QStringLiteral("ios"),     QStringLiteral("chromeosKeyman"), QStringLiteral("qmkKanata"),
-    QStringLiteral("targets"),  QStringLiteral("json")};
+// Every page: the core ones, Host Layout, one per output (the test file adds them all), JSON.
+static QStringList pages()
+{
+    QStringList out{QStringLiteral("keyboard"), QStringLiteral("touch"), QStringLiteral("deadkeys"), QStringLiteral("metadata"),
+                    QStringLiteral("settings"), QStringLiteral("hostLayout")};
+    for (const QVariant &o : Cli::outputs())
+        out << o.toMap().value(QStringLiteral("member")).toString();
+    return out << QStringLiteral("json");
+}
 
 class TestA11y : public QObject
 {
@@ -95,6 +99,8 @@ private slots:
         QTest::qWaitForWindowActive(win); // focus checks need the active window (a desktop may refuse; Tab then skips)
         QAccessible::setActive(true);
         QVERIFY(win->openPath(data("touch-onscreen-targets.kbl.json")));
+        for (const QVariant &o : Cli::outputs()) // every output page shows
+            doc->addTarget(o.toMap().value(QStringLiteral("member")).toString());
     }
 
     void cleanupTestCase() { delete win; }
@@ -102,7 +108,7 @@ private slots:
     void everyFocusableWidgetHasANameAndRole_data()
     {
         QTest::addColumn<QString>("page");
-        for (const QString &p : kPages)
+        for (const QString &p : pages())
             QTest::newRow(qPrintable(p)) << p;
     }
     void everyFocusableWidgetHasANameAndRole()
@@ -124,8 +130,8 @@ private slots:
             if (iface->text(QAccessible::Name).trimmed().isEmpty())
                 missing << describe(w) + QStringLiteral(" (no name)");
         }
-        // The QMK and Kanata page of a file before 0.8 (this one) holds its two fill buttons only.
-        QVERIFY2(checked > (page == QLatin1String("qmkKanata") ? 1 : 3), qPrintable(QStringLiteral("only %1 focusable widgets on %2").arg(checked).arg(page)));
+        // An output's page holds at least one field and its Remove button.
+        QVERIFY2(checked > (doc->hasTarget(page) ? 1 : 3), qPrintable(QStringLiteral("only %1 focusable widgets on %2").arg(checked).arg(page)));
         QVERIFY2(missing.isEmpty(), qPrintable(missing.join(QStringLiteral("; "))));
     }
 
@@ -208,7 +214,7 @@ private slots:
     void formFieldStates()
     {
         QLineEdit *number = nullptr;
-        for (const QString &p : kPages) {
+        for (const QString &p : pages()) {
             QVERIFY(win->showPage(p));
             for (QLineEdit *e : win->findChildren<QLineEdit *>()) {
                 auto *v = qobject_cast<const QRegularExpressionValidator *>(e->validator());

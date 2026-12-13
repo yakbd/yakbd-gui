@@ -18,7 +18,47 @@ jobs:
       - name: Release links point at the latest, doc links at main
         run: sh tools/check-doc-links.sh
 
+  # The yakbd-cli commit in tools/cli-pins.cmake (YAKBD_CLI_COMMIT), built for the build job's tests and package;
+  # without one the build fetches the pinned release.
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.pin.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned commit
+        id: pin
+        run: echo "commit=$(sed -n 's/^set(YAKBD_CLI_COMMIT "\([0-9a-f]*\)")$/\1/p' tools/cli-pins.cmake)" >> "$GITHUB_OUTPUT"
+      - if: steps.pin.outputs.commit != ''
+        uses: actions/checkout@v4
+        with:
+          repository: yakbd/yakbd-cli
+          ref: ${{ steps.pin.outputs.commit }}
+          path: yakbd-cli
+      - if: steps.pin.outputs.commit != ''
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: yakbd-cli/go.mod
+          cache: false
+      - name: Build yakbd for Linux x86-64
+        if: steps.pin.outputs.commit != ''
+        working-directory: yakbd-cli
+        run: |
+          mkdir -p ../out
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o ../out/yakbd ./cmd/yakbd
+          cp LICENSE ../out/yakbd-cli-LICENSE
+          cp NOTICE ../out/yakbd-cli-NOTICE
+          ../out/yakbd version
+      - if: steps.pin.outputs.commit != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: yakbd-cli
+          path: out/
+          retention-days: 3
+
   build:
+    needs: cli
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
     timeout-minutes: 40
@@ -35,6 +75,14 @@ jobs:
           key: qt-linux_gcc_64-${{ hashFiles('tools/qt-pins.cmake') }}
       - name: Qt (pinned archives, SHA-1 checked)
         run: cmake -DPLATFORM=linux_gcc_64 -DDEST=/opt/qt -DDOWNLOADS=/opt/qt-downloads -P tools/getqt.cmake
+      - name: yakbd from the pinned commit
+        if: needs.cli.outputs.commit != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: yakbd-cli
+          path: build/cli
+      - if: needs.cli.outputs.commit != ''
+        run: chmod +x build/cli/yakbd
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH=/opt/qt
       - name: Build

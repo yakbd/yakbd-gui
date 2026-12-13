@@ -205,6 +205,10 @@ bool KblDocument::planSet(const QString &pointer, const JPtr &value, Edit *out) 
     QStringList tokens = kbl::splitPointer(pointer, &ok);
     if (!ok || tokens.isEmpty())
         return false;
+    // A value inside an output the file has not added would add it: only addTarget (or the whole member) adds one.
+    if (tokens.size() > 2 && tokens[0] == QLatin1String("targets")
+        && !node(QStringLiteral("/targets/") + escapePointerToken(tokens[1])))
+        return false;
     // Find the deepest existing container on the path.
     JPtr cur = m_doc.root;
     int depth = 0;
@@ -319,9 +323,7 @@ bool KblDocument::apply(const Edit &e, bool forward)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Format version (SPEC §1.1): the editor reads and writes what the file says and changes `kbl` or `$schema` only in
-// the undo step that writes a member of a later format (planRaise); a file of a version the CLI does not read gets
-// the CLI's error in Problems.
+// Format version (SPEC §1.1): the editor opens 0.12 files only (MainWindow::openPath) and never changes `kbl`.
 
 QString KblDocument::formatVersion() const
 {
@@ -445,7 +447,8 @@ void KblDocument::setValueAt(const QString &pointer, const QVariant &value, cons
 void KblDocument::removeAt(const QString &pointer, const QString &label)
 {
     // Clearing a required member of an optional object, or its last member, removes the object: no partial object.
-    // Only an object that is a schema property: an array item or a map entry stays (its own editor removes it).
+    // Only an object that is a schema property: an array item or a map entry stays (its own editor removes it), and
+    // an added output (/targets/<member>) stays added with no fields (its default rules).
     QString target = pointer;
     if (m_schema && m_schema->isProperty(pointer)) {
         QStringList t = kbl::splitPointer(pointer);
@@ -453,12 +456,42 @@ void KblDocument::removeAt(const QString &pointer, const QString &label)
         const QString parent = joinPointer(t);
         JPtr p = node(parent);
         if (!t.isEmpty() && p && p->type == JNode::Object && m_schema->isProperty(parent) && !m_schema->isRequired(parent)
+            && !isTargetPointer(parent)
             && (m_schema->isRequired(pointer) || (p->members.size() == 1 && node(pointer))))
             target = parent;
     }
     Edit e;
     if (planRemove(target, &e))
         applyEdits({e}, label.isEmpty() ? tr("Remove %1").arg(pointer) : label);
+}
+
+bool KblDocument::isTargetPointer(const QString &pointer)
+{
+    const QStringList t = kbl::splitPointer(pointer);
+    return t.size() == 2 && t[0] == QLatin1String("targets");
+}
+
+bool KblDocument::addTarget(const QString &member, const QString &label)
+{
+    const QString pointer = QStringLiteral("/targets/") + escapePointerToken(member);
+    if (!loaded() || member.isEmpty() || exists(pointer))
+        return false;
+    // `targets` holds objects only: a non-object there is the JSON page's to fix.
+    if (JPtr t = node(QStringLiteral("/targets")); t && t->type != JNode::Object)
+        return false;
+    Edit e;
+    return planSet(pointer, JNode::makeObject(), &e) && applyEdits({e}, label.isEmpty() ? tr("Add %1").arg(member) : label);
+}
+
+bool KblDocument::removeTarget(const QString &member, const QString &label)
+{
+    const QString pointer = QStringLiteral("/targets/") + escapePointerToken(member);
+    if (!loaded() || !exists(pointer))
+        return false;
+    // The last output takes `targets` with it: a file without outputs has no `targets`, as a new one.
+    const QString remove = addedTargets().size() == 1 ? QStringLiteral("/targets") : pointer;
+    Edit e;
+    return planRemove(remove, &e) && applyEdits({e}, label.isEmpty() ? tr("Remove %1").arg(member) : label);
 }
 
 bool KblDocument::missingRequired(const QString &pointer, const JPtr &object, std::vector<JMember> *out) const
@@ -486,8 +519,11 @@ QString KblDocument::fixFor(const QString &pointer) const
     if (missing.empty() && canAdd)
         return {}; // nothing is missing
     const QString name = kbl::splitPointer(pointer).last();
-    if (o->members.empty() && !m_schema->isRequired(pointer))
+    if (o->members.empty() && !m_schema->isRequired(pointer)) {
+        if (isTargetPointer(pointer))
+            return {}; // an added output with its default rules
         return tr("Remove the empty %1").arg(name);
+    }
     if (!canAdd)
         return {};
     QStringList parts;
@@ -641,6 +677,8 @@ int KblDocument::mergeMissing(const JPtr &other, const QString &label)
             const QString child = ptr + QLatin1Char('/') + escapePointerToken(m.key);
             JPtr mine = node(child);
             if (!mine) {
+                if (isTargetPointer(child) || child == QLatin1String("/targets"))
+                    continue; // never adds an output
                 Edit e;
                 if (planSet(child, m.value->deepCopy(), &e)) {
                     apply(e, true); // applied now so that later siblings see their parent
@@ -655,8 +693,6 @@ int KblDocument::mergeMissing(const JPtr &other, const QString &label)
     walk(other, QString());
     if (edits.empty())
         return 0;
-    if (const JPtr k = other->member(QStringLiteral("kbl")); k && k->type == JNode::String)
-        planRaise(k->str, edits);
     // Roll back, then push as one command (push re-applies).
     for (auto it = edits.rbegin(); it != edits.rend(); ++it)
         apply(*it, false);
@@ -664,25 +700,6 @@ int KblDocument::mergeMissing(const JPtr &other, const QString &label)
     return added;
 }
 
-
-void KblDocument::planRaise(const QString &version, std::vector<Edit> &edits)
-{
-    const QString current = formatVersion();
-    const QVersionNumber from = QVersionNumber::fromString(current), to = QVersionNumber::fromString(version);
-    if (current.isEmpty() || to.isNull() || QVersionNumber::compare(to, from) <= 0 || !SchemaModel::versions().contains(version))
-        return;
-    Edit e;
-    if (planSet(QStringLiteral("/kbl"), JNode::makeString(version), &e)) {
-        apply(e, true);
-        edits.push_back(e);
-    }
-    const JPtr schema = node(QStringLiteral("/$schema"));
-    if (schema && schema->type == JNode::String && schema->str == SchemaModel::schemaIdOf(current)
-        && planSet(QStringLiteral("/$schema"), JNode::makeString(SchemaModel::schemaIdOf(version)), &e)) {
-        apply(e, true);
-        edits.push_back(e);
-    }
-}
 
 int KblDocument::takeFrom(const JPtr &other, const QStringList &replace, const QString &addMissing, const QString &label)
 {
@@ -712,8 +729,6 @@ int KblDocument::takeFrom(const JPtr &other, const QStringList &replace, const Q
         }
     if (edits.empty())
         return 0;
-    if (const JPtr k = other->member(QStringLiteral("kbl")); k && k->type == JNode::String)
-        planRaise(k->str, edits);
     for (auto it = edits.rbegin(); it != edits.rend(); ++it)
         apply(*it, false);
     applyEdits(edits, label);

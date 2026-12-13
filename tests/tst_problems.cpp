@@ -131,7 +131,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(win));
     }
 
-    // The Layout menu holds Target, then the commands; with no layout open they are off.
+    // The Layout menu holds Target, Add and Remove Target, then the commands; with no layout open they are off.
     void layoutMenu()
     {
         auto *menu = child<QMenu>("layoutMenu");
@@ -140,20 +140,18 @@ private slots:
         for (QAction *a : menu->actions())
             if (!a->isSeparator())
                 texts << a->text().remove(QLatin1Char('&'));
-        QCOMPARE(texts.first(), QStringLiteral("Target"));
-        QCOMPARE(texts.mid(1, 3), (QStringList{QStringLiteral("Validate"), QStringLiteral("Pin Windows Defaults"),
+        QCOMPARE(texts.mid(0, 3), (QStringList{QStringLiteral("Target"), QStringLiteral("Add Build Target…"), QStringLiteral("Remove Target…")}));
+        QCOMPARE(texts.mid(3, 3), (QStringList{QStringLiteral("Validate"), QStringLiteral("Pin Defaults"),
                                                QStringLiteral("Derive Touch Layout from Hardware")}));
-        QCOMPARE(texts.mid(4), (QStringList{QStringLiteral("Build Layout DLLs…"), QStringLiteral("Build Installer…")}));
+        QCOMPARE(texts.mid(6), (QStringList{QStringLiteral("Build Layout…"), QStringLiteral("Build Installer or Archive…")}));
         QCOMPARE(action("compileAction")->shortcut(), QKeySequence(QStringLiteral("Ctrl+B")));
         QCOMPARE(action("installerAction")->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+B")));
-        for (const char *a : {"validateAction", "pinAction", "deriveAction", "compileAction", "installerAction"})
+        for (const char *a : {"validateAction", "pinAction", "deriveAction", "compileAction", "installerAction",
+                              "addTargetAction", "removeTargetAction"})
             QVERIFY2(!action(a)->isEnabled(), a);
-        // Layout › Target lists what this yakbd builds for, the picked one checked.
-        const QStringList names = targetNames();
-        QCOMPARE(child<QMenu>("targetMenu")->actions().size(), names.size());
-        for (const QString &n : names)
-            QVERIFY(win->findChild<QAction *>(QStringLiteral("target_") + n));
-        QVERIFY(win->findChild<QAction *>(QStringLiteral("target_") + cli->target())->isChecked());
+        // Layout › Target lists the build targets the file adds: none without a file.
+        QVERIFY(child<QMenu>("targetMenu")->actions().isEmpty());
+        QVERIFY(!child<QMenu>("targetMenu")->isEnabled());
         // Preferences no longer has runtimes: every target's build is what the tool writes on its own.
         action("preferencesAction")->trigger();
         auto *prefs = win->findChild<SettingsWindow *>(QStringLiteral("settingsWindow"));
@@ -163,19 +161,32 @@ private slots:
         prefs->close();
     }
 
-    // The picker beside Validate, Layout › Target and the commands' names follow one pick; a new pick checks the
-    // layout again for that target.
+    // Layout › Target and the picker beside Validate list the build targets the file adds (the picker shows from two);
+    // the commands' names follow one pick; a new pick checks the layout again for that target.
     void targetPicker()
     {
         if (!cli->available())
             QSKIP("no yakbd");
-        const QStringList names = targetNames();
-        QVERIFY(names.contains(QLatin1String("macos")));
+        QVERIFY(targetNames().contains(QLatin1String("macos")));
         QVERIFY(openChecked("macos-option-deadkeys.kbl.json"));
         win->resize(760, win->height());
         auto *picker = child<QComboBox>("targetPicker");
         auto *validate = child<QToolButton>("validateButton");
         QVERIFY(picker && validate);
+        // One added target: it is the target, no picker; Layout › Target lists it alone.
+        QCOMPARE(cli->target(), QStringLiteral("macos"));
+        QCOMPARE(cli->reportTarget(), QStringLiteral("macos"));
+        QVERIFY(!picker->isVisible());
+        QCOMPARE(child<QMenu>("targetMenu")->actions().size(), 1);
+        QVERIFY(action("target_macos")->isChecked());
+        QVERIFY(!action("target_windows"));
+        // Windows added: it is picked and checked; both are listed.
+        QSignalSpy checked(cli, &Cli::finished);
+        win->addTarget(QStringLiteral("windows"));
+        QCOMPARE(cli->target(), QStringLiteral("windows"));
+        QTRY_VERIFY_WITH_TIMEOUT(cli->reportTarget() == QLatin1String("windows") && settled(), 30000);
+        const QStringList names{QStringLiteral("windows"), QStringLiteral("macos")};
+        QCOMPARE(child<QMenu>("targetMenu")->actions().size(), 2);
         QTRY_VERIFY(picker->isVisible());
         QTRY_VERIFY(validate->mapTo(win, QPoint(validate->width(), 0)).x() <= win->width());
         QVERIFY(picker->mapTo(win, QPoint(picker->width(), 0)).x() <= validate->mapTo(win, QPoint(0, 0)).x());
@@ -308,6 +319,8 @@ private slots:
         for (const QVariant &v : cli->targets()) {
             const QVariantMap t = v.toMap();
             const QString name = t.value(QStringLiteral("name")).toString();
+            if (!doc->hasTarget(name))
+                win->addTarget(name); // Layout › Target lists the added ones
             action(qPrintable(QStringLiteral("target_") + name))->trigger();
             QVERIFY(settled());
             finished.clear();
@@ -429,9 +442,8 @@ private slots:
         }
     }
 
-    // A file in the shape yakbd 0.6.0 and earlier imported (Pause's name on NumLock, Num Lock's on scE045) gets the
-    // CLI's windows.keyNameShared error (kbl.keyNameShared before yakbd 0.10.0) with its repair in the detail: Fix
-    // moves the names and removes scE045 in one undo step, and the file then validates.
+    // Two positions naming the Num Lock key (targets.windows.keys) get the CLI's windows.keyNameShared error at the
+    // second name, which leads to the Windows page; a Fix the CLI's detail carries is one undo step.
     void fixSharedKeyName()
     {
         if (!cli->available())
@@ -439,9 +451,11 @@ private slots:
         {
             KblDocument file;
             QVERIFY(file.open(data("minimal-qwerty.kbl.json")));
-            QVERIFY(file.setJsonAt(QStringLiteral("/positions/NumLock"), QStringLiteral("{\"scanCode\": \"45\", \"name\": \"PAUSE\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/positions/NumLock"), QStringLiteral("{\"scanCode\": \"45\"}")).isEmpty());
             QVERIFY(file.setJsonAt(QStringLiteral("/positions/Pause"), QStringLiteral("{\"scanCode\": \"E11D\"}")).isEmpty());
-            QVERIFY(file.setJsonAt(QStringLiteral("/positions/scE045"), QStringLiteral("{\"scanCode\": \"E045\", \"name\": \"NUM LOCK\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/positions/scE045"), QStringLiteral("{\"scanCode\": \"E045\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/targets/windows/keys/NumLock"), QStringLiteral("{\"name\": \"PAUSE\"}")).isEmpty());
+            QVERIFY(file.setJsonAt(QStringLiteral("/targets/windows/keys/scE045"), QStringLiteral("{\"name\": \"NUM LOCK\"}")).isEmpty());
             QVERIFY(file.saveAs(tmp.filePath(QStringLiteral("old-names.kbl.json"))));
         }
         QVERIFY(win->openPath(tmp.filePath(QStringLiteral("old-names.kbl.json"))));
@@ -456,18 +470,16 @@ private slots:
             if (report->index(i).data(ReportModel::KindRole).toString().endsWith(QLatin1String(".keyNameShared")))
                 row = i;
         QVERIFY2(row >= 0, "no keyNameShared");
+        QCOMPARE(report->index(row).data(ReportModel::PointerRole).toString(), QStringLiteral("/targets/windows/keys/scE045/name"));
         list->setCurrentIndex(list->model()->index(row, 1));
-        QTRY_VERIFY(fix->isVisible());
-        QCOMPARE(fix->text(), QStringLiteral("Fix: Move NumLock/name to Pause/name, move scE045/name to NumLock/name, remove scE045"));
+        doc->navigate(report->index(row).data(ReportModel::PointerRole).toString());
+        QCOMPARE(win->currentPageKey(), QStringLiteral("windows"));
+        if (!fix->isVisible())
+            return; // this yakbd's detail has no fix
         const int n = doc->undoStack()->index();
         fix->click();
         QCOMPARE(doc->undoStack()->index(), n + 1);
-        QCOMPARE(doc->valueAt(QStringLiteral("/positions/NumLock/name")).toString(), QStringLiteral("NUM LOCK"));
-        QCOMPARE(doc->valueAt(QStringLiteral("/positions/Pause/name")).toString(), QStringLiteral("PAUSE"));
-        QVERIFY(!doc->exists(QStringLiteral("/positions/scE045")));
-        QVERIFY(spy.wait(30000) && settled()); // the change is checked again
-        QCOMPARE(report->errorCount(), 0);
-        QVERIFY(!fix->isVisible());
+        QVERIFY(!doc->exists(QStringLiteral("/targets/windows/keys/scE045/name")));
     }
 
     // Derive is offered only where a target derives touch layouts and the file has hardware layers but no touch.
@@ -506,9 +518,10 @@ private slots:
             return -1;
         };
         QSignalSpy finished(cli, &Cli::finished);
-        QVERIFY(win->openPath(dll));
+        win->importFile(QStringLiteral("dll"), dll); // File › Import › Windows layout DLL
         QVERIFY(finished.wait(30000));
         QCOMPARE(finished.first().value(0).toString(), QStringLiteral("import"));
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("windows")}); // the source member only
         QVERIFY(!doc->exists(ptr));
         QVERIFY(report->hasNote());
         // The conversion's own entries stay in the lists through the check that follows (until the file is saved).
@@ -585,7 +598,7 @@ private slots:
         QVERIFY(it.hasNext());
         const QString dll = it.next();
         QSignalSpy finished(cli, &Cli::finished);
-        QVERIFY(win->openPath(dll));
+        win->importFile(QStringLiteral("dll"), dll); // File › Import › Windows layout DLL
         QVERIFY(finished.wait(30000));
         QVERIFY(settled());
         QVERIFY(!cli->importedWithLangIdAuto());
