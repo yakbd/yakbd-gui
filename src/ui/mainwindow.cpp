@@ -977,13 +977,17 @@ void MainWindow::createLayoutActions()
         const QString source = m_importedFrom;
         auto run = [this, source] {
             status(tr("Converting %1…").arg(m_settings->fileName(source)));
-            auto import = [this, source] {
+            // Saving first ends the import (m_importedFrom empty); a file opened while the check ends wins.
+            auto import = [this, source, shown = m_importedFrom] {
+                if (m_importedFrom != shown)
+                    return;
                 m_report->clear();
                 m_cli->importLayout(source, true);
             };
             // A running check ends first (the Fix stays offered while the panel checks).
             if (m_cli->busy())
-                connect(m_cli, &Cli::finished, this, import, Qt::SingleShotConnection);
+                connect(m_cli, &Cli::finished, this, import,
+                        Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
             else
                 import();
         };

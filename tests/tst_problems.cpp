@@ -613,12 +613,6 @@ private slots:
         QVERIFY(autoAction->isEnabled());
         QVERIFY(selectNote());
         QTRY_VERIFY(fix->isVisible());
-        // Offered while the panel checks, too.
-        QVERIFY(settled());
-        action("validateAction")->trigger();
-        QVERIFY(cli->busy());
-        QVERIFY(selectNote());
-        QVERIFY(fix->isVisible());
         QCOMPARE(fix->text(), QStringLiteral("Fix: Pick the Language from the Layout"));
         QVERIFY(fix->toolTip().contains(QFileInfo(dll).fileName()));
         QCOMPARE(fix->accessibleName(), fix->text());
@@ -637,18 +631,22 @@ private slots:
         QCOMPARE(doc->valueAt(QStringLiteral("/metadata/name")).toString(), QStringLiteral("Edited"));
         QVERIFY(settled());
 
-        // Discard: the DLL is imported again with -langid auto.
+        // Discard, clicked while a check runs: the check ends, then the DLL is imported again with -langid auto.
         QVERIFY(report->load(candidates, QStringLiteral("import")));
         emit cli->finished(QStringLiteral("import"), true, QString());
         QVERIFY(autoAction->isEnabled());
+        QVERIFY(settled());
+        cli->clearLog();
+        finished.clear();
+        action("validateAction")->trigger();
+        QVERIFY(cli->busy());
         QVERIFY(selectNote());
         QTRY_VERIFY(fix->isVisible());
         asker->unsavedAnswer = Asker::Unsaved::Discard;
-        cli->clearLog();
-        finished.clear();
         fix->click();
         QCOMPARE(asker->unsavedAsked, asked + 2);
-        // A check that was running ends first, then the import runs.
+        QVERIFY(cli->busy()); // still the check
+        QVERIFY(!cli->log().contains(QLatin1String("convert")));
         const auto importDone = [&finished]() -> const QList<QVariant> * {
             for (const QList<QVariant> &f : finished)
                 if (f.value(0).toString() == QLatin1String("import"))
@@ -657,6 +655,7 @@ private slots:
         };
         QTRY_VERIFY_WITH_TIMEOUT(importDone(), 30000);
         QVERIFY2(importDone()->value(1).toBool(), qPrintable(importDone()->value(2).toString()));
+        QCOMPARE(finished.first().value(0).toString(), QStringLiteral("validate"));
         QVERIFY(cli->importedWithLangIdAuto());
         QVERIFY(cli->log().contains(QLatin1String("convert -report")));
         QVERIFY(cli->log().contains(QLatin1String("-langid auto")));
