@@ -6,7 +6,7 @@ and build installable layouts with the bundled [`yakbd`](https://github.com/yakb
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.png">
-  <img alt="The editor showing a layout on a full-size keyboard with all keys shown, with the key panel and the problems panel" src="docs/images/editor-light.png">
+  <img alt="The editor showing a layout on a keyboard, its one added target (Windows) in the left pane under the core pages, with the key panel and the problems panel" src="docs/images/editor-light.png">
 </picture>
 
 **Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64, ARM64).
