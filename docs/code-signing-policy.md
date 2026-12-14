@@ -29,6 +29,14 @@ workflow (`.github/workflows/release.yml`) on GitHub-hosted runners:
 ## Privacy
 
 The editor's own code contains no network code: no Qt Network classes, sockets or HTTP requests, and it loads its
-user interface only from its own resources. The only links it opens are those of its Help menu and About box, in
-the user's web browser, when the user chooses them. The packages leave out Qt's network plugins (and, on Linux, its
-network library). The yakbd tool it runs has no network code either.
+user interface only from its own resources. The packages leave out Qt's network plugins (and, on Linux, its
+network library). The update check and the download are yakbd's: the editor runs the yakbd it uses
+(`yakbd version -check -json -product editor -current <its version>`) on start, at most once in 24 hours, when "Check
+for updates automatically" is on in Preferences (the default), and at once from Help › Check for Updates…. That
+yakbd fetches the editor's newest `release.json` from GitHub with one HTTPS `GET`, which sends no cookies, no
+identifier, nothing about the machine, the layouts or the user. "Download and install" in the update bar runs
+`yakbd version -check -json -product editor -current <its version> -download <your Downloads folder>`, which
+downloads the editor's file for your computer from the release on GitHub. yakbd's
+[update checks](https://github.com/yakbd/yakbd-cli/blob/main/docs/updates.md) page says what is asked, when, what is
+sent, and how to turn it off. The only links the editor opens are those of its Help menu and About box and the
+release page in its update bar, in the user's web browser, when the user chooses them.
