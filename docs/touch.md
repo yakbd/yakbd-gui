@@ -1,8 +1,8 @@
 # The Touch Layout page
 
 On-screen keyboards (Android on-screen, iOS, and Keyman's touch layouts) are built from a layout's **touch layer
-sets** (the kbl specification, §8, §9.4 and §11). The **Touch Layout** page shows and edits them. What a platform
-makes of them is the `yakbd` tool's: the page holds no platform rules.
+sets** (the kbl specification, §8, §9.4 and §11). The **Touch Layout** page shows and edits them. The `yakbd` tool
+decides what a platform makes of them, and the page holds no platform rules.
 
 ## What the page shows
 
@@ -14,15 +14,15 @@ makes of them is the `yakbd` tool's: the page holds no platform rules.
   **Preview landscape** draws a set that names no orientation with landscape proportions.
 - **Layers** (the second row of tabs): one tab per layer of the set, and **After a key, back to**: the layer a one-shot
   layer returns to (`returnLayerId`, such as a shift layer that returns to `base` after one letter).
-- The **keyboard**: the layer's rows as the specification lays them out. Widths are key units; the widest row fills
+- The **keyboard**: the layer's rows as the specification lays them out. Widths are key units. The widest row fills
   the keyboard, a shorter row gives its room to its stretching keys or is centred, and rows share the height by
   their row heights. A key shows its display text, output or dead key, the symbol of its special-key kind, or the
-  layer it switches to; its hint is drawn small in the corner, and marks show long press (…), multi-tap (×), flicks
+  layer it switches to. Its hint is drawn small in the corner, and marks show long press (…), multi-tap (×), flicks
   (↗) and a layer switch (→).
 
 ## Editing
 
-Select a key with the mouse or the arrow keys; Enter moves to the key panel. Every change is one undo step.
+Select a key with the mouse or the arrow keys. Enter moves to the key panel. Every change is one undo step.
 
 - **At row, place**: which key id sits here (a list of the layout's keys, or type one), move it left or right or to
   the row above or below, add a key after it, remove it.
@@ -42,9 +42,9 @@ The character picker is a small window of its own beside the editor (the button 
 key's Text, Code points or Output field, a dead key's character fields). Search by Unicode name words (`tilde`,
 `vulgar fraction one sixth`), by code point (`U+0060`, `0x60`, `60`) or paste a character; combining marks show on
 a dotted circle. Enter, a double click or Insert adds the character to the field that had the focus last, for the
-key selected at that moment: a Code points field gets ` U+XXXX`, a text field the character; each insert is one
-undo step. Recent picks come first; Esc closes it, and it opens again where it was left. The names are those of
-the Unicode Character Database 18.0.0, the version yakbd uses; controls, private-use and unassigned code points
+key selected at that moment: a Code points field gets ` U+XXXX`, a text field the character. Each insert is one
+undo step. Recent picks come first. Esc closes it, and it opens again where it was left. The names are those of
+the Unicode Character Database 18.0.0, the version yakbd uses. Controls, private-use and unassigned code points
 are found only by typing their code point.
 
 A layout without touch sets offers **Derive from Hardware** (also Layout › Derive Touch Layout from Hardware): the

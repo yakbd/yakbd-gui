@@ -6,18 +6,18 @@ account, no installer, no Python). `tools/update-qt-pins.cmake` regenerates the 
 later and a C++17 compiler are needed.
 
 The tests run the released `yakbd` tool: on Linux (x86-64 and ARM64) the configure step fetches the release pinned in
-`tools/cli-pins.cmake` (checked against its `SHA256SUMS`); elsewhere pass `-DYAKBD_CLI=/path/to/yakbd`. While the
+`tools/cli-pins.cmake` (checked against its `SHA256SUMS`). Elsewhere, pass `-DYAKBD_CLI=/path/to/yakbd`. While the
 editor needs a CLI that is not released yet, `YAKBD_CLI_COMMIT` in that file names a yakbd-cli commit: the Linux
 workflow builds `yakbd` from it into `build/cli/`, and a local build passes `-DYAKBD_CLI=` with a `yakbd` built from it.
 
 ## Linux
 
 x86-64 and ARM64, natively (no cross build). The x86-64 release build host is Ubuntu 22.04, so its binaries run on
-glibc 2.35 and later; `tools/docker/build.Dockerfile` is that environment, the same as CI. ARM64 builds on Ubuntu
-24.04 (CI: the `ubuntu-24.04-arm` runner), because Qt's ARM64 build itself needs glibc 2.38: that AppImage runs on
+glibc 2.35 and later, and `tools/docker/build.Dockerfile` is that environment, the same as CI. ARM64 builds on Ubuntu
+24.04 (CI: the `ubuntu-24.04-arm` runner), because Qt's ARM64 build itself needs glibc 2.38. That AppImage runs on
 glibc 2.38 and later (Ubuntu 24.04, Debian 13, Fedora 39 and newer; not Debian 12 or Raspberry Pi OS 12).
 `tools/linux-build-deps.sh` lists the packages (a C++ compiler, Ninja, OpenGL/EGL and xkbcommon headers, the X11
-and GTK runtime libraries, Xvfb for the screenshot test) and installs a pinned CMake; `packaging/linux/package.sh`
+and GTK runtime libraries, Xvfb for the screenshot test) and installs a pinned CMake, and `packaging/linux/package.sh`
 prints the glibc the package needs.
 
     cmake -DPLATFORM=linux_gcc_64 -DDEST=$HOME/qt-6.12.1 -P tools/getqt.cmake      # ARM64: linux_gcc_arm64
@@ -32,7 +32,7 @@ prints the glibc the package needs.
 x64 or ARM64, natively, with Visual Studio 2022 or later and the C++ tools of that architecture. The build fetches
 QWindowKit (Apache-2.0, the title bar and Mica; linked statically) at the commit pinned in `tools/windows-pins.cmake`.
 The WinUI3Style style (LGPL-2.1) is built separately, as its own plugin `qwinui3style.dll`, never linked into the
-editor; without it the editor falls back to Qt's `windows11` style.
+editor. Without it, the editor falls back to Qt's `windows11` style.
 
     cmake -DPLATFORM=win64_msvc2022_64 -DDEST=C:/qt -P tools/getqt.cmake      # ARM64: win64_msvc2022_arm64
     # in a "Developer PowerShell for VS" of the same architecture:
@@ -49,11 +49,11 @@ itself, or on PATH.
 
 Without Windows: `tools/win-build.sh` cross-builds the editor and its tests for x64 on Linux in a container
 (llvm-mingw and Qt's llvm-mingw build, the same WinUI3Style plugin and QWindowKit), as one folder and in the package
-layout; `tools/win-test-bundle.sh` turns that into a bundle whose `run.ps1` runs the tests and the editor checks on a
+layout, and `tools/win-test-bundle.sh` turns that into a bundle whose `run.ps1` runs the tests and the editor checks on a
 Windows 10/11 PC or VM. Releases are built with MSVC.
 
 `packaging/cli-release.sh <tag> cli` (Linux or macOS, with gh and Go) fetches and checks a yakbd-cli release and
-rebuilds its Windows `yakbd.exe` from the tag; `packaging/windows/make-setup.sh` then turns the x64 and ARM64
+rebuilds its Windows `yakbd.exe` from the tag, and `packaging/windows/make-setup.sh` then turns the x64 and ARM64
 payloads into `yakbd-gui-setup.exe` with the tag's own `tools/toolsetup` (`-editor`, `-editor-json`). Use the Go
 version named in the tag's `installer/stub-386.version`: only then is every `yakbd.exe` byte-identical to the one
 the release's `yakbd-cli-setup.exe` carries, which both scripts check.
@@ -67,7 +67,7 @@ With the Xcode command-line tools:
     cmake --build build --parallel
     sh packaging/macos/package.sh build cli/macos/yakbd dist cli     # the release's universal yakbd (cli-release.sh)
 
-Run `open "build/YAKBD Editor.app"`; the packaged app holds the CLI next to the editor's executable.
+Run `open "build/YAKBD Editor.app"`. The packaged app holds the CLI next to the editor's executable.
 
 ## Options for testing
 

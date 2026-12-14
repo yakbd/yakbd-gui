@@ -1,7 +1,7 @@
 # The JSON page
 
-The **JSON** page shows any part of a `.kbl.json` file as JSON text and replaces it with what you type. It is for
-what the other pages do not cover; their **Edit as JSON** links, and Problems entries that point at a place no
+The **JSON** page shows any part of a `.kbl.json` file as JSON text and replaces it with what you type. It covers
+what the other pages do not. Their **Edit as JSON** links, and Problems entries that point at a place no
 other page shows, open it at that part.
 
 ## Address
@@ -13,7 +13,7 @@ Type where the part is in **Address** and press Enter or **Show**:
 - nothing (or `/`) for the whole file, which the page shows but does not edit.
 
 `~1` stands for `/` and `~0` for `~`, as in a JSON Pointer. A name that itself contains `.` or `/` is found when it
-exists in the file (the existing name wins); after the last part that exists, every `.` and `/` separates. To name a
+exists in the file (the existing name wins). After the last part that exists, every `.` and `/` separates. To name a
 new member whose name contains `.` or `/`, write a JSON Pointer that starts with `/` (`/a.b`, `/a~1b`): that form is
 taken exactly as written.
 
@@ -24,14 +24,14 @@ After **Show** the field shows the dotted address, or the JSON Pointer when a pa
 
 - **Indentation** comes from the nesting: each line is drawn indented by how many brackets are open before it, and
   follows as you type. It is not text: it cannot be selected or typed into, the cursor does not stop in it, and Home
-  goes to the line's first character. **Copy** gives the JSON indented by two spaces per level; **Paste** drops the
+  goes to the line's first character. **Copy** gives the JSON indented by two spaces per level, and **Paste** drops the
   pasted lines' leading spaces and tabs.
 - **Enter** at the end of a member or array element that has no comma (after a string value, a number, `true`,
   `false`, `null`, `}` or `]`) adds the comma before the new line, when something other than a closing bracket
   follows. It adds none inside a string, after `{`, `[` or `:`, after a property name, in the middle of a line, on an
   empty line, before `}` or `]`, or where a comma already follows. Enter and its comma are one undo step.
-- **Apply** replaces the part as one undo step of the document; an error (with its line and column, counted in the
-  indented text) shows beside the buttons. **Revert** goes back to the document's text; **Remove** removes the part.
+- **Apply** replaces the part as one undo step of the document. An error (with its line and column, counted in the
+  indented text) shows beside the buttons. **Revert** goes back to the document's text, and **Remove** removes the part.
 
 ## Pending changes
 
