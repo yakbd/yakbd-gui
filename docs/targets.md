@@ -44,7 +44,7 @@ The other outputs are file formats that **File › Export** writes: MSKLC `.klc`
 - The **Host Layout** page (`hostLayout`, the layout selected on the computer a programmable keyboard is plugged
   into) shows while the file has a `hostLayout` or adds QMK, VIA, Vial or Kanata.
 - A file whose JSON names an output (on the JSON page, or in another editor) adds it in the same way, and the pages
-  follow the file.
+  follow the file. keyd typed into a 0.12 file is the exception: the file stays 0.12 (Format version, below).
 
 ## Open and Import
 

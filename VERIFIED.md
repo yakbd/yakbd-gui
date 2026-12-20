@@ -173,7 +173,7 @@ target, its page, File › Import › keyd Configuration, and the version raise 
 |---|---|---|
 | the spec 0.12 and 0.13 copies equal kbl-spec v0.12.1 and v0.13.0 byte for byte and their pins; the pinned `SHA256SUMS` hash of yakbd v0.13.0 | `cmake -DFETCH=ON -P tools/spec-copies.cmake`, `tools/fetch-cli.cmake` | pass |
 | all 21 tests with yakbd 0.13.0, including `tst_document` (two versions, keyd raises a 0.12 file to 0.13 in one undo step) and `tst_formats` keyd cases (Add Build Target, page fields, the keyd default kinds, the build folder with `.conf` and `.compose`, the `.tar.gz` archive, importing the built `.conf` and a layout snippet) | Linux (Ubuntu 22.04 container) | pass |
-| the editor refuses a yakbd older than 0.13 (New and the imports write format 0.13 files) | `tst_updates` and `Cli::queryVersion`, Linux | pass |
+| the editor refuses a yakbd older than 0.13 (New and the imports write format 0.13 files): with `tst_updates`' stand-in yakbd still reporting 0.12.0, the update checks failed with "yakbd 0.12.0 is not supported; use 0.13 or a later 0.x release" (the stand-in now reports 0.13.0) | Linux (Ubuntu 22.04 container) | pass |
 | build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64, with the setup tests) and macOS; packages self-tested; a rehearsal first | Packages runs [50645729268](https://github.com/yakbd/yakbd-gui/actions/runs/50645729268) (rehearsal) and [50646988267](https://github.com/yakbd/yakbd-gui/actions/runs/50646988267) | pass |
 | the draft's files: `SHA256SUMS`, `release.json` (version 0.13.0), a build provenance attestation for every package; the AppImage carries yakbd 0.13.0 | the draft release, checked after download | pass |
 
