@@ -941,7 +941,7 @@ bool MainWindow::openPath(const QString &path)
 
 QString MainWindow::formatRefusal(const QString &path) const
 {
-    // The editor reads format 0.12 only (SPEC §1.1). A file of another `kbl` gets the message yakbd gives for it (the
+    // The editor reads formats 0.12 and 0.13 (SPEC §1.1). A file of another `kbl` gets the message yakbd gives for it (the
     // report's error at /kbl), else the editor's own.
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
@@ -950,7 +950,7 @@ QString MainWindow::formatRefusal(const QString &path) const
     if (!kbl.isString() || SchemaModel::versions().contains(kbl.toString()))
         return {}; // not JSON or no version: the document and the checks say what is wrong
     const QString cli = m_cli->formatMessage(path);
-    return cli.isEmpty() ? tr("%1 is format %2. This editor reads format %3 only.")
+    return cli.isEmpty() ? tr("%1 is format %2. This editor reads formats %3.")
                                .arg(m_settings->fileName(path), kbl.toString(), SchemaModel::versions().join(QStringLiteral(", ")))
                          : tr("%1: %2").arg(m_settings->fileName(path), cli);
 }
@@ -1026,12 +1026,17 @@ void MainWindow::showAddTarget()
 void MainWindow::addTarget(const QString &member)
 {
     const QString label = m_cli->targetLabel(member);
+    const QString before = m_doc->formatVersion();
     if (!m_doc->addTarget(member, tr("Add %1").arg(label)))
         return;
+    const QString after = m_doc->formatVersion();
     showPage(member);
     if (Cli::isBuildTarget(member) && m_cli->hasTarget(member))
         m_cli->setTarget(member); // the next check is for it: Problems lists what it loses
-    status(tr("Added %1; its page holds its settings").arg(label));
+    if (after != before)
+        status(tr("Added %1; the file is now format %2 (%1 is new in %2, Edit › Undo goes back to %3)").arg(label, after, before));
+    else
+        status(tr("Added %1; its page holds its settings").arg(label));
 }
 
 void MainWindow::removeTarget(const QString &member)

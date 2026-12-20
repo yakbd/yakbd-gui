@@ -15,7 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ $# -gt 0 ] || set -- "$here/../tests/data/macos-option-deadkeys.kbl.json" "$here/../tests/data/xkb-caps-deadkeys.kbl.json" \
   "$here/../tests/data/minimal-qwerty.kbl.json" "$here/../tests/data/touch-onscreen-targets.kbl.json" \
   "$here/../tests/data/touch-qwerty.kbl.json"
-targets=${TARGETS:-windows macos xkb android androidime ios chromeos keyman qmk kanata}
+targets=${TARGETS:-windows macos xkb android androidime ios chromeos keyman qmk kanata keyd}
 mkdir -p "$out"
 summary="$out/summary.txt"
 : > "$summary"
@@ -23,8 +23,15 @@ cli=${YAKBD_CLI:-}
 [ -n "$cli" ] || cli=$("$gui" --self-test "$1" 2>/dev/null | sed -n 's/^ok   yakbd [^ ]* (\(.*\)) validates.*/\1/p')
 say() { echo "$1 $2: $3" | tee -a "$summary"; }
 # with_target LAYOUT TARGET COPY: COPY is LAYOUT with "targets": {"TARGET": {}} added. The layouts are written the
-# canonical way (two spaces per level), so the members of targets are the lines indented by four spaces.
+# canonical way (two spaces per level), so the members of targets are the lines indented by four spaces. keyd is new in
+# format 0.13: its copy of a 0.12 layout is raised to 0.13 (`kbl` and `$schema`), as Add Build Target does.
 with_target() {
+  if [ "$2" = keyd ] && grep -q '^  "kbl": "0.12",$' "$1"; then
+    sed -e 's|^  "kbl": "0.12",$|  "kbl": "0.13",|' -e 's|/schema/0.12/kbl.schema.json"|/schema/0.13/kbl.schema.json"|' "$1" > "$3.v13"
+    with_target "$3.v13" "$2" "$3"
+    rm -f "$3.v13"
+    return
+  fi
   if grep -q "^    \"$2\": " "$1"; then
     cp "$1" "$3"
   elif grep -q '^  "targets": {$' "$1"; then

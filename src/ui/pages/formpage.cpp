@@ -85,6 +85,12 @@ FormPage *FormPage::create(const QString &key, KblDocument *doc, SchemaModel *sc
         {"kbdgen", QT_TR_NOOP("kbdgen"),
          QT_TR_NOOP("Settings of the kbdgen bundle (File › Export): the bundle data of its Android and macOS builds."),
          "/targets/kbdgen", {}},
+        {"keyd", QT_TR_NOOP("keyd"),
+         QT_TR_NOOP("Settings of the keyd build: a configuration file (.conf) in the shape of keyd's own layouts and "
+                    "the compose lines its characters need, and an installer archive. keyd sends characters outside "
+                    "ASCII as compose sequences: they type in X11 and Wayland applications whose display server layout "
+                    "is US and whose input method reads the compose lines, not on the text console."),
+         "/targets/keyd", {}},
     };
     for (const Spec &s : specs)
         if (key == QLatin1String(s.key)) {

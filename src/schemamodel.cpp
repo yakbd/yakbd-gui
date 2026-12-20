@@ -9,12 +9,17 @@ namespace kbl {
 
 SchemaModel::SchemaModel(QObject *parent) : QObject(parent)
 {
-    load(versions().constFirst());
+    load(latestVersion());
 }
 
 QStringList SchemaModel::versions()
 {
-    return {QStringLiteral("0.12")};
+    return {QStringLiteral("0.12"), QStringLiteral("0.13")};
+}
+
+QString SchemaModel::latestVersion()
+{
+    return versions().constLast();
 }
 
 static JPtr readSchema(const QString &version)
@@ -22,6 +27,29 @@ static JPtr readSchema(const QString &version)
     QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(version));
     ParseError e;
     return f.open(QIODevice::ReadOnly) ? parseValue(f.readAll(), &e) : JPtr();
+}
+
+static bool schemaHasTarget(const JPtr &root, const QString &member)
+{
+    // properties/targets (through one $ref, #/$defs/Targets), then its properties/<member>.
+    JPtr t = root ? root->member(QStringLiteral("properties")) : JPtr();
+    t = t ? t->member(QStringLiteral("targets")) : JPtr();
+    if (JPtr ref = t ? t->member(QStringLiteral("$ref")) : JPtr(); ref && ref->str.startsWith(QLatin1Char('#')))
+        t = resolve(root, ref->str.mid(1));
+    t = t ? t->member(QStringLiteral("properties")) : JPtr();
+    return t && t->member(member);
+}
+
+QString SchemaModel::versionForTarget(const QString &version, const QString &member)
+{
+    const QStringList all = versions();
+    const int from = all.indexOf(version);
+    if (from < 0)
+        return {};
+    for (int i = from; i < all.size(); ++i)
+        if (schemaHasTarget(readSchema(all[i]), member))
+            return all[i];
+    return {};
 }
 
 QString SchemaModel::schemaIdOf(const QString &version)
@@ -47,7 +75,7 @@ void SchemaModel::load(const QString &version)
 
 void SchemaModel::setVersion(const QString &version)
 {
-    const QString v = versions().contains(version) ? version : versions().constFirst();
+    const QString v = versions().contains(version) ? version : latestVersion();
     if (v == m_version)
         return;
     load(v);

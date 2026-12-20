@@ -26,7 +26,7 @@ public:
              QWidget *parent = nullptr);
     // The form pages by navigation key (metadata, settings, hostLayout, and each output by its member of `targets`:
     // windows, klc, cldr, macos, xkb, android, androidime, ios, chromeos, keyman, qmk, via, vial, kanata, dof, akl,
-    // kbdgen): their heading, note and part of the file.
+    // kbdgen, keyd): their heading, note and part of the file.
     static FormPage *create(const QString &key, KblDocument *doc, SchemaModel *schema);
     // What an output page says about empty fields.
     static QString outputNote(bool build);

@@ -86,7 +86,8 @@ public:
 
     // Outputs (SPEC §16): an output is added when its member of `targets` exists (`{}`: its default rules). The
     // members present, in file order; adding writes `{}` (and `targets` when absent), removing deletes the member
-    // (and an emptied `targets`); each is one undo step. Clearing fields never removes an added output.
+    // (and an emptied `targets`); each is one undo step. Clearing fields never removes an added output. Adding an output
+    // of a later format (keyd: 0.13) also sets `kbl` and `$schema` to that format, in the same step.
     Q_INVOKABLE QStringList addedTargets() const { return keysAt(QStringLiteral("/targets")); }
     Q_INVOKABLE bool hasTarget(const QString &member) const { return addedTargets().contains(member); }
     Q_INVOKABLE bool addTarget(const QString &member, const QString &label = {});
@@ -169,7 +170,7 @@ public:
     // (a fill from the CLI's output); returns the number of values set.
     int takeFrom(const JPtr &other, const QStringList &replace, const QString &addMissing, const QString &label);
 
-    // The file's `kbl` value (the editor reads 0.12 files only and never changes it).
+    // The file's `kbl` value (the editor reads 0.12 and 0.13; only addTarget changes it).
     Q_INVOKABLE QString formatVersion() const;
 
 signals:

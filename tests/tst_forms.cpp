@@ -685,7 +685,7 @@ private slots:
         QVERIFY(tf.open(QIODevice::ReadOnly));
         QVERIFY(schema->loadKnownValues(tf.readAll()));
         auto restore = qScopeGuard([this] {
-            QFile k(QStringLiteral(":/yakbd/schema/0.12/kbl.known-values.json"));
+            QFile k(QStringLiteral(":/yakbd/schema/%1/kbl.known-values.json").arg(schema->version()));
             if (k.open(QIODevice::ReadOnly))
                 schema->loadKnownValues(k.readAll());
         });

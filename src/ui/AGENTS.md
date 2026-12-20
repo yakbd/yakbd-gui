@@ -72,8 +72,8 @@ font roles and small shared widgets.
 - `objectName`s and accessible names are the tests' contract (`tests/tst_*`, `tests/windows/uia-smoke.ps1`): rename
   them together.
 - An icon is `ui::icon("<name>")` from `resources/icons/fluent/<name>.svg`; add only SVGs the editor uses (NOTICE).
-- `resources/schema/0.12/kbl.schema.json` (the bytes yakbd-cli embeds) and `kbl.known-values.json`
-  are copies of the spec's files at the reference in `tools/spec-pins.cmake` (a kbl-spec main commit until the
+- `resources/schema/<version>/kbl.schema.json` (the bytes yakbd-cli embeds) and `kbl.known-values.json`, one
+  folder per format the editor reads (`tools/spec-pins.cmake` `KBL_SPEC_VERSIONS`), are copies of the spec's files at the reference in `tools/spec-pins.cmake` (a kbl-spec main commit until the
   release tag) (ctest `spec-copies` checks their SHA-256;
   `cmake -DFETCH=ON -P tools/spec-copies.cmake` compares them with the spec); replace them from `yakbd/kbl-spec`
   and update the pins, never edit them by hand.

@@ -1,0 +1,12 @@
+# A keyd layout snippet: the editor's import test (no [ids], as keyd's own layouts).
+[demo:layout]
+shift = layer(demo_shift)
+q = ä
+w = ö
+
+[demo_shift:S]
+q = Ä
+w = Ö
+
+[nav]
+h = left

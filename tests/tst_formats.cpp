@@ -2,8 +2,9 @@
 // takes it away; the QMK page and the Host Layout page with their fills (board from an info.json, host table from a
 // layout file, through yakbd pin); builds for qmk and kanata; File › Export of the added formats (VIA, Vial, dof,
 // akl.gg); File › Import of a QMK keymap.json (board and host asked), a .dof and an akl.gg .jsonc, each adding its
-// source member only; Open of anything but a .kbl.json refused. The CLI cases run the real yakbd and skip when it has
-// no qmk target; dialogs answer from a queue.
+// source member only; the keyd target (new in 0.13: adding it raises a 0.12 file to 0.13), its build, archive and
+// import; Open of anything but a .kbl.json refused. The CLI cases run the real yakbd and skip when it has no qmk (or
+// keyd) target; dialogs answer from a queue.
 #include "appsettings.h"
 #include "cli.h"
 #include "kbldocument.h"
@@ -17,7 +18,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -65,12 +68,14 @@ public:
     QStringList errors;
     QStringList chooseAnswers; // taken in order; empty: cancelled
     QString chooseTitle;
+    QString chooseText;
     QList<Choice> chooseItems;
     bool confirmAnswer = false;
-    void choose(QWidget *, const QString &title, const QString &, const QList<Choice> &items, const QString &,
+    void choose(QWidget *, const QString &title, const QString &text, const QList<Choice> &items, const QString &,
                 std::function<void(const QString &)> done) override
     {
         chooseTitle = title;
+        chooseText = text;
         chooseItems = items;
         done(chooseAnswers.isEmpty() ? QString() : chooseAnswers.takeFirst());
     }
@@ -440,7 +445,7 @@ private slots:
         QCOMPARE(r.value(0).toString(), QStringLiteral("import"));
         QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
         QCOMPARE(asker->openTitles.size(), 3);
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
+        QCOMPARE(doc->formatVersion(), SchemaModel::latestVersion()); // imports are written in the latest format
         QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("qmk")});
         QVERIFY(doc->filePath().isEmpty() && doc->dirty());
         QCOMPARE(doc->valueAt(QStringLiteral("/targets/qmk/layout")).toString(), QStringLiteral("LAYOUT_test"));
@@ -462,7 +467,7 @@ private slots:
             QSKIP("yakbd has no qmk target");
         win->importFile(QStringLiteral("dof"), data("tarn-test.dof"));
         QVERIFY(QTest::qWaitFor([&] { return doc->loaded() && doc->filePath().isEmpty() && !cli->busy(); }, 30000) && settled());
-        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
+        QCOMPARE(doc->formatVersion(), SchemaModel::latestVersion());
         QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("dof")});
         QCOMPARE(doc->valueAt(QStringLiteral("/metadata/name")).toString(), QStringLiteral("Tarn Test"));
         // Its pages: the core ones and .dof; Windows is not added.
@@ -483,6 +488,133 @@ private slots:
         doc->undo();
         QCOMPARE(doc->valueAt(QStringLiteral("/positions/KeyQ/finger")).toString(), QStringLiteral("LP"));
         QVERIFY(settled());
+    }
+
+    // keyd, new in format 0.13: Layout › Add Build Target… on a 0.12 file adds it and raises the file to 0.13 in one
+    // undo step, and the status bar says so; its page shows the members of targets.keyd. With a yakbd that builds
+    // keyd: the check lists keyd's kinds, Build writes the .conf, Build Installer the archive, and File › Import reads
+    // a keyd .conf and a layout snippet (its dropped parts listed by kind), each adding keyd only.
+    void keydTarget()
+    {
+        QVERIFY(win->openPath(data("minimal-qwerty.kbl.json")));
+        QVERIFY(settled());
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.12"));
+        const QByteArray before = doc->bytes();
+        asker->chooseAnswers = {QStringLiteral("keyd")};
+        action("addTargetAction")->trigger();
+        const QString said = child<QLabel>("statusText")->text();
+        QVERIFY2(said.contains(QStringLiteral("format 0.13")), qPrintable(said));
+        bool offered = false;
+        for (const Asker::Choice &c : asker->chooseItems)
+            offered |= c.key == QLatin1String("keyd") && c.label == QLatin1String("keyd") && c.detail.contains(QStringLiteral("0.13"));
+        QVERIFY(offered);
+        if (!qEnvironmentVariable("YAKBD_SHOTS").isEmpty()) {
+            // The dialog itself (DialogAsker), with the items the window offered and keyd picked.
+            DialogAsker real;
+            real.choose(win, asker->chooseTitle, asker->chooseText, asker->chooseItems, QStringLiteral("Add"), [](const QString &) {});
+            auto *dialog = win->findChild<QDialog *>(QStringLiteral("chooseDialog"));
+            QVERIFY(dialog && QTest::qWaitForWindowExposed(dialog));
+            auto *list = dialog->findChild<QListWidget *>(QStringLiteral("chooseList"));
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->data(Qt::UserRole).toString() == QLatin1String("keyd"))
+                    list->setCurrentRow(i);
+            QTest::qWait(200);
+            dialog->grab().save(QDir(qEnvironmentVariable("YAKBD_SHOTS")).filePath(QStringLiteral("add-build-target-keyd.png")));
+            dialog->reject();
+        }
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.13"));
+        QCOMPARE(doc->valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.13")));
+        QCOMPARE(doc->addedTargets(), (QStringList{QStringLiteral("windows"), QStringLiteral("keyd")}));
+        QCOMPARE(win->currentPageKey(), QStringLiteral("keyd"));
+        QCOMPARE(schema->version(), QStringLiteral("0.13"));
+        // The page's fields are the schema's members of targets.keyd.
+        for (const char *f : {"/targets/keyd/ids", "/targets/keyd/name", "/targets/keyd/keys", "/targets/keyd/capsLock",
+                              "/targets/keyd/deadKeys"})
+            QVERIFY2(win->findChild<QWidget *>(QLatin1String(f)), f);
+        bool onLoss = false; // a group of its own: its fields are below it
+        for (QWidget *w : win->findChildren<QWidget *>())
+            onLoss |= w->objectName().startsWith(QLatin1String("/targets/keyd/onLoss/"));
+        QVERIFY(onLoss);
+        // A field set on the page lands in the file; Undo takes it back.
+        auto *name = child<QLineEdit>("/targets/keyd/name");
+        QVERIFY(name && name->isVisible());
+        name->setText(QStringLiteral("demo"));
+        emit name->editingFinished();
+        QCOMPARE(doc->valueAt(QStringLiteral("/targets/keyd/name")).toString(), QStringLiteral("demo"));
+        doc->undo();
+        QVERIFY(!doc->exists(QStringLiteral("/targets/keyd/name")));
+        if (!cli->hasTarget(QStringLiteral("keyd"))) {
+            doc->undo();
+            QCOMPARE(doc->bytes(), before);
+            QVERIFY(settled());
+            QSKIP("yakbd has no keyd target");
+        }
+        // The check after adding is for keyd: the Problems panel lists its kinds (the defaults it takes).
+        QVERIFY(settled());
+        QCOMPARE(cli->target(), QStringLiteral("keyd"));
+        QStringList kinds;
+        for (const ReportEntry &e : report->entries())
+            if (e.kind.startsWith(QLatin1String("keyd")))
+                kinds << e.kind;
+        QVERIFY2(kinds.contains(QStringLiteral("keydDefault.ids")), qPrintable(kinds.join(QLatin1Char(' '))));
+        shot("keyd-page");
+
+        // Build: the .conf (and the compose lines); Build Installer: the archive.
+        const QVariantMap info = cli->targetInfo();
+        QString conf;
+        QVariantList r;
+        if (info.value(QStringLiteral("compileOutput")).toString() == QLatin1String("file")) {
+            asker->saveAnswer = tmp.filePath(QStringLiteral("keyd-build") + info.value(QStringLiteral("compileSuffix")).toString());
+            r = run([&] { action("compileAction")->trigger(); });
+            conf = asker->saveAnswer;
+        } else {
+            asker->folderAnswer = tmp.filePath(QStringLiteral("keyd-build"));
+            QDir().mkpath(asker->folderAnswer);
+            r = run([&] { action("compileAction")->trigger(); });
+            QDirIterator it(asker->folderAnswer, {QStringLiteral("*.conf")}, QDir::Files, QDirIterator::Subdirectories);
+            if (it.hasNext())
+                conf = it.next();
+            asker->folderAnswer.clear();
+        }
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY2(conf.endsWith(QStringLiteral(".conf")), qPrintable(conf));
+        QFile cf(conf);
+        QVERIFY(cf.open(QIODevice::ReadOnly));
+        const QByteArray confBytes = cf.readAll();
+        QVERIFY2(confBytes.contains("[ids]") && confBytes.contains(":layout]"), confBytes.constData());
+        QVERIFY(settled());
+        QCOMPARE(info.value(QStringLiteral("installerSuffix")).toString(), QStringLiteral(".tar.gz"));
+        asker->saveAnswer = tmp.filePath(QStringLiteral("keyd-layout.tar.gz"));
+        r = run([&] { action("installerAction")->trigger(); });
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY(asker->lastSuggested.endsWith(QStringLiteral(".tar.gz")));
+        QVERIFY(QFileInfo(asker->saveAnswer).size() > 100);
+        QVERIFY(settled());
+
+        // File › Import › keyd Configuration: the .conf just built, then a layout snippet without [ids].
+        QVERIFY(action("import_keyd"));
+        asker->openAnswers = {conf};
+        asker->lastFilters.clear();
+        r = run([&] { action("import_keyd")->trigger(); });
+        QCOMPARE(r.value(0).toString(), QStringLiteral("import"));
+        QVERIFY2(r.value(1).toBool(), qPrintable(r.value(2).toString()));
+        QVERIFY2(asker->lastFilters.first().contains(QStringLiteral(".conf")), qPrintable(asker->lastFilters.join(QLatin1Char(';'))));
+        QVERIFY(asker->lastFilters.last().contains(QStringLiteral("(*)"))); // snippets have no suffix
+        QCOMPARE(doc->formatVersion(), QStringLiteral("0.13"));
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("keyd")});
+        QVERIFY(doc->filePath().isEmpty() && doc->dirty());
+        QCOMPARE(doc->valueAt(QStringLiteral("/hardware/layers/0/bindings/KeyQ")).toString(), QStringLiteral("q"));
+        QVERIFY(settled());
+        win->importFile(QStringLiteral("keyd"), data("keyd-snippet"));
+        QVERIFY(QTest::qWaitFor([&] { return doc->valueAt(QStringLiteral("/hardware/layers/0/bindings/KeyQ")).toString() == QStringLiteral("ä") && !cli->busy(); }, 30000));
+        QVERIFY(settled());
+        QCOMPARE(doc->addedTargets(), QStringList{QStringLiteral("keyd")});
+        bool dropped = false;
+        for (const ReportEntry &e : report->entries())
+            dropped |= e.kind == QLatin1String("keyd.sectionDropped");
+        QVERIFY(dropped); // [nav] is not part of the layout: listed, not kept
+        QVERIFY(win->showPage(QStringLiteral("keyd")));
+        shot("keyd-import");
     }
 
     void cleanupTestCase()

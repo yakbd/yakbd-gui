@@ -1,4 +1,4 @@
-# Targets: building for Windows, macOS, Linux, Android, iOS, ChromeOS, Keyman, QMK and Kanata
+# Targets: building for Windows, macOS, Linux, Android, iOS, ChromeOS, Keyman, QMK, Kanata and keyd
 
 A layout file has a **core**: its keys, layers, dead keys, touch layers and behaviour. It also has the **outputs** it
 adds, each a member of `targets`. An output is a translation of the core into one platform's or one file format's
@@ -20,18 +20,21 @@ it runs the [`yakbd`](https://github.com/yakbd/yakbd-cli) tool with `-target` an
 | Keyman (`keyman`) | a Keyman package folder: its sources, and the `.kmp` when Keyman's `kmc` is installed; the archive is the `.kmp` alone (needs `kmc`) |
 | QMK (`qmk`) | the `keymap.json` of a programmable keyboard that runs QMK firmware (one file; the firmware is built and flashed with QMK's own tools) |
 | Kanata (`kanata`) | a Kanata configuration file (`.kbd`, one file) |
+| keyd (`keyd`) | a keyd configuration file (`.conf`) and the compose lines its characters need, and an archive with an install script (`.tar.gz`) |
 
 The other outputs are file formats that **File › Export** writes: MSKLC `.klc` (`klc`), CLDR Keyboard (`cldr`), VIA
 (`via`), Vial (`vial`), dof (`dof`), akl.gg (`akl`) and kbdgen (`kbdgen`).
 
 ## Adding and removing outputs
 
-- **File › New** starts from a small QWERTY layout with the core only: no `targets`. The left pane shows the core
+- **File › New** starts from a small QWERTY layout in format 0.13 with the core only: no `targets`. The left pane shows the core
   pages (Keyboard, Touch Layout, Dead Keys, Metadata, Behaviour) and JSON.
 - **Layout › Add Build Target…**, also the button under the left pane, lists the outputs the file does not add, each
   with one line of what it writes and what it needs. Adding one writes `"targets": {"<member>": {}}` as one undo
   step and opens its page. A build target the `yakbd` tool builds becomes the picked target, so the next check lists
   what it loses.
+- keyd is new in format 0.13. Adding it to a file of format 0.12 also sets `"kbl": "0.13"` and the 0.13 `$schema`, in
+  the same undo step, and the status bar says so in one line. A 0.12 file that adds no keyd stays 0.12.
 - An output's page holds its settings, generated from the schema. A field left empty is absent from the file: the
   output takes the value of its own default rule there. The Problems panel's **Defaults** tab lists each value taken
   that way, and **Layout › Pin … Defaults** writes them into the file. Clearing every field of an output leaves
@@ -45,20 +48,27 @@ The other outputs are file formats that **File › Export** writes: MSKLC `.klc`
 
 ## Open and Import
 
-- **File › Open** reads `.kbl.json` files of format 0.12 only (also a browser's second copy, `name.kbl (1).json`).
+- **File › Open** reads `.kbl.json` files of formats 0.12 and 0.13 (also a browser's second copy,
+  `name.kbl (1).json`).
   Any other file is refused with a line that points to File › Import. A file of another format version is refused
   with the message `yakbd validate` gives for it.
 - **File › Import** has one entry per format the `yakbd` tool reads (Windows layout DLL, MSKLC source, macOS
   keyboard layout, XKB symbols, Android key character map, Keyman `.kmn`, `.keyman-touch-layout` and `.kps`, kbdgen
-  bundle, CLDR keyboard, QMK keymap, dof and akl.gg). It runs `yakbd convert -from <format>`. The result is a new,
-  unsaved layout that adds the member of its source format only (a `.klc` adds `windows` and `klc`, a DLL
-  `windows`, a `keymap.json` `qmk` and the host table). Open Recent lists `.kbl.json` files only.
+  bundle, CLDR keyboard, QMK keymap, dof, akl.gg and keyd configuration). It runs `yakbd convert -from <format>`.
+  The result is a new, unsaved layout in format 0.13 that adds the member of its source format only (a `.klc` adds
+  `windows` and `klc`, a DLL `windows`, a `keymap.json` `qmk` and the host table, a keyd file `keyd`). Open Recent
+  lists `.kbl.json` files only.
 - A source of several layouts (a kbdgen bundle, a Keyman `.kps`) asks which one to import.
 - A QMK `keymap.json` needs its board: the editor asks for the board's `info.json` (or a `.kbl.json` whose
   `targets.qmk` and host table the import takes), then, for an `info.json`, for the host's layout file. yakbd takes
   the keymap's own `layout` as the board's layout macro. Only layer 0 of a keymap is read (yakbd's
   [qmk.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/qmk.md) "Import";
   [dof-akl.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/dof-akl.md) for `.dof` and akl.gg).
+- **File › Import › keyd Configuration** reads a keyd `.conf` file or one of keyd's layout snippets (a file without
+  `[ids]` and without a suffix; the file dialog lists all files too). The layout section, its Shift and AltGr layers
+  and the dead keys in the shape the keyd build writes become the layout. The Problems panel lists every other part
+  of the file by kind (`keyd.sectionDropped`, `keyd.entryDropped`, `keyd.includeDropped`, ...), and the import keeps
+  none of them (yakbd's [keyd.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/keyd.md)).
 
 ## Picking the target
 
@@ -82,8 +92,8 @@ Archive are greyed out.
   installer (Android, iOS: their builds are app sources).
 
 The **Problems panel** shows the report of the last check or build: problems, the target's losses (`windows.*`,
-`macos.*`, `xkb.*`, `android.*`, `androidime.*`, `ios.*`, `chromeos.*`, `keyman.*`, `qmk.*`, `kanata.*` and the general ones) and every
-choice taken from a default rule (`windowsDefault.*`, `androidimeDefault.*`, ...). Entries that point into the file
+`macos.*`, `xkb.*`, `android.*`, `androidime.*`, `ios.*`, `chromeos.*`, `keyman.*`, `qmk.*`, `kanata.*`, `keyd.*` and the general ones) and
+every choice taken from a default rule (`windowsDefault.*`, `androidimeDefault.*`, `keydDefault.*`, ...). Entries that point into the file
 open the field they concern (a touch key opens the Touch Layout page). After the target changes, the panel says
 "changed since the last check" until the new check is done. **Problems** lists what needs attention (errors and
 warnings, and the editor's own notes); information from the tool is under **All**. After an import the conversion's
@@ -140,6 +150,20 @@ pick. The editor reads neither file: it runs `yakbd pin` and takes back only wha
 What a fill writes replaces what the file has. With **QMK** as the target, **Layout › Build QMK Layout…** writes the
 `keymap.json`; with **Kanata**, the `.kbd` file.
 
+## keyd
+
+The **keyd** page holds the members of `targets.keyd`, generated from the schema: **ids** (the keyboards the
+configuration applies to, the lines of its `[ids]` section; default `*`, every keyboard), **name** (the layout's
+section name), **keys** (a keyd key name per position), **capsLock** (`layer` or `host`), **deadKeys** (the dead
+keys built as keyd layers, in order) and **onLoss**. A field left empty takes the value of keyd's default rule.
+
+With **keyd** as the target, **Layout › Build keyd Layout…** runs `yakbd compile -target keyd` and writes the `.conf`
+file and its compose lines. **Layout › Build keyd Archive…** runs `yakbd installer -target keyd` and writes a
+`.tar.gz` with the `.conf`, the compose lines, `install.sh` and a README. keyd sends a character outside ASCII as a
+compose sequence: it types in X11 and Wayland applications when the display server's layout is US and its input
+method reads the compose lines, and it does not type on the text console. What the build and the install script do
+is in yakbd's [keyd.md](https://github.com/yakbd/yakbd-cli/blob/main/docs/keyd.md) and the spec's `targets/keyd.md`.
+
 ## Export
 
 **File › Export** lists the file formats the file adds and the `yakbd` tool writes, and writes the layout in one of
@@ -178,14 +202,16 @@ document this, so it is best effort (the spec:
 
 ## Format version
 
-The editor reads and writes format 0.12 (`"kbl": "0.12"`) and bundles its schema for the forms. Opening and saving
-never change a byte you did not edit, and no edit changes `kbl` or `$schema`. A file of another version is refused
-at File › Open with the message of the `yakbd` tool, which reads 0.12 only.
+The editor reads and writes formats 0.12 and 0.13 (`"kbl": "0.12"`, `"kbl": "0.13"`) and bundles both schemas for
+the forms. The forms follow the open file's version. Format 0.13 is 0.12 with `targets.keyd`. Opening and saving
+never change a byte you did not edit. One edit changes `kbl` and `$schema`: adding keyd to a 0.12 file raises it to
+0.13 (Edit › Undo takes it back). New files and imports are format 0.13. A file of another version is refused at
+File › Open with the message of the `yakbd` tool.
 
 ## Command-line options
 
 - `--target NAME` picks the target for this run, among the build targets the file adds (`windows`, `macos`, `xkb`,
-  `android`, `androidime`, `ios`, `chromeos`, `keyman`, `qmk`, `kanata`).
+  `android`, `androidime`, `ios`, `chromeos`, `keyman`, `qmk`, `kanata`, `keyd`).
 - `--build DIR` opens the layout, waits for the first check, builds into `DIR/<target>/`, builds the installer or
   archive there, saves the unedited layout there (it must be byte-identical to the opened file), prints one `check`
   line per step (`check <step> <target> PASS|FAIL ...`, with the report's counts) and quits. A file that adds no

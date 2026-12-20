@@ -147,6 +147,9 @@ const OutputWords kOutputs[] = {
      QT_TRANSLATE_NOOP("Cli", "An akl.gg layout file. Optional: the board.")},
     {"kbdgen", QT_TRANSLATE_NOOP("Cli", "kbdgen"), false, QT_TRANSLATE_NOOP("Cli", "kbdgen bundles"),
      QT_TRANSLATE_NOOP("Cli", "A kbdgen bundle (a folder). Optional: package IDs and the macOS bundle name.")},
+    {"keyd", QT_TRANSLATE_NOOP("Cli", "keyd"), true, QT_TRANSLATE_NOOP("Cli", "Archives"),
+     QT_TRANSLATE_NOOP("Cli", "A keyd configuration (.conf) and the compose lines of its characters. Optional: the "
+                              "keyboards it applies to and its section name. New in format 0.13.")},
 };
 // What File › Import calls the formats yakbd reads (`targets -json` formats[]; yakbd-cli docs/commands.md).
 struct ImportWords {
@@ -167,6 +170,7 @@ const ImportWords kImports[] = {
     {"qmk", QT_TRANSLATE_NOOP("Cli", "QMK keymap.json")},
     {"dof", QT_TRANSLATE_NOOP("Cli", "dof Layout")},
     {"akl", QT_TRANSLATE_NOOP("Cli", "akl.gg Layout")},
+    {"keyd", QT_TRANSLATE_NOOP("Cli", "keyd Configuration")},
 };
 // The targets whose pin can derive a touch layout from the hardware layers (rule touchFromHardware), in the order
 // the editor asks them.

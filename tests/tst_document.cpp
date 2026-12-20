@@ -402,8 +402,8 @@ private slots:
         QVERIFY(doc.loaded());
         QVERIFY(doc.dirty());
         QVERIFY(doc.filePath().isEmpty());
-        QCOMPARE(doc.valueAt(QStringLiteral("/kbl")).toString(), QStringLiteral("0.12"));
-        QCOMPARE(doc.valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.12")));
+        QCOMPARE(doc.valueAt(QStringLiteral("/kbl")).toString(), QStringLiteral("0.13")); // new files: the latest format
+        QCOMPARE(doc.valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.13")));
         // The core only: no output is added, and no position carries an output's data.
         QVERIFY(!doc.exists(QStringLiteral("/targets")));
         QVERIFY(doc.addedTargets().isEmpty());
@@ -474,17 +474,23 @@ private slots:
         QCOMPARE(doc.valueAt(QStringLiteral("/targets/macos/layoutName")).toString(), QStringLiteral("Pinned"));
     }
 
-    // One bundled schema, format 0.12 (the one version the CLI reads), with the form of every output.
+    // The latest bundled schema, format 0.13, with the form of every output (keyd is new in 0.13).
     void bundledSchema()
     {
         SchemaModel s;
-        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json"));
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.13/kbl.schema.json"));
         for (const char *p : {"/metadata", "/settings", "/hostLayout", "/targets/windows", "/targets/klc", "/targets/cldr",
                               "/targets/macos", "/targets/xkb", "/targets/android", "/targets/androidime", "/targets/ios",
                               "/targets/chromeos", "/targets/keyman", "/targets/qmk", "/targets/via", "/targets/vial",
-                              "/targets/kanata", "/targets/dof", "/targets/akl", "/targets/kbdgen"})
+                              "/targets/kanata", "/targets/dof", "/targets/akl", "/targets/kbdgen", "/targets/keyd"})
             QVERIFY2(!s.fields(s.schemaFor(QLatin1String(p))).isEmpty(), p);
         QVERIFY(!s.describe(QStringLiteral("/targets/macos/layoutName")).isEmpty());
+        // The keyd form: the members of targets.keyd, in the schema's order.
+        QStringList keyd;
+        for (const QVariant &v : s.fields(s.schemaFor(QStringLiteral("/targets/keyd"))))
+            keyd << v.toMap().value(QStringLiteral("name")).toString();
+        QCOMPARE(keyd, (QStringList{QStringLiteral("ids"), QStringLiteral("name"), QStringLiteral("keys"), QStringLiteral("capsLock"),
+                                    QStringLiteral("deadKeys"), QStringLiteral("onLoss")}));
         QVERIFY(!s.schemaFor(QStringLiteral("/touch/0/orientation")).isEmpty());
         // Every object field of every form has fields and a description (the pointers run through the $defs).
         int objects = 0;
@@ -503,16 +509,22 @@ private slots:
         walk(s.schemaFor(QStringLiteral("/metadata")), 0);
         walk(s.schemaFor(QStringLiteral("/settings")), 0);
         QVERIFY(objects > 10);
-        QFile f(QStringLiteral(":/yakbd/schema/0.12/kbl.schema.json"));
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        ParseError e;
-        JPtr root = parseValue(f.readAll(), &e);
-        QVERIFY(root);
-        QCOMPARE(resolve(root, QStringLiteral("/properties/kbl/const"))->str, QStringLiteral("0.12"));
+        for (const QString &version : SchemaModel::versions()) {
+            QFile f(QStringLiteral(":/yakbd/schema/%1/kbl.schema.json").arg(version));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            ParseError e;
+            JPtr root = parseValue(f.readAll(), &e);
+            QVERIFY(root);
+            QCOMPARE(resolve(root, QStringLiteral("/properties/kbl/const"))->str, version);
+        }
+        // The 0.12 forms have no keyd.
+        s.setVersion(QStringLiteral("0.12"));
+        QVERIFY(s.schemaFor(QStringLiteral("/targets/keyd")).isEmpty() || s.fields(s.schemaFor(QStringLiteral("/targets/keyd"))).isEmpty());
+        QVERIFY(!s.fields(s.schemaFor(QStringLiteral("/targets/kanata"))).isEmpty());
     }
 
-    // The bundled known values (a copy of the spec's schema/0.12/kbl.known-values.json): every field it names is in
-    // the bundled schema, every value is one that field accepts, and the forms get them through the $refs.
+    // The bundled known values (a copy of the spec's schema/0.13/kbl.known-values.json, the latest): every field it
+    // names is in the bundled schema, every value is one that field accepts, and the forms get them through the $refs.
     void bundledKnownValues()
     {
         SchemaModel s;
@@ -521,11 +533,11 @@ private slots:
         QCOMPARE(s.canonical(s.schemaFor(QStringLiteral("/targets/windows/keyboardType/type"))),
                  QStringLiteral("#/$defs/TargetsWindows/properties/keyboardType/properties/type"));
         QCOMPARE(s.canonical(s.schemaFor(QStringLiteral("/targets/windows"))), QStringLiteral("#/$defs/TargetsWindows"));
-        QFile kf(QStringLiteral(":/yakbd/schema/0.12/kbl.known-values.json"));
+        QFile kf(QStringLiteral(":/yakbd/schema/0.13/kbl.known-values.json"));
         QVERIFY(kf.open(QIODevice::ReadOnly));
         const QJsonObject known = QJsonDocument::fromJson(kf.readAll()).object();
-        QCOMPARE(known.value(QStringLiteral("specVersion")).toString(), QStringLiteral("0.12"));
-        QFile sf(QStringLiteral(":/yakbd/schema/0.12/kbl.schema.json"));
+        QCOMPARE(known.value(QStringLiteral("specVersion")).toString(), QStringLiteral("0.13"));
+        QFile sf(QStringLiteral(":/yakbd/schema/0.13/kbl.schema.json"));
         QVERIFY(sf.open(QIODevice::ReadOnly));
         ParseError e;
         JPtr root = parseValue(sf.readAll(), &e);
@@ -582,7 +594,8 @@ private slots:
                      .contains(QStringLiteral("knownValues")));
     }
 
-    // Edits never change `kbl` or `$schema`: adding and removing outputs, their fields, loss kinds, touch members.
+    // Edits never change `kbl` or `$schema` (an output of a later format aside, keydRaisesTheVersion): adding and
+    // removing outputs, their fields, loss kinds, touch members.
     void editsKeepTheVersion()
     {
         QFile f(data("minimal-qwerty.kbl.json"));
@@ -613,6 +626,60 @@ private slots:
         while (doc.canUndo())
             doc.undo();
         QCOMPARE(doc.bytes(), bytes);
+    }
+
+    // keyd is new in 0.13: adding it to a 0.12 file sets `kbl` and `$schema` to 0.13 in the same undo step, and only
+    // them; a 0.13 file keeps its version, and a file without `$schema` gets none.
+    void keydRaisesTheVersion()
+    {
+        SchemaModel schema;
+        QFile f(data("minimal-qwerty.kbl.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray bytes = f.readAll();
+        KblDocument doc;
+        doc.setSchema(&schema);
+        QVERIFY(doc.loadBytes(bytes, QStringLiteral("x.kbl.json"), true));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.12"));
+        QVERIFY(doc.addTarget(QStringLiteral("keyd"), QStringLiteral("Add keyd")));
+        QCOMPARE(doc.undoText(), QStringLiteral("Add keyd"));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.13"));
+        QCOMPARE(doc.valueAt(QStringLiteral("/$schema")).toString(), SchemaModel::schemaIdOf(QStringLiteral("0.13")));
+        QCOMPARE(doc.jsonAt(QStringLiteral("/targets/keyd")), QStringLiteral("{}"));
+        QByteArray expected = bytes;
+        expected.replace("\"kbl\": \"0.12\"", "\"kbl\": \"0.13\"").replace("/schema/0.12/", "/schema/0.13/");
+        QCOMPARE(doc.bytes().replace(",\n    \"keyd\": {}", ""), expected);
+        // Removing keyd keeps 0.13 (the file stays valid); Undo of the add goes back to the 0.12 bytes.
+        QVERIFY(doc.removeTarget(QStringLiteral("keyd")));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.13"));
+        doc.undo();
+        doc.undo();
+        QCOMPARE(doc.bytes(), bytes);
+        doc.redo();
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.13"));
+        // Another output on a 0.12 file keeps 0.12.
+        doc.undo();
+        QVERIFY(doc.addTarget(QStringLiteral("xkb")));
+        QCOMPARE(doc.formatVersion(), QStringLiteral("0.12"));
+        // A 0.13 file: keyd adds only itself.
+        KblDocument v13;
+        v13.setSchema(&schema);
+        QVERIFY(v13.open(data("keyd-latin-deadkey.kbl.json")));
+        QVERIFY(v13.removeTarget(QStringLiteral("keyd")));
+        const QByteArray without = v13.bytes();
+        QVERIFY(v13.addTarget(QStringLiteral("keyd")));
+        QCOMPARE(v13.formatVersion(), QStringLiteral("0.13"));
+        v13.undo();
+        QCOMPARE(v13.bytes(), without);
+        // No `$schema`: only `kbl` changes.
+        QByteArray bare = bytes;
+        bare.replace("  \"$schema\": \"https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json\",\n", "");
+        QVERIFY(bare != bytes);
+        KblDocument noId;
+        noId.setSchema(&schema);
+        QVERIFY(noId.loadBytes(bare, QStringLiteral("y.kbl.json"), true));
+        QVERIFY(noId.addTarget(QStringLiteral("keyd")));
+        QCOMPARE(noId.formatVersion(), QStringLiteral("0.13"));
+        QVERIFY(!noId.exists(QStringLiteral("/$schema")));
     }
 
     // A fill (takeFrom) replaces what the file has and adds missing positions only; a member inside an output the
@@ -653,7 +720,7 @@ private slots:
         QCOMPARE(doc.bytes(), added);
     }
 
-    // Every test file is format 0.12 and opens and serialises byte for byte.
+    // Every test file is format 0.12 or 0.13 and opens and serialises byte for byte.
     void testDataVersions()
     {
         const QStringList names = QDir(qEnvironmentVariable("YAKBD_TESTDATA")).entryList({QStringLiteral("*.kbl.json")}, QDir::Files);
@@ -664,20 +731,33 @@ private slots:
             QFile f(data(qPrintable(name)));
             QVERIFY(f.open(QIODevice::ReadOnly));
             QCOMPARE(t.bytes(), f.readAll());
-            QCOMPARE(t.formatVersion(), QStringLiteral("0.12"));
+            QVERIFY2(SchemaModel::versions().contains(t.formatVersion()), qPrintable(name));
         }
     }
 
-    // One format: any other version keeps the 0.12 forms. The $id is what a 0.12 file names in "$schema".
+    // Two formats, 0.12 and 0.13: the forms follow the file's version, any other version takes the latest. The $id is
+    // what a file of that version names in "$schema".
     void schemaVersions()
     {
         SchemaModel s;
-        QCOMPARE(s.version(), QStringLiteral("0.12"));
-        QCOMPARE(SchemaModel::versions(), QStringList{QStringLiteral("0.12")});
+        QCOMPARE(s.version(), QStringLiteral("0.13"));
+        QCOMPARE(SchemaModel::versions(), (QStringList{QStringLiteral("0.12"), QStringLiteral("0.13")}));
+        QCOMPARE(SchemaModel::latestVersion(), QStringLiteral("0.13"));
         QSignalSpy changed(&s, &SchemaModel::versionChanged);
         s.setVersion(QStringLiteral("0.8"));
-        QCOMPARE(s.version(), QStringLiteral("0.12"));
+        QCOMPARE(s.version(), QStringLiteral("0.13"));
         QCOMPARE(changed.size(), 0);
+        s.setVersion(QStringLiteral("0.12"));
+        QCOMPARE(s.version(), QStringLiteral("0.12"));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(s.schemaId(), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json"));
+        // Where an output is first: keyd in 0.13, the others in 0.12 already.
+        QCOMPARE(SchemaModel::versionForTarget(QStringLiteral("0.12"), QStringLiteral("keyd")), QStringLiteral("0.13"));
+        QCOMPARE(SchemaModel::versionForTarget(QStringLiteral("0.13"), QStringLiteral("keyd")), QStringLiteral("0.13"));
+        QCOMPARE(SchemaModel::versionForTarget(QStringLiteral("0.12"), QStringLiteral("kanata")), QStringLiteral("0.12"));
+        QCOMPARE(SchemaModel::versionForTarget(QStringLiteral("0.12"), QStringLiteral("nothing")), QString());
+        QCOMPARE(SchemaModel::versionForTarget(QStringLiteral("0.8"), QStringLiteral("keyd")), QString());
+        QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.13")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.13/kbl.schema.json"));
         QCOMPARE(s.requiredMembers(QStringLiteral("/targets/windows/indicatorIcon")), QStringList{QStringLiteral("ico")});
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.12")), QStringLiteral("https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json"));
         QCOMPARE(SchemaModel::schemaIdOf(QStringLiteral("0.4")), QString());

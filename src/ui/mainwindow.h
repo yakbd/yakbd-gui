@@ -45,7 +45,7 @@ public:
                QWidget *parent = nullptr);
     ~MainWindow() override;
 
-    // Opens a .kbl.json file of format 0.12; any other file is refused (File › Import reads the other formats, and a
+    // Opens a .kbl.json file of format 0.12 or 0.13; any other file is refused (File › Import reads the other formats, and a
     // file of an earlier format gets yakbd's message). False when it could not (the reason is in the status bar and
     // an error dialog).
     bool openPath(const QString &path);
@@ -114,7 +114,7 @@ private:
     void showAddTarget();
     void rebuildImportMenu();
     void rebuildExportMenu();
-    // The refusal of a file that is not format 0.12 (empty: it is): yakbd's own message when it gives one.
+    // The refusal of a file that is not format 0.12 or 0.13 (empty: it is): yakbd's own message when it gives one.
     QString formatRefusal(const QString &path) const;
     void createMenus();
     void createStatusBar();

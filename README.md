@@ -10,10 +10,10 @@ and build installable layouts with the bundled [`yakbd`](https://github.com/yakb
 </picture>
 
 **Runs on** Windows (x64, ARM64), macOS (Apple silicon and Intel) and Linux (x86-64, ARM64).
-**Reads and writes** `.kbl.json` files of format 0.12: a layout's core (keys, layers, dead keys, touch layers) and
+**Reads and writes** `.kbl.json` files of formats 0.12 and 0.13: a layout's core (keys, layers, dead keys, touch layers) and
 the outputs it adds. Each output is a translation of the core that loses what its platform or format cannot express
 and has settings of its own. **Build targets:** Windows, macOS, Linux (XKB, Wayland and X11), Android, iOS, ChromeOS,
-Keyman, QMK and Kanata. **Export:** MSKLC `.klc`, CLDR Keyboard, VIA, Vial, `.dof`, akl.gg and kbdgen. **Import:**
+Keyman, QMK, Kanata and keyd. **Export:** MSKLC `.klc`, CLDR Keyboard, VIA, Vial, `.dof`, akl.gg and kbdgen. **Import:**
 every format the bundled `yakbd` tool reads. Status: before 1.0.
 
 ## Download

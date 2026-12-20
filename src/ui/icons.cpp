@@ -123,6 +123,7 @@ QString pageIconName(const QString &pageKey)
         {QStringLiteral("dof"), QStringLiteral("apps_20_regular")},
         {QStringLiteral("akl"), QStringLiteral("apps_20_regular")},
         {QStringLiteral("kbdgen"), QStringLiteral("apps_20_regular")},
+        {QStringLiteral("keyd"), QStringLiteral("desktop_20_regular")},
         {QStringLiteral("json"), QStringLiteral("code_20_regular")},
     };
     return names.value(pageKey);

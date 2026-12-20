@@ -11,8 +11,9 @@ differ):
   `tst_problems` (Problems panel, Layout menu, builds, the import note's Fix with `-langid auto`), `tst_formats`
   (opt-in outputs: Add Build Target and Remove Target, the QMK and Host Layout pages' fills, qmk and kanata builds,
   File › Export of the added formats, File › Import of a keymap.json, .dof and akl.gg .jsonc, Open refusing other
-  files, the key panel's finger; its CLI cases skip with a yakbd without the qmk target;
-  `YAKBD_SHOTS=<folder>` also saves two window shots), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
+  files, the key panel's finger, the keyd target: adding it raises a 0.12 file to 0.13, its page, build, archive and
+  import; its CLI cases skip with a yakbd without the qmk (or keyd) target; `YAKBD_SHOTS=<folder>` also saves window
+  shots and the Add Build Target dialog), `tst_touch` (Touch Layout page), `tst_touchkey` (touch key
   panel), `tst_a11y` (names, roles, Tab order, right to left), `tst_contrast` (high-contrast painting),
   `tst_winshell` (style per OS, title bar, icons, the Mica window), `tst_wheel` (own scroll area: the wheel scrolls past dropdowns, spin
   boxes, sliders and tab bars; an open dropdown list still scrolls), `tst_charpicker` (the Unicode names, their
@@ -39,5 +40,5 @@ against the document. Run all with
   `results/summary.txt` (PASS/FAIL/SKIP/INFO lines, counts last).
   `tst_winshell` holds the Windows shell cases (style, title bar, icons); its Windows-only ones skip elsewhere.
 - A behaviour that depends on the CLI is asserted against what the CLI itself reports, not against a copied fact.
-- `tst_cli` and the widget tests need a CLI that reads format 0.12 and answers `yakbd targets -json` with every
+- `tst_cli` and the widget tests need a CLI that reads formats 0.12 and 0.13 and answers `yakbd targets -json` with every
   target; with an older CLI they fail instead of skipping (another CLI: configure with `-DYAKBD_CLI=<path>`).

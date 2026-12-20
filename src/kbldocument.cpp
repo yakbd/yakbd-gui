@@ -323,7 +323,8 @@ bool KblDocument::apply(const Edit &e, bool forward)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Format version (SPEC §1.1): the editor opens 0.12 files only (MainWindow::openPath) and never changes `kbl`.
+// Format version (SPEC §1.1): the editor opens 0.12 and 0.13 files (MainWindow::openPath). Only addTarget changes
+// `kbl`: an output of a later format raises the file to it.
 
 QString KblDocument::formatVersion() const
 {
@@ -479,8 +480,28 @@ bool KblDocument::addTarget(const QString &member, const QString &label)
     // `targets` holds objects only: a non-object there is the JSON page's to fix.
     if (JPtr t = node(QStringLiteral("/targets")); t && t->type != JNode::Object)
         return false;
+    // An output of a later format (keyd, new in 0.13) raises the file to that format in the same step: `kbl` and
+    // `$schema` name it (SPEC §1.1). A file whose format has the output keeps its version.
+    std::vector<Edit> edits;
+    const QString version = formatVersion();
+    const QString needs = SchemaModel::versionForTarget(version, member);
+    if (!needs.isEmpty() && needs != version) {
+        Edit kbl;
+        if (!planSet(QStringLiteral("/kbl"), JNode::makeString(needs), &kbl))
+            return false;
+        edits.push_back(kbl);
+        if (exists(QStringLiteral("/$schema"))) {
+            Edit id;
+            if (!planSet(QStringLiteral("/$schema"), JNode::makeString(SchemaModel::schemaIdOf(needs)), &id))
+                return false;
+            edits.push_back(id);
+        }
+    }
     Edit e;
-    return planSet(pointer, JNode::makeObject(), &e) && applyEdits({e}, label.isEmpty() ? tr("Add %1").arg(member) : label);
+    if (!planSet(pointer, JNode::makeObject(), &e))
+        return false;
+    edits.push_back(e);
+    return applyEdits(edits, label.isEmpty() ? tr("Add %1").arg(member) : label);
 }
 
 bool KblDocument::removeTarget(const QString &member, const QString &label)

@@ -62,11 +62,11 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
   `--build` or `--no-settings`.
 - `src/cli.*`: QProcess runs of `yakbd`; `src/reportmodel.*`: the `-report` JSON (format 1 only; an import's
   entries are kept, marked, through later reports until the file is saved or another opened);
-  `src/schemamodel.*`: forms from the bundled schema (`resources/schema/0.12/`, the one format the editor reads;
-  schema pointers run through `$ref`s) and the spec's known values
+  `src/schemamodel.*`: forms from the bundled schemas (`resources/schema/0.12/` and `0.13/`, the formats the
+  editor reads; the one in use follows the open file's `kbl`; schema pointers run through `$ref`s) and the spec's known values
   beside each (keyed by where a field is written, `canonical`).
   Outputs (`docs/targets.md`): a file builds for the members of `targets` it adds (`KblDocument::addedTargets`,
-  `addTarget`, `removeTarget`); `Cli::outputs` names the 17 members, `Cli` asks the CLI which build targets and
+  `addTarget`, `removeTarget`); `Cli::outputs` names the 18 members, `Cli` asks the CLI which build targets and
   formats it has, their commands, output kind (folder or one file) and suffix, with one `yakbd targets -json`
   (`listedTargets`), offers the added ones only (`addedTargets`, `target`) and passes `-target <name>` to every
   command; imports run `yakbd convert -from <format>` and add their source member only.
@@ -105,8 +105,11 @@ Qt platform `linux_gcc_arm64`). CMake 3.25+ is needed (Qt 6.12's minimum). Confi
 - Every Windows decision stays in the CLI. If the editor seems to need a Windows fact, ask the CLI (a report entry,
   a command) instead.
 - Each user edit is one undo step; text fields commit on Enter or focus loss, not per keystroke.
-- Format 0.12 only (SPEC §1.1): one bundled schema. No edit changes `kbl` or `$schema`; File › Open refuses another
-  version with the CLI's message (`MainWindow::formatRefusal`). Opening and saving never change bytes.
+- Formats 0.12 and 0.13 (SPEC §1.1): one bundled schema each (`SchemaModel::versions`), new files and imports are
+  0.13. Only Add Build Target changes `kbl` and `$schema`: an output of a later format (keyd) raises the file to it in
+  the same undo step (`KblDocument::addTarget`, `SchemaModel::versionForTarget`) and the status bar says so. File ›
+  Open refuses another version with the CLI's message (`MainWindow::formatRefusal`). Opening and saving never change
+  bytes.
 - Outputs are opt-in: nothing writes inside `targets.<member>` unless the file adds it (`KblDocument::planSet`
   refuses), a pin or fill never adds one, and clearing an output's last field leaves `{}` (it stays added).
 - QMK, Kanata, VIA, Vial, dof and akl.gg facts stay in the CLI: the editor reads no `info.json`, keymap or layout file

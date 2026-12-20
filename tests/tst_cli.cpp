@@ -412,7 +412,7 @@ private slots:
     }
 
     // A file of another format version loads and saves as it is (File › Open refuses it before, with this message);
-    // the CLI's error, at /kbl, says that this yakbd reads format 0.12 only.
+    // the CLI's error, at /kbl, says which formats this yakbd reads and names the latest one's schema.
     void olderFormatVersion()
     {
         QFile f(data("minimal-qwerty.kbl.json"));
@@ -432,7 +432,7 @@ private slots:
             if (e.pointer == QLatin1String("/kbl") && e.severity == QLatin1String("error")) {
                 found = true;
                 QVERIFY2(e.message.contains(QLatin1String("format version \"0.8\" is not read by this yakbd")), qPrintable(e.message));
-                QVERIFY2(e.message.contains(QLatin1String("https://yakbd.github.io/kbl-spec/schema/0.12/kbl.schema.json")), qPrintable(e.message));
+                QVERIFY2(e.message.contains(SchemaModel::schemaIdOf(SchemaModel::latestVersion())), qPrintable(e.message));
                 QCOMPARE(cli.formatMessage(QString()), QString()); // no file: nothing to say
             }
         QVERIFY(found);

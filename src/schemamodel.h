@@ -1,6 +1,7 @@
-// The bundled kbl JSON Schema (format 0.12, resources/schema/0.12/), read in file order, turned into field lists for
-// generated forms, with the spec's known values (`kbl.known-values.json` beside it) for the fields that name a list.
-// The editor reads format 0.12 only (SPEC §1.1: earlier formats are not read).
+// The bundled kbl JSON Schemas (formats 0.12 and 0.13, resources/schema/<version>/), read in file order, turned into
+// field lists for generated forms, with the spec's known values (`kbl.known-values.json` beside each) for the fields
+// that name a list. The editor reads formats 0.12 and 0.13 (SPEC §1.1: earlier formats are not read); the forms follow
+// the open file's version.
 #pragma once
 
 #include "jsontree.h"
@@ -20,11 +21,16 @@ public:
     explicit SchemaModel(QObject *parent = nullptr);
 
     QString schemaId() const { return m_id; }
-    // The format versions bundled ("0.12").
+    // The format versions bundled, oldest first ("0.12", "0.13").
     static QStringList versions();
+    // The newest bundled version: the schema of a new file and of an unknown `kbl`.
+    static QString latestVersion();
+    // The first bundled version from `version` on whose schema has the output `member` of `targets` (`version`
+    // itself when it has it); "" when none does or `version` is not bundled.
+    static QString versionForTarget(const QString &version, const QString &member);
     // The $id of a bundled version's schema (what a file of that version names in "$schema"), "" for none.
     static QString schemaIdOf(const QString &version);
-    // Follows the schema of a version (the open file's `kbl`); an unknown or empty one keeps 0.12. Emits
+    // Follows the schema of a version (the open file's `kbl`); an unknown or empty one takes the latest. Emits
     // versionChanged when the schema in use changes (forms rebuild their rows).
     void setVersion(const QString &version);
     QString version() const { return m_version; }
