@@ -80,11 +80,11 @@ QString Cli::queryVersion(const QString &program, QString *problem)
             *problem = QCoreApplication::translate("Cli", "%1 is not the yakbd tool (it says \"%2\")").arg(program, out);
         return {};
     }
-    // Report format 1 of yakbd 0.12 and later 0.x releases (fields only added); the format of the file is yakbd's to
-    // check (an error at /kbl).
-    if (m.captured(1).toInt() != 0 || m.captured(2).toInt() < 12) {
+    // Report format 1 of yakbd 0.12 and later 0.x releases (fields only added). 0.13 or later: New and the imports
+    // write format 0.13 files, which yakbd 0.12 refuses. The format of the file is yakbd's to check (an error at /kbl).
+    if (m.captured(1).toInt() != 0 || m.captured(2).toInt() < 13) {
         if (problem)
-            *problem = QCoreApplication::translate("Cli", "yakbd %1 is not supported; use 0.12 or a later 0.x release")
+            *problem = QCoreApplication::translate("Cli", "yakbd %1 is not supported; use 0.13 or a later 0.x release")
                            .arg(out.mid(6));
         return {};
     }

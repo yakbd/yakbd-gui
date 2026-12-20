@@ -841,13 +841,13 @@ private:
     }
 };
 
-// Started as "<this program> version ..." the test is the fake yakbd: `version` prints 0.12.0, `version -check ...`
+// Started as "<this program> version ..." the test is the fake yakbd: `version` prints 0.13.0, `version -check ...`
 // writes its arguments to YAKBD_FAKE_ARGS and answers with YAKBD_FAKE_OUT / _ERR / _EXIT; other commands are unknown.
 int main(int argc, char **argv)
 {
     if (argc >= 2 && std::strcmp(argv[1], "version") == 0) {
         if (argc == 2) {
-            std::puts("yakbd 0.12.0");
+            std::puts("yakbd 0.13.0");
             return 0;
         }
         if (const char *path = std::getenv("YAKBD_FAKE_ARGS")) {

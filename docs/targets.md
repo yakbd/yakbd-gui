@@ -205,7 +205,9 @@ document this, so it is best effort (the spec:
 The editor reads and writes formats 0.12 and 0.13 (`"kbl": "0.12"`, `"kbl": "0.13"`) and bundles both schemas for
 the forms. The forms follow the open file's version. Format 0.13 is 0.12 with `targets.keyd`. Opening and saving
 never change a byte you did not edit. One edit changes `kbl` and `$schema`: adding keyd to a 0.12 file raises it to
-0.13 (Edit › Undo takes it back). New files and imports are format 0.13. A file of another version is refused at
+0.13 (Edit › Undo takes it back). Typing `targets.keyd` into a 0.12 file on the JSON page does not raise it: the
+file stays 0.12, the Problems panel shows the `kbl.schema` error that names the fix (set `"kbl"` to `"0.13"` and the
+0.13 `$schema`), and the keyd page stays empty until the file is 0.13. New files and imports are format 0.13. A file of another version is refused at
 File › Open with the message of the `yakbd` tool.
 
 ## Command-line options
