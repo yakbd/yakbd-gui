@@ -1,6 +1,6 @@
 # What is verified
 
-Status on 2026-12-14: Qt 6.12.1, editor 0.12.2, bundled yakbd CLI 0.12.2 (earlier sections: 0.12.1, 0.12.0, 0.11.0, 0.10.1, 0.10.0, 0.9.2, 0.9.1, 0.9.0, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
+Status on 2026-12-20: Qt 6.12.1, editor 0.13.0, bundled yakbd CLI 0.13.0 (earlier sections: 0.12.2, 0.12.1, 0.12.0, 0.11.0, 0.10.1, 0.10.0, 0.9.2, 0.9.1, 0.9.0, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0-preview.2, 0.3.0-preview.1, 0.2.0-preview.1, 0.1.0-preview.3,
 0.1.0-preview.2, and 0.1.0-preview.1 for the first Windows guest run). The sections below were checked on 0.1.0
 development builds in the development repository before publication (date and runner image given). From the first release,
 0.1.0-preview.1, runs of this repository's workflows are cited by their id (`https://github.com/yakbd/yakbd-gui/actions/runs/<id>`).
@@ -163,6 +163,21 @@ Not checked yet: the macOS system-wide default
 | `tst_charpicker`: the bundled names (UCD 18.0.0: 46 524 names with the Hangul syllables, 22 derived ranges), search by name words, by `U+`/`0x`/bare hex, by pasted text (also decomposed), combining marks on U+25CC, no control found by name, typed controls and unassigned code points, never surrogates; a full search under 50 ms (measured: loading 3-16 ms once, the worst searches 1-9 ms); inserting into the selected key's Code points (` U+XXXX`) and Text (the character) as one undo step each, another key selected while the picker stays open, Enter in the search, a hidden field taking nothing, recent picks first, Esc, the remembered place; `genucdnames` on a sample | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style) | pass |
 | `tst_charpicker::nothingClippedAtTheRight`: no field, button or label of the key panel, the touch key panel and the Dead Keys page is cut off at the right, in the smallest window at the application font and at 1.5 times it (the panels are never narrower than their content; the keys beside them scroll) | Linux (Ubuntu 22.04 container) and the Windows 11 guest at 150 % (WinUI3Style, where the fields used to run past the panel's edge) | pass |
 | the picker opened beside the main window with `--picker tilde` and `--picker acute`, light and dark, WinUI3Style: screen grabs and the picker's own grabs (mean brightness 238-242 light, 43-48 dark); the key panel's fields and the picker buttons after their labels inside the panel | Windows 11 guest, 150 % | pass |
+
+## Release 0.13.0 (2026-12-20)
+
+Bundled yakbd 0.13.0 and the spec copies of formats 0.12 (kbl-spec v0.12.1) and 0.13 (kbl-spec v0.13.0): the keyd
+target, its page, File › Import › keyd Configuration, and the version raise of a 0.12 file that adds keyd.
+
+| check | where | result |
+|---|---|---|
+| the spec 0.12 and 0.13 copies equal kbl-spec v0.12.1 and v0.13.0 byte for byte and their pins; the pinned `SHA256SUMS` hash of yakbd v0.13.0 | `cmake -DFETCH=ON -P tools/spec-copies.cmake`, `tools/fetch-cli.cmake` | pass |
+| all 21 tests with yakbd 0.13.0, including `tst_document` (two versions, keyd raises a 0.12 file to 0.13 in one undo step) and `tst_formats` keyd cases (Add Build Target, page fields, the keyd default kinds, the build folder with `.conf` and `.compose`, the `.tar.gz` archive, importing the built `.conf` and a layout snippet) | Linux (Ubuntu 22.04 container) | pass |
+| the editor refuses a yakbd older than 0.13 (New and the imports write format 0.13 files) | `tst_updates` and `Cli::queryVersion`, Linux | pass |
+| build and all tests on Linux (x86-64, ARM64), Windows (x64, ARM64, with the setup tests) and macOS; packages self-tested; a rehearsal first | Packages runs [50645729268](https://github.com/yakbd/yakbd-gui/actions/runs/50645729268) (rehearsal) and [50646988267](https://github.com/yakbd/yakbd-gui/actions/runs/50646988267) | pass |
+| the draft's files: `SHA256SUMS`, `release.json` (version 0.13.0), a build provenance attestation for every package; the AppImage carries yakbd 0.13.0 | the draft release, checked after download | pass |
+
+Not checked here: a keyd build installed on a running keyd daemon (yakbd's keyd.md says how its output is checked).
 
 ## Release 0.12.2 (2026-12-14)
 
